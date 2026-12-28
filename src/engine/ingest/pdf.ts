@@ -77,7 +77,7 @@ export async function readPdfPages(data: Uint8Array, onPage: (n: number, total: 
     }
     await yieldLoop();
   }
-  await doc.destroy();
+  await doc.loadingTask.destroy();
   return { pages, failed, title: info.Title?.trim() ?? '', author: info.Author?.trim() ?? '' };
 }
 
@@ -97,7 +97,7 @@ export async function renderPages(data: Uint8Array, pages: number[], each: (page
       page.cleanup();
     }
   } finally {
-    await doc.destroy();
+    await doc.loadingTask.destroy();
   }
 }
 

@@ -16,6 +16,8 @@ export interface Progress {
   /** done and total count finished steps; total is null when unknown. */
   step(operation: string, item: string, done: number, total: number | null): void;
   check(): void;
+  /** Characters received so far for the answer in progress. */
+  pulse?(chars: number): void;
   log(text: string, level?: 'info' | 'warn' | 'error'): void;
 }
 

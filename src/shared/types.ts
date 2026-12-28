@@ -101,6 +101,7 @@ export interface Interpretation {
   refs: SourceRef[];
   alternatives: string;
   whyItMatters: string;
+  checked?: string; // when it was last tested against the whole book
   question?: string; // set when a person needs to decide
   history: { at: string; by: 'model' | 'user' | 'app'; reading: string; basis: Basis; reason: string }[];
   userDecision?: { at: string; note: string };
@@ -286,6 +287,7 @@ export interface Companion {
   shots: string[];
   videoPrompts: string[];
   sound: string[];
+  props: string[];
   production: string[];
 }
 
@@ -357,7 +359,7 @@ export interface ImpactFlag {
 
 // ---------- Jobs, usage, settings ----------
 
-export type JobKind = 'ingest' | 'ocr' | 'read' | 'crosscheck' | 'bible' | 'brief' | 'plan' | 'rework' | 'draft' | 'review' | 'revise' | 'export';
+export type JobKind = 'ingest' | 'ocr' | 'read' | 'crosscheck' | 'bible' | 'brief' | 'plan' | 'rework' | 'draft' | 'review' | 'revise' | 'continuity' | 'export';
 
 export interface Job {
   id: string;
@@ -366,6 +368,8 @@ export interface Job {
   status: 'running' | 'pausing' | 'paused' | 'stopped' | 'failed' | 'interrupted' | 'done';
   operation: string;
   item: string;
+  /** Characters of the present answer received so far. */
+  received: number;
   /** Steps finished and known. total is null while it cannot be counted. */
   done: number;
   total: number | null;
@@ -420,6 +424,8 @@ export interface ProjectMeta {
   spendLimit: number;
   /** Which provider host the user agreed may receive this book's text. */
   consent?: { host: string; at: string };
+  /** Shown at the top of the project, for the bundled example. */
+  notice?: string;
   counters: Record<string, number>;
   generations: Record<string, number>;
 }

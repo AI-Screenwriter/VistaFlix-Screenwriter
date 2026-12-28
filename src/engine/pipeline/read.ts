@@ -188,6 +188,7 @@ function dropUnit(project: Project, u: ReadingUnit) {
   rec.summaries = rec.summaries.filter((s) => s.unit !== u.id);
   rec.unclear = rec.unclear.filter((x) => !u.pids.includes(x.pid));
   delete u.readAt;
+  for (const i of rec.interpretations) delete i.checked;
   delete rec.crossCheckedAt;
   if (gone.length) project.flagImpact({ pids: u.pids }, `The source text of "${u.label}" was corrected and is being read again.`);
 }

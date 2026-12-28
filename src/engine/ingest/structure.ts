@@ -129,6 +129,9 @@ export function buildChapters(blocks: Block[]): Chapter[] {
       i = j;
     }
   }
+  // A few short lines before the first chapter are a title page.
+  const lead = raw.find((r) => !r.exclude);
+  if (lead?.title === 'Opening' && raw.filter((r) => !r.exclude).length > 1 && lead.blocks.reduce((n, b) => n + words(b.text), 0) < 60 && lead.blocks.every((b) => words(b.text) < 16)) lead.exclude = 'Title page';
   return raw.map((r, ci) => {
     const id = `c${pad(ci + 1, 2)}`;
     const reason = r.exclude ?? apparatusReason(r.title) ?? undefined;

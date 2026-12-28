@@ -1,0 +1,171 @@
+import type { PlanItem } from '../../shared/types';
+import { BASIS_LABEL, BIBLE_SECTIONS, REVIEWS, TREATMENT_LABEL } from '../../shared/labels';
+import type { Project } from '../project';
+import { currentScript, currentVersion, scriptStats } from '../screenplay/script';
+import { cueName } from '../screenplay/validate';
+import { uniq, UserError } from '../util';
+import { unpreserved } from '../pipeline/plan';
+
+export type Block =
+  | { t: 'h1' | 'h2' | 'li'; text: string }
+  | { t: 'p'; text: string; label?: string; quiet?: boolean }
+  | { t: 'break' }
+  | { t: 'table'; head: string[]; rows: string[][]; widths: number[] };
+
+export type ReportKey = 'bible' | 'plan' | 'continuity' | 'issues' | 'breakdown' | 'companion';
+export const REPORT_TITLE: Record<ReportKey, string> = {
+  bible: 'Story Bible', plan: 'Adaptation Plan and Source Map', continuity: 'Continuity Report', issues: 'Outstanding Editorial Issues', breakdown: 'Production Breakdown', companion: 'Shot and Video Notes',
+};
+
+const h1 = (text: string): Block => ({ t: 'h1', text });
+const h2 = (text: string): Block => ({ t: 'h2', text });
+const p = (label: string, text: string): Block[] => (text.trim() ? [{ t: 'p', label, text }] : []);
+const refsText = (r: { pid: string; quote: string; verified: boolean }[]) => r.map((x) => `${x.pid} "${x.quote}"${x.verified ? '' : ' (not verified)'}`).join('; ');
+
+export function report(project: Project, key: ReportKey): Block[] {
+  switch (key) {
+    case 'bible': return bible(project);
+    case 'plan': return plan(project);
+    case 'continuity': return continuity(project);
+    case 'issues': return issues(project);
+    case 'breakdown': return breakdown(project);
+    case 'companion': return companion(project);
+  }
+}
+
+function bible(P: Project): Block[] {
+  if (!P.bible) throw new UserError('There is no story bible yet.');
+  return BIBLE_SECTIONS.flatMap((s) => {
+    const es = P.bible!.entries.filter((e) => e.section === s.key);
+    if (!es.length) return [];
+    return [h1(s.label), ...es.flatMap((e) => [
+      h2(`${e.title}${e.mustPreserve ? ' (must preserve)' : ''}`),
+      ...p('', e.summary), ...e.details.flatMap((d) => p(d.label, d.value)),
+      ...(e.filmChange ? p(e.filmChange.approved ? 'Approved change for the film' : 'Proposed change for the film', e.filmChange.text) : []),
+      { t: 'p', quiet: true, text: `${e.id}. ${BASIS_LABEL[e.basis]}${e.editedByUser ? ', edited by you' : ''}. ${refsText(e.refs)}` } as Block,
+    ])];
+  });
+}
+
+function plan(P: Project): Block[] {
+  const pl = P.approvedPlan ?? P.plan;
+  if (!pl) throw new UserError('There is no adaptation plan yet.');
+  const item = (x: PlanItem): Block[] => [
+    h2(`${x.id}  ${x.heading}`),
+    ...p('Treatment', `${TREATMENT_LABEL[x.treatment]}${x.major ? ', major change' : ''}${x.minutes ? `, about ${x.minutes} min` : ''}`),
+    ...p('What happens', x.whatHappens), ...p('Dramatic purpose', x.dramaticPurpose), ...p('Emotional purpose', x.emotionalPurpose), ...p('Inner life made visible', x.innerToOuter),
+    ...p('Why', x.explanation), ...p('Cost', x.cost), ...p('Continuity', x.consequences.continuity), ...p('Pacing', x.consequences.pacing), ...p('Character', x.consequences.character), ...p('Later payoffs', x.consequences.payoffs),
+    ...x.alternatives.flatMap((a) => p(`Alternative: ${a.title}`, `${a.approach} Gain: ${a.gain} Loss: ${a.loss}`)),
+    { t: 'p', quiet: true, text: `Book scenes: ${x.bookScenes.join(', ') || 'none'}. ${refsText(x.refs)}` },
+  ];
+  const where = new Map<string, string[]>();
+  for (const x of [...pl.scenes, ...pl.omissions]) for (const b of x.bookScenes) where.set(b, [...(where.get(b) ?? []), x.id]);
+  return [
+    ...p('Status', P.plan?.approved ? `Approved, version ${P.approvedPlan!.approved!.version}` : P.approvedPlan ? 'This is the last approved version. Later changes are waiting for approval.' : 'Not approved'),
+    ...p('Shape of the film', pl.structureNote),
+    ...pl.sequences.flatMap((q) => [h1(q.title), ...p('', q.purpose), ...pl.scenes.filter((s) => s.sequence === q.id).flatMap(item)]),
+    ...(pl.omissions.length ? [h1('Left out of the film'), ...pl.omissions.flatMap(item)] : []),
+    h1('Source-to-scene map'),
+    { t: 'table', head: ['Book scene', 'Paragraphs', 'In the book', 'In the film'], widths: [1, 2, 4, 2], rows: P.records.scenes.map((s) => [s.id, `${s.from} to ${s.to}`, s.title, (where.get(s.id) ?? ['Not accounted for']).map((w) => (w.startsWith('OM') ? `${w} (left out)` : w)).join(', ')]) },
+  ];
+}
+
+function continuity(P: Project): Block[] {
+  const s = currentScript(P);
+  if (!s.length) throw new UserError('No scenes have been written yet.');
+  const pl = P.approvedPlan!;
+  return s.flatMap(({ sceneId }) => {
+    const d = P.drafts.find((x) => x.sceneId === sceneId)!;
+    const c = d.continuity;
+    return [
+      h2(`${sceneId}  ${pl.scenes.find((x) => x.id === sceneId)!.heading}`),
+      ...(d.notesFromVersion !== d.current ? [{ t: 'p', quiet: true, text: `These notes describe version ${d.notesFromVersion}. The scene is now at version ${d.current}.` } as Block] : []),
+      ...p('Time since the last scene', c.timeElapsed), ...c.changes.flatMap((x) => p(x.subject, x.change)), ...c.knowledge.map((k): Block => ({ t: 'li', text: `${k.who} knows: ${k.knows}` })),
+      ...p('Planted', c.planted.join('; ')), ...p('Paid off', c.paidOff.join('; ')),
+      ...P.flags.filter((f) => f.target === sceneId && !f.cleared).map((f): Block => ({ t: 'p', label: 'Check needed', text: f.reason })),
+    ];
+  });
+}
+
+function issues(P: Project): Block[] {
+  const st = P.snapshot().status;
+  const out: Block[] = [h1('Where the project stands'), { t: 'p', text: st.complete ? 'All checks have passed.' : 'The project is not complete.' }, ...st.outstanding.map((t): Block => ({ t: 'li', text: t }))];
+  const src = P.issues.filter((i) => !i.resolution || i.resolution.action === 'accepted');
+  if (src.length) out.push(h1('Source text'), ...src.map((i): Block => ({ t: 'li', text: `${i.message}${i.resolution ? ` Accepted: ${i.resolution.note || 'no note'}` : ''}` })));
+  const unsure = P.records.interpretations.filter((i) => i.question || i.basis === 'uncertain' || i.basis === 'conflicting');
+  if (unsure.length) out.push(h1('Unsettled interpretations'), ...unsure.flatMap((i): Block[] => [{ t: 'p', label: `${i.id}, ${BASIS_LABEL[i.basis].toLowerCase()}`, text: `${i.reading}${i.alternatives ? ` Other readings: ${i.alternatives}` : ''}${i.question ? ` Question: ${i.question}` : ''}` }]));
+  const lost = P.plan ? unpreserved(P) : [];
+  if (lost.length) out.push(h1('Must-preserve elements without a scene'), ...lost.map((e): Block => ({ t: 'li', text: e.title })));
+  for (const r of REVIEWS) {
+    const fs = P.review.findings.filter((f) => f.review === r.key && f.status !== 'dismissed');
+    if (!fs.length) continue;
+    out.push(h1(r.label), ...fs.flatMap((f) => [h2(`${f.title}`), ...p('Severity', `${f.severity}${f.status === 'revised' ? ', revised and waiting for a fresh review' : ''}`), ...p('Scenes', f.scenes.join(', ')), ...p('Problem', f.problem), ...p('Impact', f.impact), ...p('Suggested correction', f.correction), ...p('Also affects', f.affected.join(', '))]));
+  }
+  return out;
+}
+
+function breakdown(P: Project): Block[] {
+  const s = currentScript(P);
+  if (!s.length) throw new UserError('No scenes have been written yet.');
+  const eighths = new Map(scriptStats(s).scenePages.map((x) => [x.sceneId, x.eighths]));
+  const fmt = (e: number) => (e >= 8 ? `${Math.floor(e / 8)}${e % 8 ? ` ${e % 8}/8` : ''}` : `${e}/8`);
+  const cast = new Map<string, string[]>();
+  const places = new Map<string, string[]>();
+  const rows = s.map((x, i) => {
+    const speaking = uniq(x.elements.filter((e) => e.type === 'character').map((e) => cueName(e.text)));
+    const planned = P.approvedPlan!.scenes.find((y) => y.id === x.sceneId)!.characters.map((c) => c.toUpperCase());
+    for (const c of uniq([...speaking, ...planned])) cast.set(c, [...(cast.get(c) ?? []), String(i + 1)]);
+    for (const e of x.elements.filter((y) => y.type === 'scene_heading')) {
+      const place = e.text.replace(/^(INT|EXT|INT\.?\/EXT|I\/E)[. ]+/i, '').replace(/\s[-\u2013\u2014]\s[^-\u2013\u2014]*$/, '').trim().toUpperCase();
+      if (!(places.get(place) ?? []).includes(String(i + 1))) places.set(place, [...(places.get(place) ?? []), String(i + 1)]);
+    }
+    const c = currentCompanion(P, x.sceneId);
+    return { n: i + 1, x, c, len: fmt(eighths.get(x.sceneId) ?? 1) };
+  });
+  const map = (t: string, m: Map<string, string[]>): Block[] => [h1(t), { t: 'table', head: [t.replace(/s$/, ''), 'Scenes'], widths: [3, 2], rows: [...m].map(([a, b]) => [a, b.join(', ')]) }];
+  return [
+    { t: 'p', quiet: true, text: 'Drawn from the present draft and its production notes. Check it against a proper script breakdown before you budget.' },
+    ...map('Characters', cast), ...map('Locations', places), h1('Scene by scene'),
+    ...rows.flatMap((r) => [h2(`${r.n}  ${r.x.elements[0].text.toUpperCase()}  (${r.len} page)`), ...p('Props', r.c.props.join('; ')), ...p('Sound and music', r.c.sound.join('; ')), ...p('Visual and practical needs', r.c.production.join('; '))]),
+  ];
+}
+
+const currentCompanion = (P: Project, id: string) => P.drafts.find((d) => d.sceneId === id)!.companion;
+
+function companion(P: Project): Block[] {
+  const s = currentScript(P);
+  if (!s.length) throw new UserError('No scenes have been written yet.');
+  return s.flatMap((x, i) => {
+    const d = P.drafts.find((y) => y.sceneId === x.sceneId)!;
+    const li = (label: string, a: string[]): Block[] => (a.length ? [{ t: 'p', label, text: '' }, ...a.map((text): Block => ({ t: 'li', text }))] : []);
+    return [h1(`${i + 1}  ${currentVersion(d).elements[0].text.toUpperCase()}`), ...li('Shots', d.companion.shots), ...li('AI video prompts', d.companion.videoPrompts), ...li('Sound', d.companion.sound)];
+  });
+}
+
+export function toMarkdown(title: string, subtitle: string, blocks: Block[]): string {
+  const c = (t: string) => t.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  return `# ${title}\n\n${subtitle}\n\n${blocks.map((b) => {
+    switch (b.t) {
+      case 'h1': return `## ${b.text}\n`;
+      case 'h2': return `### ${b.text}\n`;
+      case 'li': return `- ${b.text}`;
+      case 'p': return `${b.label ? `**${b.label}:** ` : ''}${b.quiet ? `_${b.text}_` : b.text}\n`;
+      case 'break': return '---\n';
+      case 'table': return `| ${b.head.map(c).join(' | ')} |\n|${b.head.map(() => '---').join('|')}|\n${b.rows.map((r) => `| ${r.map(c).join(' | ')} |`).join('\n')}\n`;
+    }
+  }).join('\n')}\n`;
+}
+
+/** One row per paragraph: which reading, book scene and film scene it went to. */
+export function sourceMapCsv(P: Project): string {
+  const q = (s: string | number) => `"${String(s).replace(/"/g, '""').replace(/^([=+@-])/, "'$1")}"`;
+  const pl = P.approvedPlan ?? P.plan;
+  const rows = P.storyParagraphs().map(({ p: para, ch }) => {
+    const at = P.position(para.id);
+    const bs = P.records.scenes.filter((s) => P.position(s.from) <= at && P.position(s.to) >= at).map((s) => s.id);
+    const film = [...(pl?.scenes ?? []), ...(pl?.omissions ?? [])].filter((x) => x.bookScenes.some((b) => bs.includes(b))).map((x) => x.id);
+    const used = P.drafts.filter((d) => d.sourceUse.some((u) => u.pid === para.id)).map((d) => d.sceneId);
+    return [para.id, ch.title, para.page ?? '', P.records.units.find((u) => u.pids.includes(para.id))?.readAt ? 'yes' : 'no', bs.join(' '), film.join(' '), used.join(' '), para.text.slice(0, 80)].map(q).join(',');
+  });
+  return `\uFEFF${['Paragraph', 'Chapter', 'Page', 'Read', 'Book scene', 'Planned as', 'Drawn on in the script', 'Opening words'].map(q).join(',')}\r\n${rows.join('\r\n')}\r\n`;
+}

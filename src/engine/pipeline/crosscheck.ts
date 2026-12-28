@@ -40,7 +40,7 @@ export async function crossCheck(ctx: Ctx): Promise<void> {
   const missing = unreadParagraphs(project);
   if (missing.length) throw new UserError(`${missing.length} paragraphs have not been read yet.`, 'Finish reading the book first.');
   const rec = project.records;
-  const items = rec.interpretations.filter((i) => !i.userDecision);
+  const items = rec.interpretations.filter((i) => !i.userDecision && !i.checked);
   const size = 24;
   const batches: Interpretation[][] = [];
   for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
@@ -82,6 +82,7 @@ export async function crossCheck(ctx: Ctx): Promise<void> {
       });
     }
     apply(project, a, batch[0]?.unit ?? '');
+    for (const i of batch) i.checked = now();
     await project.save('records', 'flags');
   }
   rec.crossCheckedAt = now();
@@ -132,7 +133,7 @@ function apply(project: Project, a: Answer, unit: string) {
     if (rec.interpretations.some((i) => i.reading === n.reading)) continue;
     const basis = honest(n.basis, refs);
     rec.interpretations.push({
-      id: project.nextId('I'), unit, type: n.type, reading: n.reading, basis, refs, alternatives: n.alternatives, whyItMatters: n.why_it_matters,
+      id: project.nextId('I'), unit, type: n.type, reading: n.reading, basis, refs, alternatives: n.alternatives, whyItMatters: n.why_it_matters, checked: now(),
       history: [{ at: now(), by: 'model', reading: n.reading, basis, reason: 'Found when checking the whole book' }],
     });
   }

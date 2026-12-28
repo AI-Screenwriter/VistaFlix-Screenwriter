@@ -1,0 +1,69 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+/** What the app sent, reduced to what tests need. */
+export interface Seen { system: string; text: string; schema: Record<string, any>; key: string }
+export type Responder = (r: Seen, n: number) => unknown | Promise<unknown>;
+export class Fail { constructor(readonly status: number, readonly message = 'test failure') {} }
+/** Sends this exact text and stop reason instead of a JSON answer. */
+export class Raw { constructor(readonly text: string, readonly stop = 'end_turn') {} }
+
+/**
+ * A stand-in for the AI service that speaks the same streaming protocol over HTTP. It lives only in the
+ * tests; the app contains no simulated answers.
+ */
+export async function fakeService(respond: Responder) {
+  const seen: Seen[] = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', async () => {
+      try {
+        const b = JSON.parse(body);
+        const auth = String(req.headers['x-api-key'] ?? req.headers.authorization ?? '').replace('Bearer ', '');
+        const compat = req.url!.endsWith('/chat/completions');
+        const s: Seen = compat
+          ? { system: b.messages[0].content, text: b.messages.at(-1).content, schema: b.response_format?.json_schema?.schema ?? {}, key: auth }
+          : { system: (b.system ?? []).map((x: any) => x.text).join('\n'), text: b.messages[0].content.map?.((x: any) => x.text).join('\n\n') ?? b.messages[0].content, schema: b.output_config?.format?.schema ?? {}, key: auth };
+        if (!b.stream) {
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify(compat ? { model: b.model, choices: [{ message: { content: 'ready' } }] } : { id: 'm', type: 'message', role: 'assistant', model: b.model, content: [{ type: 'text', text: 'ready' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }));
+          return;
+        }
+        seen.push(s);
+        const a = await respond(s, seen.length);
+        if (a instanceof Fail) {
+          res.statusCode = a.status;
+          res.setHeader('content-type', 'application/json');
+          res.setHeader('x-should-retry', 'false');
+          res.end(JSON.stringify({ type: 'error', error: { type: 'test', message: a.message } }));
+          return;
+        }
+        const text = a instanceof Raw ? a.text : JSON.stringify(a);
+        const stop = a instanceof Raw ? a.stop : 'end_turn';
+        res.setHeader('content-type', 'text/event-stream');
+        const usage = { input_tokens: Math.ceil((s.system.length + s.text.length) / 4), output_tokens: Math.ceil(text.length / 4) };
+        if (compat) {
+          for (let i = 0; i < text.length; i += 4000) res.write(`data: ${JSON.stringify({ model: b.model, choices: [{ delta: { content: text.slice(i, i + 4000) } }] })}\n\n`);
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: stop === 'max_tokens' ? 'length' : 'stop' }] })}\n\n`);
+          res.write(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: usage.input_tokens, completion_tokens: usage.output_tokens } })}\n\n`);
+          res.end('data: [DONE]\n\n');
+          return;
+        }
+        const ev = (type: string, d: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
+        ev('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: b.model, content: [], stop_reason: null, stop_sequence: null, usage: { ...usage, output_tokens: 1 } } });
+        ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+        for (let i = 0; i < text.length; i += 4000) ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: text.slice(i, i + 4000) } });
+        ev('content_block_stop', { index: 0 });
+        ev('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: usage.output_tokens } });
+        ev('message_stop', {});
+        res.end();
+      } catch (e) {
+        res.statusCode = 500;
+        res.end(String(e));
+      }
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }) };
+}

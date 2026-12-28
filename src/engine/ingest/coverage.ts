@@ -35,6 +35,13 @@ export function checkCoverage(book: Book, hints: CoverageHints, previous: Source
     if (h.n > (prev ?? 0) + 1) {
       const from = (prev ?? 0) + 1;
       const label = h.kind === 'number' ? 'section' : h.kind;
+      const lead = story[story.indexOf(c) - 1];
+      const body = lead ? lead.paragraphs.reduce((k, p) => k + words(p.text), 0) : 0;
+      if (prev === undefined && h.n === 2 && lead && !headingInfo(lead.title.split(':')[0]) && body > 200) {
+        add('structure', 'warning', `The numbering starts at "${c.title}". The text before it seems to be ${label} 1 without its heading.`, [c.paragraphs[0].id]);
+        last.set(h.kind, h.n);
+        continue;
+      }
       const missing = h.n - 1 === from ? `${label} ${from}` : `${label}s ${from} to ${h.n - 1}`;
       add('missing-chapter', 'blocking', `The numbering jumps to "${c.title}". ${missing[0].toUpperCase()}${missing.slice(1)} may be missing.`, [c.paragraphs[0].id]);
     } else if (prev !== undefined && h.n === prev) {

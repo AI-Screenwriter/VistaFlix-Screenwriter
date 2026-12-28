@@ -78,7 +78,7 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
       throw new UserError(`This project has reached its spending limit of $${limit.toFixed(2)}.`, 'Raise the limit in the project settings, then resume. Finished work is saved.');
     }
     const r = await ctx.provider.complete({
-      system: q.system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal,
+      system: q.system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal, onOutput: (n) => progress.pulse?.(n),
     });
     await project.addUsage({
       at: now(), stage: q.stage, label: q.label, provider: settings.kind, model: r.model,
