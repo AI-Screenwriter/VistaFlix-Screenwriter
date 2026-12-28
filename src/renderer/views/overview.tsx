@@ -4,7 +4,7 @@ import { REVIEWS } from '../../shared/labels';
 import { act, busyWhy, engine, go, launch, openProject, question, shell, useSnap, type View } from '../store';
 import { Btn, count, Head, money, plural, Tag, when } from '../ui';
 
-const VIEW: Record<StageKey, View> = { source: 'import', reading: 'readings', bible: 'bible', plan: 'plan', draft: 'script', review: 'review' };
+const VIEW: Record<StageKey, View> = { source: 'import', reading: 'readings', study: 'agents', agents: 'agents', bible: 'bible', plan: 'plan', draft: 'script', review: 'review' };
 
 /** The one thing to do next, taken from where the project really stands. */
 function useNext(): { text: string; action: string; run(): unknown } {
@@ -15,6 +15,8 @@ function useNext(): { text: string; action: string; run(): unknown } {
   switch (at.key) {
     case 'source': return s.book ? see('The book text has problems that have to be settled before it can be read.', 'See the problems') : see('Import the book you want to adapt.', 'Import a book');
     case 'reading': return at.state === 'attention' ? see('The reading left questions that only you can settle.', 'Answer the questions') : { text: s.records.units.some((u) => u.readAt) ? 'Carry on reading the book from where it stopped.' : 'Have the whole book read, in order, before anything is planned.', action: 'Read the book', run: () => launch('read') };
+    case 'study': return at.state === 'attention' ? see('The agents disagree about a choice that is yours to make.', 'Decide') : { text: 'Have the five editorial agents study the book, each on its own.', action: 'Start first findings', run: () => launch('study') };
+    case 'agents': return at.state === 'ready' ? { text: 'Have all five agents review the same revision, and correct what they object to.', action: 'Run the agents', run: () => launch('agents') } : see('The five agents do not yet agree on the present screenplay.', 'Open the agents');
     case 'bible': return at.state === 'attention' ? see('Read through the story bible, correct it, then confirm it.', 'Open the story bible') : { text: 'Turn the reading into a story bible you can correct.', action: 'Build the story bible', run: () => launch('bible') };
     case 'plan': return see(s.plan ? 'Go through the plan and approve it. No scene is written before you do.' : 'Set the adaptation brief, then have the plan made.', s.plan ? 'Open the plan' : 'Set the brief');
     case 'draft': return at.state === 'attention' ? see('Some scenes no longer match the approved plan.', 'See the scenes') : { text: at.state === 'partial' ? 'Carry on writing the scenes that are left.' : 'The plan is approved. Write the screenplay.', action: 'Write the screenplay', run: () => launch('draft') };
@@ -57,7 +59,7 @@ export function Overview() {
         <div>
           <h2>Status</h2>
           <p><Tag tone={s.status.complete ? 'green' : 'ink'}>{s.status.headline}</Tag></p>
-          <p className="hint">{s.status.complete ? 'Every stage is finished, all ten reviews cover the present version, and no serious finding is open. That is a check of the work, not a verdict on its quality.' : 'The app calls a screenplay complete only when the whole book was read, you approved the plan, every scene is written, and all ten reviews of the present version leave no serious finding open.'}</p>
+          <p className="hint">{s.status.complete ? 'Every stage is finished, no serious finding is open, and all five editorial agents approve the same present revision. That is a check of the work, not a verdict on its quality.' : 'The app calls a screenplay complete only when the whole book was read, you approved the plan, every scene is written, the ten reviews leave no serious finding open, and all five editorial agents approve the same present revision.'}</p>
           {s.status.partOnly && <p className="hint">{s.status.partOnly}</p>}
           <h2>AI use</h2>
           <dl>

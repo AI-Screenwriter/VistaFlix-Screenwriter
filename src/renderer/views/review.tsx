@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { REVIEWS } from '../../shared/labels';
+import { agentName } from '../../shared/agents';
 import type { Finding, ReviewKind, RevisionProposal } from '../../shared/types';
 import { now, ScriptDiff, ScriptPage } from '../script';
 import { act, busyWhy, engine, go, launch, question, use, useSnap } from '../store';
@@ -13,7 +14,7 @@ const label = (k: ReviewKind) => REVIEWS.find((r) => r.key === k)!.label;
 export function ReviewView() {
   const s = useSnap();
   const focus = use((x) => x.focus);
-  const proposed = s.review.proposals.filter((p) => p.status === 'proposed');
+  const proposed = s.review.proposals.filter((p) => p.status === 'proposed' && !p.agent);
   const flags = s.flags.filter((f) => !f.cleared && s.drafts.some((d) => d.sceneId === f.target));
   const open = s.review.findings.filter((f) => f.status === 'open');
   const [tab, setTab] = useState<Tab>((focus.tab as Tab) ?? (proposed.length ? 'revisions' : s.review.runs.length ? 'findings' : 'reviews'));
@@ -73,7 +74,7 @@ function Findings() {
   );
 }
 
-function SceneLinks({ ids }: { ids: string[] }) {
+export function SceneLinks({ ids }: { ids: string[] }) {
   return <span className="row">{ids.map((x) => <button key={x} type="button" className="link" onClick={() => go('script', { scene: x })}>{x}</button>)}</span>;
 }
 
@@ -103,7 +104,7 @@ function One({ f }: { f: Finding }) {
 function Revisions() {
   const s = useSnap();
   const [all, setAll] = useState(false);
-  const list = s.review.proposals.filter((p) => all || p.status === 'proposed').slice().reverse();
+  const list = s.review.proposals.filter((p) => !p.agent && (all || p.status === 'proposed')).slice().reverse();
   return (
     <div className="pad scroll">
       <Check checked={all} onChange={setAll}>Show earlier decisions too</Check>
@@ -113,17 +114,19 @@ function Revisions() {
   );
 }
 const PSTATE = { proposed: 'Waiting for you', accepted: 'Accepted', rejected: 'Turned down', stale: 'Out of date' };
-function Proposal({ p }: { p: RevisionProposal }) {
+export function Proposal({ p }: { p: RevisionProposal }) {
   const s = useSnap();
   const busy = busyWhy(s);
   const id = s.meta.id;
   return (
     <article className="proposal">
-      <div className="row between"><h2>{p.findingId ? `${p.findingId}: ${s.review.findings.find((f) => f.id === p.findingId)?.title ?? ''}` : 'Revision you asked for'}</h2><Tag tone={p.status === 'accepted' ? 'green' : p.status === 'proposed' ? 'blue' : 'ink'}>{PSTATE[p.status]}</Tag></div>
+      <div className="row between"><h2>{p.findingId ? `${p.findingId}: ${s.review.findings.find((f) => f.id === p.findingId)?.title ?? ''}` : p.issues?.length ? p.issues.map((i) => s.agents.issues.find((x) => x.id === i)?.title ?? i).join('; ') : 'Revision you asked for'}</h2><Tag tone={p.status === 'accepted' ? 'green' : p.status === 'proposed' ? 'blue' : 'ink'}>{PSTATE[p.status]}</Tag></div>
+      {p.agent && <p className="hint">{p.id} by the {agentName(p.agent)}, from {p.revision}{p.automatic ? '. Applied inside the approved plan' : ''}</p>}
       <p className="muted">{p.instruction}</p>
+      {!!p.changesApproved?.length && <div className="callout amber"><strong>This would change something you approved.</strong><ul>{p.changesApproved.map((c) => <li key={c.what}>{c.what} {c.why}</li>)}</ul></div>}
       {p.affected.length > 0 && <p>Also check after this change: <SceneLinks ids={p.affected} /></p>}
       {p.scenes.map((x) => { const base = s.drafts.find((d) => d.sceneId === x.sceneId)?.versions.find((v) => v.v === x.baseVersion); return <section key={x.sceneId}><h3>{x.sceneId}</h3><p>{x.changeNote}</p><div className="paper mini"><ScriptDiff before={base?.elements ?? []} after={x.elements} /></div></section>; })}
-      {p.status === 'proposed' && <div className="row"><Btn kind="primary" why={busy} testid="accept" onClick={() => act(() => engine.acceptRevision(id, p.id), 'Accepted as a new version')}>Accept</Btn><Btn why={busy} onClick={() => act(() => engine.rejectRevision(id, p.id))}>Turn down</Btn></div>}
+      {p.status === 'proposed' && <div className="row"><Btn kind="primary" why={busy} testid="accept" onClick={() => act(() => engine.acceptRevision(id, p.id), 'Accepted as a new version')}>Accept</Btn><Btn why={busy} testid="reject" onClick={async () => { const n = p.agent && p.issues?.length ? await question({ title: 'Turn this change down?', body: 'The scene stays as it is. The agents are told your reason.', input: { label: 'Why', long: true, required: true }, confirm: 'Turn down' }) : ''; if (n !== null) await act(() => engine.rejectRevision(id, p.id, n)); }}>Turn down</Btn></div>}
     </article>
   );
 }

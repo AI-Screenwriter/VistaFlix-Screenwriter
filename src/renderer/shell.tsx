@@ -3,6 +3,7 @@ import type { Estimate } from '../engine/estimate';
 import type { Paragraph, StageKey } from '../shared/types';
 import { act, busyWhy, engine, get, go, set, use, useSnap, type View } from './store';
 import { Btn, Check, clock, count, Dialog, money, Notices, QuestionDialog, usePlace } from './ui';
+import { AgentsView } from './views/agents';
 import { BibleView } from './views/bible';
 import { ExportView } from './views/export';
 import { ImportView } from './views/import';
@@ -16,11 +17,11 @@ import { ScriptView } from './views/script';
 import { SettingsView } from './views/settings';
 
 const VIEWS: Record<View, () => React.ReactNode> = {
-  library: Library, settings: SettingsView, overview: Overview, import: ImportView, reader: Reader, readings: Readings, bible: BibleView, plan: PlanView, script: ScriptView, review: ReviewView, export: ExportView,
+  library: Library, settings: SettingsView, overview: Overview, import: ImportView, reader: Reader, readings: Readings, bible: BibleView, plan: PlanView, script: ScriptView, review: ReviewView, agents: AgentsView, export: ExportView,
 };
 const NAV: { key: View; label: string; stage?: StageKey }[] = [
   { key: 'overview', label: 'Overview' }, { key: 'import', label: 'Book import', stage: 'source' }, { key: 'reader', label: 'Source reader' }, { key: 'readings', label: 'Interpretation', stage: 'reading' },
-  { key: 'bible', label: 'Story bible', stage: 'bible' }, { key: 'plan', label: 'Adaptation plan', stage: 'plan' }, { key: 'script', label: 'Screenplay', stage: 'draft' }, { key: 'review', label: 'Continuity and review', stage: 'review' }, { key: 'export', label: 'Export' },
+  { key: 'bible', label: 'Story bible', stage: 'bible' }, { key: 'plan', label: 'Adaptation plan', stage: 'plan' }, { key: 'script', label: 'Screenplay', stage: 'draft' }, { key: 'review', label: 'Continuity and review', stage: 'review' }, { key: 'agents', label: 'Editorial agents', stage: 'agents' }, { key: 'export', label: 'Export' },
 ];
 const STATE = { locked: 'not available yet', ready: 'ready to start', partial: 'partly done', attention: 'needs you', done: 'done' } as const;
 
@@ -39,7 +40,7 @@ export function AppShell() {
         {snap && (
           <div className="project">
             <p className="project-name" title={snap.meta.name}>{snap.meta.name}</p>
-            {NAV.map((n) => <NavItem key={n.key} v={n.key} label={n.label} state={snap.status.stages.find((s) => s.key === n.stage)?.state} />)}
+            {NAV.map((n) => <NavItem key={n.key} v={n.key} label={n.label} state={(n.key === 'agents' && snap.status.stages.find((s) => s.key === 'study' && !['done', 'locked'].includes(s.state)) || snap.status.stages.find((s) => s.key === n.stage))?.state} />)}
           </div>
         )}
         <div className="foot"><NavItem v="settings" label="Settings" /></div>
@@ -147,6 +148,7 @@ function Launching() {
             <div className="kv"><dt>Likely cost</dt><dd>{local ? 'No service charge' : !est ? '' : est.costLow === null ? 'Not known. Add prices in Settings to see an estimate.' : `${money(est.costLow)} to ${money(est.costHigh!)}, a rough forecast`}</dd></div>
             <div className="kv"><dt>Spent so far</dt><dd>{money(snap.usage.cost)}{snap.meta.spendLimit > 0 ? ` of this project's ${money(snap.meta.spendLimit)} limit` : ', no limit set'}</dd></div>
           </dl>
+          {est?.note && <p className="hint">{est.note}</p>}
           {noKey && <p className="callout amber">No API key is saved. The app needs one to use {host}.</p>}
           {!local && !noKey && needsConsent && <Check checked={agreed} onChange={setAgreed} testid="consent">I have the right to use this book, and I agree to send this material to {host} for this project.</Check>}
         </>
