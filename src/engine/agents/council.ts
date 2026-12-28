@@ -397,6 +397,9 @@ function fileFaults(p: Project, A: Adapter, rev: string) {
   for (const f of found) {
     const have = mine.find((i) => i.problem === f.text && unsettled(i));
     if (have) { if (have.status === 'revised') { have.status = 'open'; have.failed = (have.failed ?? 0) + 1; } continue; }
+    // An agent may have called it solved. As long as the app still finds it, it is not.
+    const closed = mine.find((i) => i.problem === f.text && i.status === 'resolved' && i.resolution?.revision === rev && i.resolution?.by !== 'app');
+    if (closed) { closed.status = 'open'; delete closed.resolution; closed.confirmed = []; note(closed, 'app', rev, 'raised', 'The app still finds it, so it is open again.'); continue; }
     const lead = A.items(p).find((x) => x.id === f.item)?.lead ?? 'structure';
     const i: AgentIssue = { id: p.nextId('A'), artifact: A.key, entries: f.item ? [f.item] : [], agent: lead, revision: rev, area: f.area ?? 'continuity', severity: 'major', title: 'Found by the app', problem: f.text, effect: 'The record contradicts itself.', correction: 'Bring the items into line with each other.', scenes: [], affected: [], evidence: [], refs: [], status: 'open', history: [] };
     note(i, 'app', rev, 'raised', f.text);
@@ -463,6 +466,7 @@ export async function runCouncil(ctx: Ctx, A: Adapter, again = false): Promise<A
         const left = issuesOf(p, A.key).filter((i) => i.status === 'open').length;
         return await end('approved', `${name}: approved by all ${TEAM} agents, ${rev.id}.${left ? ` ${left === 1 ? '1 smaller point stays' : `${left} smaller points stay`} on record.` : ''}`, 'You can inspect it, correct it, or have a point considered again at any time.');
       }
+      fileFaults(p, A, rev.id);
       const firm = new Set(AGENTS.filter((a) => artifactReview(p, A.key, a.key, rev.id)?.decision === 'revision').map((a) => a.key));
       const todo = issuesOf(p, A.key).filter((i) => i.status === 'open' && (serious(i) || (i.severity !== 'note' && raisedBy(i).some((k) => firm.has(k))) || (i.severity === 'note' && firm.has(i.agent) && i.revision === rev.id)));
       if (pass >= st.limits.maxRounds) {

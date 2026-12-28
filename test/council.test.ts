@@ -156,6 +156,26 @@ describe('the adaptation plan', () => {
     expect(x.councils.plan.approved).toBe(true);
   });
 
+  it('keeps what the app itself found open, even when an agent calls it solved', async () => {
+    let lost = '';
+    const { app, id, s } = await fresh((r, n) => {
+      const a = mechanical(r) as any;
+      if (kindOf(r) === 'sequence') for (const x of a.scenes) { lost = x.serves[0]; x.serves = x.serves.slice(1); }
+      return kindOf(r) === 'sequence' ? a : fix(r, n);
+    }, '', 12);
+    const fix = mending('plan', (r) => {
+      const b = r.text.match(/^SC001 [^\n]*?\b(B\d+)/m)![1];
+      return solved(r, [{ ...seq, id: 'SC001', sequence: 'Q1', scene: [{ heading: 'INT. ROOM - DAY', treatment: 'condensed', what_happens: 'She reads the letter.', dramatic_purpose: 'The turn', emotional_purpose: 'Loss', experience: 'Dread', inner_to_outer: '', design: '', characters: ['Narrator'], serves: [lost], minutes: 4, book_scenes: [b], refs: [], explanation: 'It carries what was lost.', gained: 'The turn', cost: 'A minute', consequences: { continuity: '', pacing: '', character: '', payoffs: '' }, major: false, alternatives: [] }] }]);
+    });
+    await app.setStopAfter(id, 'plan');
+    const x = await run(app, id, 'prepare');
+    expect(asked(s.seen, 'mend').length).toBe(1);
+    const i = x.agents.issues.find((y) => y.title === 'Found by the app' && y.problem.includes(lost))!;
+    expect(i.history.some((h) => h.by === 'app' && /still finds it/.test(h.text))).toBe(true);
+    expect(i.status).toBe('resolved');
+    expect(x.councils.plan).toMatchObject({ approved: true, revision: 'PR002' });
+  });
+
   it('weighs four techniques with evidence, takes "not used" for an answer, and does not weigh them again', async () => {
     const { app, id, s } = await fresh(mechanical);
     await app.setStopAfter(id, 'plan');

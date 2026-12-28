@@ -147,6 +147,8 @@ async function sweep(): Promise<[number, string[]]> {
   const buttons = 'main button, main summary';
   const settle = async () => {
     for (let i = 0; i < 4 && (await w.locator('dialog[open], [role=dialog]').count()); i++) { await w.keyboard.press('Escape'); await w.waitForTimeout(40); }
+    // A message from the press before may lie over the next button in a small window. A person closes it first.
+    await w.evaluate(() => { for (const b of document.querySelectorAll('.notice button[aria-label]')) (b as HTMLElement).click(); });
   };
   const clear = async (to: string) => {
     await settle();
