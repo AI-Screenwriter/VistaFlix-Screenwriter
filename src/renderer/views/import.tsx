@@ -31,7 +31,8 @@ export function ImportView() {
     <>
       <Head title="Book import" note="The file is copied into the project folder and stays on this computer until you start AI work.">
         {b && <Btn why={replaceWhy} onClick={choose}>Replace book</Btn>}
-        {b && s.status.stages.find((x) => x.key === 'reading')?.state !== 'done' && <Btn kind="primary" why={busy ?? (open.some((i) => i.severity === 'blocking') ? 'Settle the problems listed on this page first. The book is not read as though it were whole while they are open.' : undefined)} onClick={() => launch('read')}>Read the book</Btn>}
+        {b && s.status.stages.find((x) => x.key === 'reading')?.state !== 'done' && <Btn onClick={() => launch('read')} why={busy ?? (open.some((i) => i.severity === 'blocking') ? 'Settle the problems listed on this page first.' : undefined)}>Only read the book</Btn>}
+        {b && s.status.stages.find((x) => x.key === 'reading')?.state !== 'done' && <Btn kind="primary" testid="start" why={busy ?? (open.some((i) => i.severity === 'blocking') ? 'Settle the problems listed on this page first. The book is not read as though it were whole while they are open.' : undefined)} onClick={() => launch('prepare')}>Start the adaptation</Btn>}
       </Head>
       <div
         className={`pad${over ? ' over' : ''}`}

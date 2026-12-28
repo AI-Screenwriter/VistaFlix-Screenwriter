@@ -67,13 +67,13 @@ const entry = (title: string) => structuredClone(s.bible!.entries.find((e) => e.
 for (const t of ['The plank', 'The watch', 'The escape is not happening']) await app.saveEntry(id, { ...entry(t), mustPreserve: true });
 s = app.snapshot(id);
 await app.saveEntry(id, { ...entry('Peyton Farquhar'), filmChange: { text: 'In the film we see him ignore Isom, a man he holds in slavery, who tries to tell him what the rider is. Isom is not in the book.', approved: true, at: new Date().toISOString() } });
-await app.confirmBible(id);
+await app.accept(id, 'bible');
 
 s = await run(app, id, 'brief');
 await app.saveBrief(id, s.brief!);
 s = await run(app, id, 'plan');
 await app.decide(id, [...s.plan!.scenes, ...s.plan!.omissions].map((x) => x.id), 'approved');
-await app.approvePlan(id);
+await app.accept(id, 'plan');
 s = await run(app, id, 'draft');
 console.log(`${s.stats!.pages} pages, ${s.stats!.minutesLow} to ${s.stats!.minutesHigh} minutes`, s.stats!.scenePages.map((x) => `${x.sceneId} ${x.eighths}/8`).join(', '));
 

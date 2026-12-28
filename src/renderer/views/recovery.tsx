@@ -9,7 +9,7 @@ type Tone = 'ink' | 'blue' | 'amber' | 'red' | 'green';
 const STATE: Record<Step['state'], [string, Tone]> = {
   done: ['Done', 'green'], running: ['Working', 'blue'], interrupted: ['Interrupted', 'amber'], failed: ['Failed', 'red'], outdated: ['Outdated', 'amber'], next: ['Next', 'blue'], todo: ['Not started', 'ink'],
 };
-const STAGE: Partial<Record<StageKey, string>> = { reading: 'Reading the book', study: 'First findings by the five agents', bible: 'Story bible', plan: 'Brief and plan', draft: 'Screenplay', review: 'The ten reviews', agents: 'The five agents on the screenplay' };
+const STAGE: Partial<Record<StageKey, string>> = { reading: 'Reading the book', study: 'First findings by the six agents', bible: 'Story bible', plan: 'Brief and plan', design: 'Characters and wardrobe', draft: 'Screenplay', review: 'The separate reviews', agents: 'The six agents on the screenplay', guide: 'Editor Guide' };
 const name = (x: Step) => (x.agent && x.stage !== 'draft' ? `${agentShort(x.agent)}: ${x.label[0].toLowerCase()}${x.label.slice(1)}` : x.label);
 
 /** Where every step of the work stands, what is safe on disk, and what comes next. */
@@ -42,7 +42,7 @@ export function RecoveryView() {
         <div className="facts" data-testid="recovery-counts">
           <div><strong>{count(n('done'))} of {count(steps.length)}</strong><span>steps saved and valid</span></div>
           <div><strong>{count(held.length)}</strong><span>need a look</span></div>
-          <div><strong>{c.approved ? 'All five' : `${c.approvals.length} of 5`}</strong><span>{c.revision ? `agents approve ${c.revision}` : 'agents approve the present text'}</span></div>
+          <div><strong>{c.approved ? 'All six' : `${c.approvals.length} of 6`}</strong><span>{c.revision ? `agents approve ${c.revision}` : 'agents approve the present text'}</span></div>
           <div><strong>{count(open)}</strong><span>{open === 1 ? 'issue' : 'issues'} open, {count(settled)} settled</span></div>
           <div><strong>{count(asks)}</strong><span>{asks === 1 ? 'decision waits' : 'decisions wait'} for you</span></div>
           <div><strong>{money(s.usage.cost)}</strong><span>{s.usage.estimated > 0 ? `spent, ${money(s.usage.estimated)} of it estimated` : 'spent'}</span></div>

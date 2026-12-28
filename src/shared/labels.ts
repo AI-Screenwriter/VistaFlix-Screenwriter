@@ -15,6 +15,15 @@ export const BIBLE_SECTIONS: { key: BibleSection; label: string; about: string; 
   { key: 'ending', label: 'The ending', about: 'How it ends and what has to happen first for it to convince', details: ['Must be in place first', 'What it leaves the audience with'] },
 ];
 
+/** The parts in which the story bible is made, each by one agent. */
+export const BIBLE_GROUPS: { key: string; label: string; sections: BibleSection[] }[] = [
+  { key: 'effect', label: 'What makes it work', sections: ['engine', 'themes'] },
+  { key: 'story', label: 'Premise, conflicts and subplots', sections: ['premise', 'conflicts', 'subplots'] },
+  { key: 'people', label: 'Characters', sections: ['characters'] },
+  { key: 'order', label: 'Order, secrets, knowledge and ending', sections: ['chronology', 'secrets', 'knowledge', 'ending'] },
+  { key: 'world', label: 'World, places and imagery', sections: ['world', 'places'] },
+];
+
 export const BASIS_LABEL: Record<Basis, string> = {
   explicit: 'Stated in the book', interpretation: 'Interpretation', uncertain: 'Uncertain', conflicting: 'Readings conflict', proposal: 'Proposed for the film',
 };

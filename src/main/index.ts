@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { App, type KeyStore } from '../engine/app';
 import { writeAtomic } from '../engine/files';
+import { isSafeLink } from '../engine/skills/research';
 import { UserError } from '../engine/util';
 import { CALLABLE, type Reply } from '../shared/api';
 
@@ -125,6 +126,11 @@ const shellMethods: Record<string, (...a: never[]) => Promise<unknown>> = {
   },
   async openLink(which: keyof typeof LINKS) {
     if (LINKS[which]) await shell.openExternal(LINKS[which]);
+  },
+  /** Opens a page that research relied on, in the person's own browser. */
+  async openSource(url: string) {
+    if (!isSafeLink(String(url))) throw new UserError('That address is not a safe web address, so it is not opened.');
+    await shell.openExternal(new URL(String(url)).href);
   },
   async info() { return { version: app.getVersion(), dataDir: app.getPath('userData') }; },
 };

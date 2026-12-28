@@ -22,7 +22,7 @@ export function ReviewView() {
   return (
     <>
       <Head title="Continuity and review" note={st.state === 'locked' ? 'Every scene has to be written before the screenplay can be reviewed as a whole.' : `${st.detail}. ${s.derived.currentReviews.length} of ${REVIEWS.length} reviews cover the present version.`} />
-      <Tabs<Tab> label="Review" value={tab} onChange={setTab} tabs={[{ key: 'findings', label: 'Findings', count: open.length }, { key: 'revisions', label: 'Proposed revisions', count: proposed.length }, { key: 'checks', label: 'Scenes to check', count: flags.length }, { key: 'reviews', label: 'The ten reviews' }, { key: 'ledger', label: 'Continuity record' }]} />
+      <Tabs<Tab> label="Review" value={tab} onChange={setTab} tabs={[{ key: 'findings', label: 'Findings', count: open.length }, { key: 'revisions', label: 'Proposed revisions', count: proposed.length }, { key: 'checks', label: 'Scenes to check', count: flags.length }, { key: 'reviews', label: 'All reviews' }, { key: 'ledger', label: 'Continuity record' }]} />
       {tab === 'findings' ? <Findings /> : tab === 'reviews' ? <Runs /> : tab === 'revisions' ? <Revisions /> : tab === 'ledger' ? <Ledger /> : (
         <div className="pad scroll">
           {!flags.length && <Empty title="No scene is waiting for a check">When something changes in the source, the bible, the plan or another scene, the scenes it touches are listed here.</Empty>}
@@ -40,7 +40,7 @@ function Runs() {
   const why = busyWhy(s) ?? (s.status.stages.find((x) => x.key === 'review')!.state === 'locked' ? 'Every scene has to be written first.' : !on.length ? 'Choose at least one review.' : undefined);
   return (
     <div className="pad scroll">
-      <div className="row between"><p className="muted">Each review reads the whole screenplay with one concern. A review that is out of date has not seen the latest changes.</p><Btn kind="primary" testid="run-reviews" why={why} onClick={() => launch('review', { kinds: REVIEWS.map((r) => r.key).filter((k) => on.includes(k)), fresh: true }, on.length === 1 ? `Review: ${label(on[0])}` : `Run ${on.length} reviews`)}>Run {on.length === REVIEWS.length ? 'all ten' : on.length || ''} {on.length === 1 ? 'review' : 'reviews'}</Btn></div>
+      <div className="row between"><p className="muted">Each review reads the whole screenplay with one concern. A review that is out of date has not seen the latest changes.</p><Btn kind="primary" testid="run-reviews" why={why} onClick={() => launch('review', { kinds: REVIEWS.map((r) => r.key).filter((k) => on.includes(k)), fresh: true }, on.length === 1 ? `Review: ${label(on[0])}` : `Run ${on.length} reviews`)}>Run {on.length === REVIEWS.length ? `all ${REVIEWS.length}` : on.length || ''} {on.length === 1 ? 'review' : 'reviews'}</Btn></div>
       <ul className="runs">{REVIEWS.map((r) => {
         const run = s.review.runs.filter((x) => x.review === r.key).at(-1);
         const cur = s.derived.currentReviews.includes(r.key);

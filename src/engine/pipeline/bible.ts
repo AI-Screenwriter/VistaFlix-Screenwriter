@@ -1,6 +1,6 @@
 import type { AgentKey, Basis, Bible, BibleEntry, BibleSection, EvidenceKind, Interpretation, Records } from '../../shared/types';
 import { agentName } from '../../shared/agents';
-import { BIBLE_SECTIONS } from '../../shared/labels';
+import { BIBLE_GROUPS, BIBLE_SECTIONS } from '../../shared/labels';
 import { ADAPTERS } from '../agents/artifacts';
 import { isSettled, mend, presentOf, type MendTask } from '../agents/council';
 import { roleText } from '../agents/roles';
@@ -26,12 +26,13 @@ export interface EntryAnswer {
 export interface BibleAnswer { entries: EntryAnswer[] }
 
 /** Each part of the bible is written by the agent whose field it is. All six then review the whole. */
+const part = (key: string) => BIBLE_GROUPS.find((g) => g.key === key)!;
 export const GROUPS: { key: string; lead: AgentKey; sections: BibleSection[]; label: string; task: string }[] = [
-  { key: 'effect', lead: 'tone', sections: ['engine', 'themes'], label: 'What makes it work', task: 'Explain how this book works on its reader before anything else: its voice, its techniques, its humor and suspense, what it withholds, what makes it compelling. Under engine, give one entry per technique that an adaptation could lose. Then the themes and the emotional promise, each tied to what happens rather than stated as an abstraction.' },
-  { key: 'story', lead: 'story', sections: ['premise', 'conflicts', 'subplots'], label: 'Premise, conflicts and subplots', task: 'State the premise: the situation, the protagonist\'s goal, what opposes it, the stakes and the dramatic question. Set out the main conflicts and each turning point in order. For subplots, say honestly what each gives the main story and what would be lost without it. If there are no subplots, give none.' },
-  { key: 'people', lead: 'dialogue', sections: ['characters'], label: 'Characters', task: 'Profile every character who affects the story, main and supporting. Give the motives the text supports, contradictions included. Under Voice, describe how this person speaks, with their habits of phrasing, so their dialogue can be told apart from everyone else\'s. Under Appearance, give only what the text says or supports about how they look and dress.' },
-  { key: 'order', lead: 'structure', sections: ['chronology', 'secrets', 'knowledge', 'ending'], label: 'Order, secrets, knowledge and ending', task: 'Put events in the order they happen in the story, and say where the book tells each one. Mark flashbacks, jumps, and events that are imagined or unreliable. Pair every setup with its payoff and every secret with its reveal, with the passages for both. Track what each key character and the reader know, believe or misunderstand at each stage. For the ending, list every earlier event that must be in place for it to convince.' },
-  { key: 'world', lead: 'cinema', sections: ['world', 'places'], label: 'World, places and imagery', task: 'Give the rules, limits, background and historical facts the plot depends on, and the places, objects, sounds, recurring images and sensory details that carry meaning.' },
+  { ...part('effect'), lead: 'tone', task: 'Explain how this book works on its reader before anything else: its voice, its techniques, its humor and suspense, what it withholds, what makes it compelling. Under engine, give one entry per technique that an adaptation could lose. Then the themes and the emotional promise, each tied to what happens rather than stated as an abstraction.' },
+  { ...part('story'), lead: 'story', task: 'State the premise: the situation, the protagonist\'s goal, what opposes it, the stakes and the dramatic question. Set out the main conflicts and each turning point in order. For subplots, say honestly what each gives the main story and what would be lost without it. If there are no subplots, give none.' },
+  { ...part('people'), lead: 'dialogue', task: 'Profile every character who affects the story, main and supporting. Give the motives the text supports, contradictions included. Under Voice, describe how this person speaks, with their habits of phrasing, so their dialogue can be told apart from everyone else\'s. Under Appearance, give only what the text says or supports about how they look and dress.' },
+  { ...part('order'), lead: 'structure', task: 'Put events in the order they happen in the story, and say where the book tells each one. Mark flashbacks, jumps, and events that are imagined or unreliable. Pair every setup with its payoff and every secret with its reveal, with the passages for both. Track what each key character and the reader know, believe or misunderstand at each stage. For the ending, list every earlier event that must be in place for it to convince.' },
+  { ...part('world'), lead: 'cinema', task: 'Give the rules, limits, background and historical facts the plot depends on, and the places, objects, sounds, recurring images and sensory details that carry meaning.' },
 ];
 export const leadOf = (s: BibleSection): AgentKey => GROUPS.find((g) => g.sections.includes(s))!.lead;
 const EVIDENCE: EvidenceKind[] = ['fact', 'statement', 'secondhand', 'interpretation', 'ambiguity', 'not-established'];

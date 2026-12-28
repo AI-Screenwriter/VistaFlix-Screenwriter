@@ -1,28 +1,35 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { Estimate } from '../engine/estimate';
+import { agentShort } from '../shared/agents';
 import type { Paragraph, StageKey } from '../shared/types';
 import { act, busyWhy, engine, get, go, resume, set, use, useSnap, type View } from './store';
 import { Btn, Check, clock, count, Dialog, money, Notices, QuestionDialog, usePlace } from './ui';
 import { AgentsView } from './views/agents';
 import { BibleView } from './views/bible';
+import { DesignView } from './views/design';
 import { ExportView } from './views/export';
+import { GuideView } from './views/guide';
 import { ImportView } from './views/import';
 import { Library } from './views/library';
-import { Overview } from './views/overview';
+import { Overview, StopAt } from './views/overview';
 import { PlanView } from './views/plan';
 import { Reader } from './views/reader';
 import { RecoveryView } from './views/recovery';
 import { Readings } from './views/readings';
+import { ResearchView } from './views/research';
 import { ReviewView } from './views/review';
 import { ScriptView } from './views/script';
 import { SettingsView } from './views/settings';
 
 const VIEWS: Record<View, () => React.ReactNode> = {
-  library: Library, settings: SettingsView, overview: Overview, recovery: RecoveryView, import: ImportView, reader: Reader, readings: Readings, bible: BibleView, plan: PlanView, script: ScriptView, review: ReviewView, agents: AgentsView, export: ExportView,
+  library: Library, settings: SettingsView, overview: Overview, recovery: RecoveryView, import: ImportView, reader: Reader, readings: Readings, bible: BibleView, plan: PlanView, design: DesignView, script: ScriptView, guide: GuideView, review: ReviewView, agents: AgentsView, research: ResearchView, export: ExportView,
 };
-const NAV: { key: View; label: string; stage?: StageKey }[] = [
-  { key: 'overview', label: 'Overview' }, { key: 'recovery', label: 'Progress and recovery' }, { key: 'import', label: 'Book import', stage: 'source' }, { key: 'reader', label: 'Source reader' }, { key: 'readings', label: 'Interpretation', stage: 'reading' },
-  { key: 'bible', label: 'Story bible', stage: 'bible' }, { key: 'plan', label: 'Adaptation plan', stage: 'plan' }, { key: 'script', label: 'Screenplay', stage: 'draft' }, { key: 'review', label: 'Continuity and review', stage: 'review' }, { key: 'agents', label: 'Editorial agents', stage: 'agents' }, { key: 'export', label: 'Export' },
+const NAV: { key: View; label: string; stage?: StageKey; group?: string }[] = [
+  { key: 'overview', label: 'Overview' }, { key: 'recovery', label: 'Progress and recovery' },
+  { key: 'import', label: 'Book import', stage: 'source', group: 'Book' }, { key: 'reader', label: 'Source reader' },
+  { key: 'readings', label: 'Interpretation', stage: 'reading', group: 'Preparation' }, { key: 'bible', label: 'Story bible', stage: 'bible' }, { key: 'design', label: 'Characters, wardrobe', stage: 'design' }, { key: 'plan', label: 'Adaptation plan', stage: 'plan' },
+  { key: 'script', label: 'Screenplay', stage: 'draft', group: 'Film' }, { key: 'guide', label: 'Editor Guide', stage: 'guide' }, { key: 'review', label: 'Continuity and review', stage: 'review' }, { key: 'export', label: 'Export' },
+  { key: 'agents', label: 'Editorial council', stage: 'agents', group: 'Agents' }, { key: 'research', label: 'Research and skills' },
 ];
 const STATE = { locked: 'not available yet', ready: 'ready to start', partial: 'partly done', attention: 'needs you', done: 'done' } as const;
 
@@ -41,7 +48,7 @@ export function AppShell() {
         {snap && (
           <div className="project">
             <p className="project-name" title={snap.meta.name}>{snap.meta.name}</p>
-            {NAV.map((n) => <NavItem key={n.key} v={n.key} label={n.label} state={(n.key === 'agents' && snap.status.stages.find((s) => s.key === 'study' && !['done', 'locked'].includes(s.state)) || snap.status.stages.find((s) => s.key === n.stage))?.state} />)}
+            {NAV.map((n) => <Fragment key={n.key}>{n.group && <p className="nav-group">{n.group}</p>}<NavItem v={n.key} label={n.label} state={(n.key === 'agents' && snap.status.stages.find((s) => s.key === 'study' && !['done', 'locked'].includes(s.state)) || snap.status.stages.find((s) => s.key === n.stage))?.state} /></Fragment>)}
           </div>
         )}
         <div className="foot"><NavItem v="settings" label="Settings" /></div>
@@ -82,6 +89,7 @@ function JobBar() {
   }, [live]);
   if (!job) return null;
   const id = meta.id;
+  const end = job.status === 'done' ? job.outcome : undefined;
   const on = job.status === 'running' || job.status === 'pausing';
   const elapsed = job.elapsedMs + (job.activeSince ? Date.now() - job.activeSince : 0);
   const label = { running: job.operation, pausing: 'Pausing after this step', paused: 'Paused', stopped: 'Stopped', failed: 'Stopped by a problem', interrupted: 'Interrupted', done: 'Finished' }[job.status];
@@ -91,7 +99,7 @@ function JobBar() {
       <div className="job-row">
         <div className="job-text" role="status">
           <strong>{job.title}</strong>
-          <span>{label}{on && job.item ? `: ${job.item}` : ''}</span>
+          <span>{end ? job.operation : label}{on && job.item ? `: ${job.item}` : ''}{on && job.agent ? `, led by ${agentShort(job.agent)}` : ''}</span>
         </div>
         <div className="job-nums">
           {job.total ? <span>{count(job.done)} of {count(job.total)} steps</span> : on ? <span title="The number of steps is not known yet">Length not known yet</span> : null}
@@ -109,6 +117,7 @@ function JobBar() {
       </div>
       {job.status === 'pausing' && <p className="hint">The request in progress has to finish first, because an AI answer cannot be held halfway.</p>}
       {job.error && <p className="job-error"><strong>{job.error.message}</strong> {job.error.help}</p>}
+      {end && <p className="job-error" data-testid="outcome"><strong>{end.text}</strong> {end.next}</p>}
       {open && (
         <ol className="log">
           {job.log.length ? job.log.slice().reverse().map((l, i) => <li key={i} className={l.level}><time>{new Date(l.at).toLocaleTimeString()}</time>{l.text}</li>) : <li>No messages yet.</li>}
@@ -130,15 +139,19 @@ function Launching() {
   const settings = use((s) => s.settings)!;
   const [est, setEst] = useState<Estimate | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [web, setWeb] = useState(!!snap.meta.consent?.web);
   const p = settings.settings.provider;
   const host = (() => { try { return new URL(p.baseUrl).host; } catch { return p.baseUrl; } })();
   const local = /^(localhost|127\.0\.0\.1|\[::1\])/.test(host);
   const needsConsent = !local && snap.meta.consent?.host !== host;
   const noKey = !settings.hasKey && !local;
   const aiFree = l.kind === 'review' && (l.args.kinds as string[])?.every((k) => k === 'formatting');
+  // Only the service itself can search the web, and only some steps may ask it to.
+  const mayWeb = p.kind === 'anthropic' && ['prepare', 'council', 'agents', 'research'].includes(l.kind) && snap.agents.limits.research > 0;
+  const lookUp = l.kind === 'research';
   const close = () => set({ launch: null });
   useEffect(() => { void act(() => engine.estimate(snap.meta.id, l.kind, l.args)).then((r) => r && setEst(r.value)); }, []);
-  const why = busyWhy(snap) ?? (aiFree ? undefined : noKey ? 'Add an API key in Settings first.' : needsConsent && !agreed ? 'Tick the box to agree that this material may be sent.' : undefined);
+  const why = busyWhy(snap) ?? (aiFree ? undefined : noKey ? 'Add an API key in Settings first.' : needsConsent && !agreed ? 'Tick the box to agree that this material may be sent.' : lookUp && !web ? 'Tick the box to allow web research for this project.' : undefined);
   return (
     <Dialog title={l.title} onClose={close}>
       {aiFree ? <p>The app checks this itself. Nothing is sent anywhere.</p> : (
@@ -153,6 +166,9 @@ function Launching() {
           {est?.note && <p className="hint">{est.note}</p>}
           {noKey && <p className="callout amber">No API key is saved. The app needs one to use {host}.</p>}
           {!local && !noKey && needsConsent && <Check checked={agreed} onChange={setAgreed} testid="consent">I have the right to use this book, and I agree to send this material to {host} for this project.</Check>}
+          {mayWeb && !noKey && <Check checked={web} onChange={setWeb} testid="web">The agents may also look up facts on the public web, up to {snap.agents.limits.research} questions for this project. Questions about usage, history or craft are sent, never text from the book. Searches cost about $0.01 each.</Check>}
+          {l.kind === 'prepare' && <div className="row stop"><span>How far</span><StopAt /></div>}
+          {l.kind === 'prepare' && <p className="hint">The six agents approve each step before the next one begins. The work stops when a limit is reached or when only you can decide. A limit never counts as approval.</p>}
         </>
       )}
       <div className="row end">
@@ -162,7 +178,8 @@ function Launching() {
           kind="primary" testid="launch" why={why}
           onClick={async () => {
             const ok = await act(async () => {
-              if (needsConsent && !aiFree) await engine.consent(snap.meta.id);
+              if (needsConsent && !aiFree) await engine.consent(snap.meta.id, web);
+              else if (mayWeb && snap.meta.consent && web !== !!snap.meta.consent.web) await engine.allowWeb(snap.meta.id, web);
               await engine.startJob(snap.meta.id, l.kind, l.args);
             });
             if (ok) close();

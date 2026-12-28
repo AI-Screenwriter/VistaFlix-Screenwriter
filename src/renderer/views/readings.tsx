@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { BASIS_LABEL } from '../../shared/labels';
+import { agentName } from '../../shared/agents';
+import { BASIS_LABEL, KIND_LABEL } from '../../shared/labels';
 import type { Basis, Interpretation } from '../../shared/types';
+import { CouncilBar, ItemButtons, Verdicts } from '../council';
 import { act, busyWhy, engine, go, launch, markUnsaved, notify, use, useSnap } from '../store';
 import { BasisTag, Btn, Empty, Head, Pick, plural, Refs, Row, Tabs, Tag, Text, when } from '../ui';
 
@@ -8,28 +10,29 @@ const TYPE: Record<Interpretation['type'], string> = {
   idiom: 'Idiom', figurative: 'Figurative language', sarcasm: 'Sarcasm', irony: 'Irony', humor: 'Humor', anecdote: 'Anecdote', subtext: 'Subtext', 'unreliable-narration': 'Unreliable narration', foreshadowing: 'Foreshadowing',
   symbol: 'Symbol', context: 'Historical or cultural context', contradiction: 'Contradiction', 'concealed-intention': 'Concealed intention', 'say-know-do': 'Says, knows and does', theme: 'Theme',
 };
-type Tab = 'questions' | 'all' | 'scenes' | 'notes' | 'threads';
+type Tab = 'weighty' | 'all' | 'scenes' | 'notes' | 'threads';
 
 export function Readings() {
   const s = useSnap();
   const focus = use((x) => x.focus);
   const all = s.records.interpretations;
-  const questions = all.filter((i) => i.question);
-  const [tab, setTab] = useState<Tab>((focus.tab as Tab) ?? (focus.interpretation || !questions.length ? 'all' : 'questions'));
+  const weighty = all.filter((i) => i.question || i.consequential || i.toSettle || i.basis === 'conflicting');
+  const [tab, setTab] = useState<Tab>((focus.tab as Tab) ?? (focus.interpretation || !weighty.length ? 'all' : 'weighty'));
   const [type, setType] = useState('');
   const [basis, setBasis] = useState('');
-  const [sel, setSel] = useState(focus.interpretation ?? (questions[0] ?? all[0])?.id ?? '');
-  const list = (tab === 'questions' ? questions : all).filter((i) => (!type || i.type === type) && (!basis || i.basis === basis));
+  const [sel, setSel] = useState(focus.interpretation ?? (weighty[0] ?? all[0])?.id ?? '');
+  const list = (tab === 'weighty' ? weighty : all).filter((i) => (!type || i.type === type) && (!basis || i.basis === basis));
   const at = list.find((i) => i.id === sel) ?? list[0];
   const st = s.status.stages.find((x) => x.key === 'reading')!;
   const read = <Btn kind="primary" why={busyWhy(s) ?? (st.state === 'locked' ? 'The source has problems to settle first. See Book import.' : undefined)} onClick={() => launch('read')}>{s.records.units.some((u) => u.readAt) ? 'Carry on reading' : 'Read the book'}</Btn>;
   return (
     <>
-      <Head title="Interpretation" note={`${st.detail}. These are readings, each tied to the passage it rests on. They can be wrong, and you can overrule any of them.`}>{['ready', 'partial', 'locked'].includes(st.state) && read}</Head>
+      <Head title="Interpretation" note={`${st.detail}. These are readings, each tied to the passage it rests on. The six agents settle them. You can overrule any of them.`}>{['ready', 'partial', 'locked'].includes(st.state) && read}</Head>
       {!s.records.units.some((u) => u.readAt) ? <Empty title="The book has not been read yet">The whole book is read in order. Idiom, irony, subtext, secrets and what each character knows are noted with the words they rest on, then tested against the rest of the book.</Empty> : (
         <>
-          <Tabs<Tab> label="Reading records" value={tab} onChange={setTab} tabs={[{ key: 'questions', label: 'Questions for you', count: questions.length }, { key: 'all', label: 'All interpretations', count: all.length }, { key: 'scenes', label: 'Scenes in the book', count: s.records.scenes.length }, { key: 'notes', label: 'Characters and knowledge', count: s.records.notes.length + s.records.knowledge.length }, { key: 'threads', label: 'Threads and facts', count: s.records.threads.length + s.records.facts.length }]} />
-          {tab === 'scenes' ? <BookScenes /> : tab === 'notes' ? <Notes /> : tab === 'threads' ? <Threads /> : !at && tab === 'questions' ? <Empty title="No questions are open">When a passage can be read in two ways that would change the film, it is put to you here.</Empty> : (
+          <CouncilBar k="reading" />
+          <Tabs<Tab> label="Reading records" value={tab} onChange={setTab} tabs={[{ key: 'weighty', label: 'What matters most', count: weighty.length }, { key: 'all', label: 'All interpretations', count: all.length }, { key: 'scenes', label: 'Scenes in the book', count: s.records.scenes.length }, { key: 'notes', label: 'Characters and knowledge', count: s.records.notes.length + s.records.knowledge.length }, { key: 'threads', label: 'Threads and facts', count: s.records.threads.length + s.records.facts.length }]} />
+          {tab === 'scenes' ? <BookScenes /> : tab === 'notes' ? <Notes /> : tab === 'threads' ? <Threads /> : !at && tab === 'weighty' ? <Empty title="Nothing to weigh">Readings that could change the film are listed here, with how the agents settled them.</Empty> : (
             <div className="panes two">
               <div className="pane list">
                 <div className="filters">
@@ -57,12 +60,14 @@ function One({ i }: { i: Interpretation }) {
   const linked = (s.plan?.scenes ?? []).filter((x) => x.refs.some((r) => i.refs.some((q) => q.pid === r.pid)));
   return (
     <>
-      <div className="row"><Tag>{TYPE[i.type]}</Tag><BasisTag basis={i.basis} />{i.userDecision && <Tag tone="green">Settled by you</Tag>}<span className="hint">{i.id}</span></div>
-      {i.question && <p className="callout amber"><strong>{i.question}</strong></p>}
+      <div className="row"><Tag>{TYPE[i.type]}</Tag><BasisTag basis={i.basis} />{i.kind && <Tag tone={i.kind === 'fact' ? 'ink' : 'blue'}>{KIND_LABEL[i.kind]}</Tag>}{i.userDecision ? <Tag tone="blue">Settled by you</Tag> : (i.consequential || i.toSettle) && <Tag>Could change the film</Tag>}<span className="hint">{i.id}</span></div>
+      {i.question && !i.userDecision && <p className={`callout ${i.resolvedAt ? '' : 'amber'}`}><strong>{i.question}</strong>{i.resolvedAt ? ' The agents settled it as follows.' : ' The agents settle this next.'}</p>}
       <p className="lead">{i.reading}</p>
       <Refs refs={i.refs} />
-      <dl><Row k="Why it matters">{i.whyItMatters}</Row><Row k="Could also mean">{i.alternatives}</Row><Row k="Film scenes on these passages">{linked.length ? linked.map((x) => <button key={x.id} type="button" className="link" onClick={() => go('plan', { item: x.id })}>{x.id}</button>) : 'None yet'}</Row></dl>
-      <h3>Your decision</h3>
+      <dl><Row k="Said or believed by">{i.holder}</Row><Row k="Why the text supports it">{i.justification}</Row><Row k="Not certain">{i.uncertainty}</Row><Row k="Why it matters">{i.whyItMatters}</Row><Row k="Could also mean">{i.alternatives}</Row><Row k="What the film does with it">{i.treatment}</Row><Row k="Led by">{i.owner && agentName(i.owner)}</Row><Row k="Looked up">{!!i.research?.length && i.research.map((x) => <button key={x} type="button" className="link" onClick={() => go('research', { item: x })}>{x}</button>)}</Row><Row k="Methods used">{i.skills?.map((x) => `${x.name}, version ${x.version}`).join('; ')}</Row><Row k="Film scenes on these passages">{linked.length ? linked.map((x) => <button key={x.id} type="button" className="link" onClick={() => go('plan', { item: x.id })}>{x.id}</button>) : 'None yet'}</Row></dl>
+      <div className="row decide"><ItemButtons k="reading" id={i.id} name={`reading ${i.id}`} /></div>
+      <Verdicts k="reading" id={i.id} />
+      <h3>Use a different reading</h3>
       <Text long label="The reading to use" value={reading} onChange={(v) => change(() => setReading(v))} />
       <Pick<Basis> label="Standing" value={basis} onChange={(v) => change(() => setBasis(v))} options={(['explicit', 'interpretation', 'uncertain', 'conflicting'] as const).map((v) => ({ value: v, label: BASIS_LABEL[v] }))} />
       <Text label="Reason (optional)" value={note} onChange={(v) => change(() => setNote(v))} />
@@ -75,10 +80,10 @@ function One({ i }: { i: Interpretation }) {
           const hit = r.value;
           notify('ok', 'Reading saved', hit.length ? `These film scenes rest on it and are marked for checking: ${hit.join(', ')}.` : undefined);
         }}
-      >{i.question ? 'Settle the question' : 'Use this reading'}</Btn>
+      >Use this reading</Btn>
       {i.history.length > 0 && (
         <details><summary>How this reading changed ({i.history.length})</summary>
-          <ol className="history">{i.history.map((h, n) => <li key={n}><span className="hint">{when(h.at)}, {h.by === 'user' ? 'you' : h.by === 'app' ? 'the app' : 'the AI model'}</span> <BasisTag basis={h.basis} /><p>{h.reading}</p>{h.reason && <p className="hint">{h.reason}</p>}</li>)}</ol>
+          <ol className="history">{i.history.map((h, n) => <li key={n}><span className="hint">{when(h.at)}, {h.by === 'user' ? 'you' : h.by === 'app' ? 'the app' : 'the agents'}</span> <BasisTag basis={h.basis} /><p>{h.reading}</p>{h.reason && <p className="hint">{h.reason}</p>}</li>)}</ol>
         </details>
       )}
     </>

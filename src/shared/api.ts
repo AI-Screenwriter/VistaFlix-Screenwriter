@@ -22,6 +22,7 @@ export interface Shell {
   openExportedFile(projectId: string, name: string): Promise<void>;
   trashProject(projectId: string, name: string): Promise<boolean>;
   openLink(which: 'anthropic-keys' | 'anthropic-pricing'): Promise<void>;
+  openSource(url: string): Promise<void>;
   info(): Promise<{ version: string; dataDir: string }>;
   onChanged(f: (projectId: string) => void): () => void;
   onJob(f: (projectId: string, job: unknown) => void): () => void;

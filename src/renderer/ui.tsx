@@ -125,6 +125,14 @@ export function Refs({ refs }: { refs: SourceRef[] }) {
   );
 }
 
+/** Passages typed by hand: the paragraph id, a bar, then the exact words, one per line. */
+export const refLines = (refs: SourceRef[]) => refs.map((r) => `${r.pid} | ${r.quote}`).join('\n');
+export const parseRefs = (t: string): SourceRef[] => t.split('\n').filter((l) => l.trim()).map((l) => { const [pid, ...q] = l.split('|'); return { pid: pid.trim(), quote: q.join('|').trim(), verified: false }; });
+export const refProblem = (refs: SourceRef[]) => (refs.some((r) => !/^c\d+\.p\d+$/.test(r.pid) || !r.quote) ? 'A passage line is not in the form "c03.p0012 | the exact words".' : undefined);
+export const RefsInput = ({ value, onChange }: { value: string; onChange(v: string): void }) => (
+  <Text label="Passages from the book" long value={value} onChange={onChange} hint="One per line: the paragraph id shown in the source reader, a bar, then the exact words. For example c03.p0012 | the exact words. The app checks each quotation." />
+);
+
 export function Dialog({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose(): void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);

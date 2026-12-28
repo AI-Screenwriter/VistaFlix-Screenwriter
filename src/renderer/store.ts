@@ -21,7 +21,7 @@ const open = (r: Reply) => {
 };
 /** Calls that change nothing. After any other call the open project is read again before the call returns,
  *  so the next click always works on what was just saved. */
-const READS = new Set(['snapshot', 'chapter', 'paragraphs', 'search', 'getSettings', 'library', 'backups', 'estimate', 'lastExport', 'testConnection', 'unfinished']);
+const READS = new Set(['snapshot', 'chapter', 'paragraphs', 'search', 'getSettings', 'library', 'backups', 'estimate', 'lastExport', 'testConnection', 'unfinished', 'skills']);
 const proxy = <T extends object>(via: 'call' | 'shell') => new Proxy({} as T, {
   get: (_t, m: string) => async (...a: unknown[]) => {
     const v = open(await window.desktop[via](m, a));
@@ -31,11 +31,11 @@ const proxy = <T extends object>(via: 'call' | 'shell') => new Proxy({} as T, {
 });
 
 export const engine = proxy<Engine>('call');
-export const shell = proxy<Pick<Shell, 'chooseBook' | 'chooseProjectFile' | 'chooseFolder' | 'openFolder' | 'openExportedFile' | 'trashProject' | 'openLink' | 'info'>>('shell');
+export const shell = proxy<Pick<Shell, 'chooseBook' | 'chooseProjectFile' | 'chooseFolder' | 'openFolder' | 'openExportedFile' | 'trashProject' | 'openLink' | 'openSource' | 'info'>>('shell');
 
-export type View = 'library' | 'settings' | 'overview' | 'recovery' | 'import' | 'reader' | 'readings' | 'bible' | 'plan' | 'script' | 'review' | 'agents' | 'export';
+export type View = 'library' | 'settings' | 'overview' | 'recovery' | 'import' | 'reader' | 'readings' | 'bible' | 'plan' | 'design' | 'script' | 'guide' | 'review' | 'agents' | 'research' | 'export';
 /** What the next view should have selected when it opens. */
-export interface Focus { pid?: string; interpretation?: string; entry?: string; item?: string; scene?: string; finding?: string; tab?: string }
+export interface Focus { pid?: string; interpretation?: string; entry?: string; item?: string; scene?: string; finding?: string; character?: string; outfit?: string; tab?: string; whole?: boolean }
 export type Settings = Awaited<ReturnType<Engine['getSettings']>>;
 export interface Notice { id: number; kind: 'ok' | 'error' | 'why'; text: string; help?: string }
 export interface Question { title: string; body?: string; input?: { label: string; value?: string; required?: boolean; long?: boolean }; confirm: string; danger?: boolean; cancel?: string; done(answer: string | null): void }
@@ -152,11 +152,16 @@ export const busyWhy = (s: ProjectSnapshot | null) => (isBusy(s) ? `"${s!.job!.t
 const SENDS: Partial<Record<JobKind, [string, string]>> = {
   read: ['Read the whole book', 'The full story text, in order, a section at a time. Later requests send the notes made so far and the passages they rest on.'],
   crosscheck: ['Check the readings', 'The readings to test, their passages, and the notes made about the whole book.'],
-  study: ['First findings by the five agents', 'The reading records and the story text, once for each agent. A book too long for one request is sent as selected passages.'],
-  agents: ['Run the five editorial agents', 'For each agent and each round: the full screenplay, the story bible, the approved plan, your decisions and the book text behind the scenes. Corrections send the scenes concerned and their passages.'],
+  prepare: ['From the book to the finished screenplay', 'At each step only what that step needs: the story text, the notes and records made from it, the plan, the designs, the scenes and your decisions. Each of the six agents reviews every step, so parts of the book are sent more than once.'],
+  council: ['Review by the six agents', 'For each agent and each round: the work under review, the records it rests on, your decisions and the book passages behind it. Corrections send the parts concerned.'],
+  design: ['Design characters and wardrobe', 'The story bible, the brief, the plan, the designs made so far and the passages about each person.'],
+  guide: ['Write the Editor Guide', 'The approved scenes, their wardrobe records and story days. The six agents then review the guide beside the screenplay.'],
+  research: ['Look something up', 'Your question. Nothing from the book is sent. The service searches the public web for it.'],
+  study: ['First findings by the six agents', 'The reading records and the story text, once for each agent. A book too long for one request is sent as selected passages.'],
+  agents: ['Review the screenplay with the six agents', 'For each agent and each round: the full screenplay, the story bible, the wardrobe records, the approved plan, your decisions and the book text behind the scenes. Corrections send the scenes concerned and their passages.'],
   agentReview: ['Review by one agent', 'The full screenplay, the story bible, the approved plan, your decisions and the book text behind the scenes.'],
   agentRevise: ['Ask for a targeted revision', 'The scenes to change, their neighbors, the story bible, the approved plan, your decisions and the passages behind them.'],
-  bible: ['Build the story bible', 'The notes from the reading, the findings of the five agents and the book text they refer to.'],
+  bible: ['Build the story bible', 'The notes from the reading, the findings of the six agents and the book text they refer to.'],
   brief: ['Recommend a brief', 'The story bible.'],
   plan: ['Plan the adaptation', 'The story bible, your brief, the list of book scenes and passages from the book.'],
   rework: ['Rework this part of the plan', 'The story bible, your brief, the plan outline and the book scenes behind this item.'],

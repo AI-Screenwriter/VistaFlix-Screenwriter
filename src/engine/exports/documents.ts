@@ -6,7 +6,8 @@ import { councilOf } from '../agents/council';
 import { consensus } from '../agents/state';
 import type { Project } from '../project';
 import { active, lookFaults, nameOf, staleLooks } from '../pipeline/design';
-import { flow, guideId, sceneClock, staleGuide } from '../pipeline/guide';
+import { flow, sceneClock, SOUND_LABEL } from '../../shared/guide';
+import { guideId, staleGuide } from '../pipeline/guide';
 import { techniqueScenes } from '../pipeline/techniques';
 import { currentVersion } from '../screenplay/script';
 import { UserError } from '../util';
@@ -67,7 +68,7 @@ export function sectionBlocks(g: GuideSection): Block[] {
     { t: 'label', text: 'What happens, in order: actions, dialogue and delivery' },
     ...flow(g).map((x): Block => (x.kind === 'action' ? { t: 'step', tag: `ACTION ${x.n}`, text: x.text } : { t: 'line', speaker: x.line.speaker, heard: HEARD_LABEL[x.line.heard], text: x.line.text, delivery: x.line.delivery })),
     ...(g.actions.length || g.lines.length ? [] : [{ t: 'p', text: NONE } as Block]),
-    ...list('Sound', g.sound.map((x) => `${{ effect: 'Sound effect', background: 'Background sound', music: 'Music' }[x.kind]}: ${x.what.replace(/\.$/, '')}. Starts: ${x.starts.replace(/\.$/, '')}. Stops: ${x.stops.replace(/\.$/, '')}.`)),
+    ...list('Sound', g.sound.map((x) => `${SOUND_LABEL[x.kind]}: ${x.what.replace(/\.$/, '')}. Starts: ${x.starts.replace(/\.$/, '')}. Stops: ${x.stops.replace(/\.$/, '')}.`)),
     ...list('Editing notes', g.editing),
     ...list('Continuity', g.continuity.map((c) => `${c.who}${c.outfit ? ` (outfit ${c.outfit})` : ''}: ${c.note}`)),
   ];

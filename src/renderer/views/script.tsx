@@ -4,16 +4,17 @@ import type { ElementType, Paragraph, PlanItem, SceneDraft, ScriptElement } from
 import { now, ScriptDiff, ScriptPage } from '../script';
 import { act, busyWhy, engine, go, launch, markUnsaved, mayLeave, question, set, use, useSnap } from '../store';
 import { Btn, Empty, Head, plural, Row, Strip, Tabs, Tag, usePlace, when } from '../ui';
+import { FilmSwitch, Wardrobe } from './guide';
 
 const NEXT: Record<ElementType, ElementType> = { scene_heading: 'action', action: 'action', character: 'dialogue', parenthetical: 'dialogue', dialogue: 'character', transition: 'scene_heading' };
 const TYPES = Object.keys(ELEMENT_LABEL) as ElementType[];
-type Side = 'source' | 'plan' | 'continuity' | 'shots' | 'versions';
+type Side = 'source' | 'plan' | 'wardrobe' | 'continuity' | 'shots' | 'versions';
 
 export function ScriptView() {
   const s = useSnap();
   const focus = use((x) => x.focus);
   const film = s.approvedPlan?.scenes ?? [];
-  const [mode, setMode] = useState<'scene' | 'whole'>('scene');
+  const [mode, setMode] = useState<'scene' | 'whole'>(focus.whole ? 'whole' : 'scene');
   const [side, setSide] = useState<Side>((focus.tab as Side) ?? 'source');
   const [sel, setSel] = useState(focus.scene ?? film.find((x) => s.drafts.some((d) => d.sceneId === x.id))?.id ?? film[0]?.id ?? '');
   const busy = busyWhy(s);
@@ -23,12 +24,12 @@ export function ScriptView() {
   const at = film.find((x) => x.id === sel);
   const draft = drafts.get(sel);
   const move = async (f: () => void) => { if (await mayLeave()) f(); };
-  const write = <Btn kind="primary" testid="write" why={busy ?? (!approved ? 'Approve the adaptation plan first. Scenes are written only from an approved plan.' : st.state === 'done' ? 'Every scene is written and matches the plan.' : undefined)} onClick={() => launch('draft')}>{st.state === 'partial' ? 'Write the remaining scenes' : st.state === 'attention' ? 'Rewrite scenes behind the plan' : 'Write the screenplay'}</Btn>;
-  if (!film.length) return <><Head title="Screenplay">{write}</Head><Empty title="Nothing is written yet" action={<Btn onClick={() => go('plan')}>Open the adaptation plan</Btn>}>Scenes are written only from a plan you have approved.</Empty></>;
+  const write = <Btn kind="primary" testid="write" why={busy ?? (!approved ? 'The adaptation plan has to be approved first. Scenes are written only from an approved plan.' : st.state === 'done' ? 'Every scene is written and matches the plan.' : undefined)} onClick={() => launch('draft')}>{st.state === 'partial' ? 'Write the remaining scenes' : st.state === 'attention' ? 'Rewrite scenes behind the plan' : 'Write the screenplay'}</Btn>;
+  if (!film.length) return <><Head title="Screenplay">{write}</Head><Empty title="Nothing is written yet" action={<Btn onClick={() => go('plan')}>Open the adaptation plan</Btn>}>Writing starts by itself once the adaptation plan is approved.</Empty></>;
   return (
     <>
-      <Head title="Screenplay" note={`${st.detail}${s.stats ? `. ${s.stats.pages} ${s.stats.pages === 1 ? 'page' : 'pages'}, roughly ${s.stats.minutesLow} to ${s.stats.minutesHigh} minutes on screen` : ''}`}>
-        <div className="switch" role="group" aria-label="View"><Btn small pressed={mode === 'scene'} onClick={() => move(() => setMode('scene'))}>Scene</Btn><Btn small pressed={mode === 'whole'} onClick={() => move(() => setMode('whole'))}>Whole screenplay</Btn></div>
+      <Head title="Screenplay" note={`${st.detail}${s.stats ? `. ${s.stats.pages} ${s.stats.pages === 1 ? 'page' : 'pages'}, roughly ${s.stats.minutesLow} to ${s.stats.minutesHigh} minutes on screen` : ''}. ${s.consensus.revision ? `Revision ${s.consensus.revision}, ${s.consensus.approved ? 'approved by all six agents' : `approved by ${s.consensus.approvals.length} of 6`}` : 'Not reviewed in its present form'}`}>
+        <FilmSwitch on="script" scene={sel} whole={mode === 'whole'} setWhole={(v) => void move(() => setMode(v ? 'whole' : 'scene'))} />
         {st.state !== 'done' && write}
       </Head>
       <Strip scenes={film.map((x) => ({ id: x.id, heading: x.heading, minutes: x.minutes, group: x.sequence, mark: !drafts.has(x.id) ? 'missing' as const : s.derived.behindPlan.includes(x.id) ? 'behind' as const : undefined }))} selected={sel} onSelect={(x) => void move(() => setSel(x))} />
@@ -44,8 +45,8 @@ export function ScriptView() {
           {at && (draft ? <Scene key={`${sel}:${draft.current}`} x={at} d={draft} no={film.indexOf(at) + 1} busy={busy} /> : <div className="pane desk"><Empty title="Not written yet">{at.whatHappens}</Empty></div>)}
           {at && (
             <div className="pane side-panel">
-              <Tabs<Side> label="Beside the scene" value={side} onChange={setSide} tabs={[{ key: 'source', label: 'Book' }, { key: 'plan', label: 'Plan' }, { key: 'continuity', label: 'Continuity' }, { key: 'shots', label: 'Shots' }, { key: 'versions', label: 'Versions', count: draft && draft.versions.length > 1 ? draft.versions.length : 0 }]} />
-              {side === 'source' ? <Source x={at} d={draft} /> : side === 'plan' ? <PlanSide x={at} d={draft} /> : !draft ? <p className="muted">Available once the scene is written.</p> : side === 'continuity' ? <Continuity d={draft} busy={busy} /> : side === 'shots' ? <Shots d={draft} /> : <Versions d={draft} busy={busy} />}
+              <Tabs<Side> label="Beside the scene" value={side} onChange={setSide} tabs={[{ key: 'source', label: 'Book' }, { key: 'plan', label: 'Plan' }, { key: 'wardrobe', label: 'Wardrobe' }, { key: 'continuity', label: 'Continuity' }, { key: 'shots', label: 'Shots' }, { key: 'versions', label: 'Versions', count: draft && draft.versions.length > 1 ? draft.versions.length : 0 }]} />
+              {side === 'source' ? <Source x={at} d={draft} /> : side === 'plan' ? <PlanSide x={at} d={draft} /> : side === 'wardrobe' ? <Wardrobe scene={at.id} /> : !draft ? <p className="muted">Available once the scene is written.</p> : side === 'continuity' ? <Continuity d={draft} busy={busy} /> : side === 'shots' ? <Shots d={draft} /> : <Versions d={draft} busy={busy} />}
             </div>
           )}
         </div>
@@ -87,7 +88,7 @@ function Scene({ x, d, no, busy }: { x: PlanItem; d: SceneDraft; no: number; bus
           <>
             <Btn small why={busy} testid="edit-scene" onClick={start}>Edit scene</Btn>
             <Btn small why={busy} onClick={async () => { const t = await question({ title: `Ask for a revision of ${x.id}`, body: 'You see the proposed version beside this one before anything changes.', input: { label: 'What should change', required: true, long: true }, confirm: 'Continue' }); if (t) await launch('revise', { scenes: [x.id], instruction: t, fresh: true }, `Revise ${x.id}`); }}>Ask for a revision</Btn>
-            <Btn small why={busy ?? (s.status.stages.find((y) => y.key === 'plan')!.state !== 'done' ? 'The plan changed. Approve it again first.' : undefined)} onClick={() => launch('draft', { only: [x.id], fresh: true }, `Write ${x.id} again`)}>Write again</Btn>
+            <Btn small why={busy ?? (s.status.stages.find((y) => y.key === 'plan')!.state !== 'done' ? 'The plan changed and has to be approved again first.' : undefined)} onClick={() => launch('draft', { only: [x.id], fresh: true }, `Write ${x.id} again`)}>Write again</Btn>
           </>
         )}
       </div>
