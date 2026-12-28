@@ -131,6 +131,17 @@ Projects from earlier versions open as they are. Approvals by five agents stay o
 
 Uninstalling the app leaves your projects and settings in place.
 
+### Update the app
+
+1. Close the app. If a job is running, let it stop first. It can be resumed after the update.
+2. Copy the folder `Documents\VistaFlix Screenwriter` somewhere safe.
+3. Run the new installer and keep the same folder. Do not uninstall the old version first.
+4. Open the app. Your projects, settings and saved key are still there.
+
+A project from before version 1.3.0 keeps its five approvals as five. **Continue** on the overview has all six agents finish the work, without writing the scenes again. A story bible or plan that you confirmed yourself stays marked as accepted by you.
+
+There is no tested way back: an older version may not read a project correctly once version 1.3.0 has saved it. The copy from step 2 is the way to return.
+
 ## What leaves your computer
 
 When you start AI work, text from the book and the notes and scenes made from it go to the service named in Settings, and nowhere else. If you allow web research, the agents' questions go through that same service. Importing, text recognition, editing and exporting happen on your computer. The app collects no usage data.

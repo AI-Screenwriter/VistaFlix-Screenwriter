@@ -376,7 +376,7 @@ dialog p { margin-bottom: 12px; }
 .steps .acts .row { justify-content: flex-end; flex-wrap: nowrap; }
 .pad > .facts { padding: 18px 0 14px; }
 .cut { padding: 8px 0; border-bottom: 1px solid var(--line); }
-.partial { max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin: 0; }
+pre.partial { max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin: 0; }
 dialog.wide { width: 760px; }
 
 /* The council: where the six stand on one part of the work */

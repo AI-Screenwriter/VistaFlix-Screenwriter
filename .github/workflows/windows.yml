@@ -3,6 +3,7 @@ name: Windows installer
 on:
   push:
     branches: [main, 'claude/**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -95,3 +96,128 @@ jobs:
           name: VistaFlix-Screenwriter-Setup
           path: dist/*Setup*.exe
           compression-level: 0
+
+  # Installs an older version, gives it real work to keep, and runs the new installer over it.
+  upgrade:
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { from: 1.1.0, commit: 5734b646092fc600385c92285046262593f87e7f }
+          - { from: 1.2.0, commit: 5faf0d28ca3ba134d49a8ad3885418a3849f7134 }
+    env:
+      VFS_FROM: ${{ matrix.from }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the older version from its own commit
+        shell: pwsh
+        run: |
+          git worktree add --detach "$env:RUNNER_TEMP\old" ${{ matrix.commit }}
+          Set-Location "$env:RUNNER_TEMP\old"
+          npm ci
+          if ($LASTEXITCODE) { throw 'npm ci failed' }
+          npm run dist
+          if ($LASTEXITCODE) { throw 'the older version did not build' }
+      - name: Install the older version
+        shell: pwsh
+        run: |
+          $p = Start-Process "$env:RUNNER_TEMP\old\dist\VistaFlix-Screenwriter-Setup-$env:VFS_FROM.exe" -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'VistaFlix Screenwriter.exe' | Select-Object -First 1
+          "VFS_APP=$($exe.FullName)" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\seed" | Out-Null
+      - name: Work in the older version, with its own window test
+        shell: pwsh
+        run: |
+          $env:TMP = $env:TEMP = "$env:RUNNER_TEMP\seed"
+          Set-Location "$env:RUNNER_TEMP\old"
+          npm run test:app
+          if ($LASTEXITCODE) { throw 'the older version did not do its work' }
+      - name: Put that work where a user has it, and leave a review unfinished
+        shell: pwsh
+        run: |
+          foreach ($phase in 'seed', 'before') { npx tsx test/upgrade.e2e.mts $phase "$env:RUNNER_TEMP\seed"; if ($LASTEXITCODE) { throw $phase } }
+      - uses: actions/download-artifact@v5
+        with:
+          name: VistaFlix-Screenwriter-Setup
+          path: new
+      - name: Run the new installer over it
+        shell: pwsh
+        run: |
+          $want = (Get-Content package.json | ConvertFrom-Json).version
+          $setup = Get-ChildItem new/*Setup*.exe
+          Get-FileHash $setup.FullName -Algorithm SHA256 | Format-List
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
+          $have = (Get-Item $env:VFS_APP).VersionInfo.ProductVersion
+          if (-not $have.StartsWith($want)) { throw "The program says $have" }
+          $listed = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'VistaFlix Screenwriter*' })
+          if ($listed.Count -ne 1 -or $listed[0].DisplayVersion -ne $want) { throw "Windows lists: $($listed | ForEach-Object { $_.DisplayName + ' ' + $_.DisplayVersion })" }
+          "Updated from $env:VFS_FROM to $have in the same place."
+      - name: Check that everything is still there, and go on with it
+        shell: pwsh
+        run: npx tsx test/upgrade.e2e.mts after "$env:RUNNER_TEMP\seed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-from-${{ matrix.from }}
+          path: test-results/upgrade/
+
+  # Publishes the installer that passed the jobs above, and no other file. Only for a version tag on main.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, installer, upgrade]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v5
+        with:
+          name: VistaFlix-Screenwriter-Setup
+          path: new
+      - name: Publish
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$v") { throw "The tag $env:GITHUB_REF_NAME is not version $v" }
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE) { throw 'This commit is not on main' }
+          $file = "VistaFlix-Screenwriter-Setup-$v.exe"
+          if (-not (Test-Path "new/$file")) { throw "No $file" }
+          $hash = (Get-FileHash "new/$file" -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/new/SHA256SUMS.txt", "$hash  $file`n")
+          Copy-Item docs/USER-GUIDE.md new/
+          gh release create "v$v" "new/$file" new/SHA256SUMS.txt new/USER-GUIDE.md --verify-tag --title "VistaFlix Screenwriter $v" --notes-file "docs/releases/$v.md"
+          if ($LASTEXITCODE) { throw 'The release was not created' }
+          "HASH=$hash" >> $env:GITHUB_ENV
+          "FILE=$file" >> $env:GITHUB_ENV
+      - name: Download it as a user does, and install that
+        shell: pwsh
+        run: |
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/$env:FILE"
+          Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP\$env:FILE"
+          $got = (Get-FileHash "$env:RUNNER_TEMP\$env:FILE" -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $env:HASH) { throw "The download has checksum $got" }
+          $p = Start-Process "$env:RUNNER_TEMP\$env:FILE" -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'VistaFlix Screenwriter.exe' | Select-Object -First 1
+          "$url"
+          "SHA-256 $got"
+          "Installed $($exe.VersionInfo.ProductVersion), built from $env:GITHUB_SHA"

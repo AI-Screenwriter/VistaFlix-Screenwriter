@@ -8,10 +8,12 @@ The app never calls a draft complete because it is long or well formatted. "Comp
 
 ## Install
 
-1. Get `VistaFlix-Screenwriter-Setup-1.3.0.exe`. Each run of the **Windows installer** workflow, under Actions, keeps one as an artifact.
+1. Get `VistaFlix-Screenwriter-Setup-1.3.0.exe` from the [latest release](https://github.com/AI-Screenwriter/VistaFlix-Screenwriter/releases/latest). `SHA256SUMS.txt` beside it holds its checksum.
 2. Run it and choose a folder. It installs for your Windows account and needs no administrator rights.
 3. The installer is not signed with a publisher certificate, so Windows SmartScreen may say it protected your PC. Select **More info**, then **Run anyway**, if you got the file from this repository.
 4. Open the app, go to **Settings**, choose the AI service and save your key.
+
+To update, close the app and run the new installer over the old one, in the same folder. Projects, settings and the saved key stay. The app does not update itself. An older version is not tested with projects that a newer one has saved, so keep a copy of `Documents\VistaFlix Screenwriter` if you may want to go back.
 
 Needs 64-bit Windows 10 or 11, about 700 MB of disk space, and an account with an AI service. The [user guide](docs/USER-GUIDE.md) walks through the rest.
 
@@ -93,6 +95,10 @@ npm run dist        # write dist\VistaFlix-Screenwriter-Setup-1.3.0.exe
 
 `npm run example` rebuilds the bundled example by running the real engine over prepared answers. `npm run licenses` refreshes [THIRD-PARTY.md](THIRD-PARTY.md). Exact versions of every dependency are in `package-lock.json`.
 
+### Release a version
+
+Set the version in `package.json`, write `docs/releases/<version>.md`, merge to `main`, then push the tag `v<version>` on that commit. The workflow builds the installer from the tagged commit, runs every check on it, and publishes that same file with its checksum. It then downloads the published file and installs it. It never replaces a release that exists.
+
 ### Why this stack
 
 Electron, TypeScript and React. The hard parts of this app are document formats and a long text-heavy interface, and that ecosystem has mature, permissively licensed libraries for EPUB, Word, PDF and OCR that work offline. One language covers the engine, window and tests, and the same tests that drive the source also drive the installed program. The price is size: the app carries its own browser engine.
@@ -125,10 +131,11 @@ Version 1.3.0, on GitHub's Windows Server machines, for every push:
 
 | Checked | How |
 | --- | --- |
-| Engine | 111 tests. They cover import, the automatic run and its stopping places, six separate approvals for each part, quotations looked up, disputes, no approval over an open serious issue, limits, locks, outfits and marks followed from scene to scene, exact dialogue in the Editor Guide, outdated guide parts, research that never sends book text, the life of a skill, and exports that match the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, reopened issues, and approvals after a change and after its undoing |
+| Engine | 112 tests. They cover import, the automatic run and its stopping places, six separate approvals for each part, quotations looked up, disputes, no approval over an open serious issue, limits, locks, outfits and marks followed from scene to scene, exact dialogue in the Editor Guide, outdated guide parts, research that never sends book text, the life of a skill, and exports that match the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, reopened issues, and approvals after a change and after its undoing |
 | Installer | The real `.exe` installs, starts from its Start menu shortcut in its own window without a terminal, and uninstalls without touching projects |
 | Every control | In the installed program, a script opens every page and tab of the example and presses the buttons there, more than 500 of them, and the first two of each kind in long lists. Each has to do something or say why it cannot |
 | Installed program | 24 steps in the real window, from import to export: key encryption, text recognition on a scanned page, six approvals of each part, edits and locks, a forced shutdown, the warning before a second charge, a decision, a correction, the Editor Guide, an edit that withdraws approvals, one chosen step done again, dark mode and a small window |
+| Update | Versions 1.1.0 and 1.2.0 are installed with projects, a saved key and an unfinished review, then this installer runs over them. Books, scene versions, reviews, answers, exports, backups, settings and the key have to be as they were. The review is resumed, and an old project goes on to six approvals and an Editor Guide |
 | Exports | Each screenplay and Editor Guide file is read back and compared with the script |
 
 In all of these a local stand-in answers for the AI service. The **test-results** artifact of each run holds the screenshots.

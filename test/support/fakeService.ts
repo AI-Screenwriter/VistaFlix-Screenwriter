@@ -16,7 +16,7 @@ export class Looked { constructor(readonly answer: unknown, readonly pages: { ur
  * A stand-in for the AI service that speaks the same streaming protocol over HTTP. It lives only in the
  * tests; the app contains no simulated answers.
  */
-export async function fakeService(respond: Responder) {
+export async function fakeService(respond: Responder, fixed = 0) {
   const seen: Seen[] = [];
   const server = http.createServer((req, res) => {
     let body = '';
@@ -84,7 +84,7 @@ export async function fakeService(respond: Responder) {
       }
     });
   });
-  await new Promise<void>((r) => server.listen(0, '0.0.0.0', r));
+  await new Promise<void>((r) => server.listen(fixed, '0.0.0.0', r));
   const { port } = server.address() as AddressInfo;
   // The second address reaches the same server, but the app takes only 127.0.0.1 for a model on this computer.
   return { url: `http://127.0.0.1:${port}`, remote: `http://127.0.0.2:${port}`, seen, close: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }) };
