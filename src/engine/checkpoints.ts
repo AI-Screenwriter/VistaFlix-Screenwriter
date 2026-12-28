@@ -116,24 +116,26 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
   const changed = (id: string) => { const s = stale(p.checkpoints[id]); return s.length ? `Since it was made, ${s.join(' and ')} changed.` : undefined; };
   /** Six separate reviews of whatever is to be approved, and the corrections that follow. */
   const council = (k: ArtifactKey) => {
+    // The four documents before the scenes are stages of the planning.
+    const stage: Step['stage'] = k === 'mandate' || k === 'outline' || k === 'beats' || k === 'treatment' ? 'plan' : k;
     const A = ADAPTERS[k];
     const here = A.exists(p);
     const rev = here ? presentOf(p, A) : null;
     // What the user accepted as it stands needs no reviews, and any that exist speak for themselves.
     const own = here ? A.accepted?.(p) : undefined;
-    if (own) add(`accepted-${k}`, k, own.purpose === 'final' ? 'Accepted by you as it stands' : 'Accepted by you before the agents had finished. They still review it', { done: true, at: own.at });
+    if (own) add(`accepted-${k}`, stage, own.purpose === 'final' ? 'Accepted by you as it stands' : 'Accepted by you before the agents had finished. They still review it', { done: true, at: own.at });
     if (own?.purpose === 'final' && !p.agents.artifactReviews.some((r) => r.artifact === k)) return;
     for (const x of AGENTS) {
       const cur = rev ? artifactReview(p, k, x.key, rev.id) : undefined;
       const last = p.agents.artifactReviews.filter((r) => r.artifact === k && r.agent === x.key).at(-1);
-      add(`council-${k}:${x.key}`, k, `Review of the ${ARTIFACT_LABEL[k].toLowerCase()}${rev ? `, ${rev.id}` : ''}`, {
+      add(`council-${k}:${x.key}`, stage, `Review of the ${ARTIFACT_LABEL[k].toLowerCase()}${rev ? `, ${rev.id}` : ''}`, {
         agent: x.key, done: !!last, at: (cur ?? last)?.at, out: !cur && last && here ? last.superseded ?? `It read ${last.revision}. Only what changed since is reviewed again.` : undefined,
         detail: cur ? DECISION_LABEL[cur.decision] : undefined, ...(cur ? { rerun: ['council', { artifact: k, agent: x.key }] as [JobKind, Record<string, unknown>] } : {}),
       });
     }
     const id = `mend-${k}`;
     const todo = p.agents.issues.filter((i) => i.artifact === k && ['open', 'decided'].includes(i.status) && (i.severity === 'critical' || i.severity === 'major')).length;
-    if (todo || p.requests.open.some((r) => r.step === id) || (live && job!.step === id)) add(id, k, 'Corrections', { done: false, detail: todo ? `${todo} ${todo === 1 ? 'point' : 'points'} to correct.` : undefined });
+    if (todo || p.requests.open.some((r) => r.step === id) || (live && job!.step === id)) add(id, stage, 'Corrections', { done: false, detail: todo ? `${todo} ${todo === 1 ? 'point' : 'points'} to correct.` : undefined });
   };
   const few = (ids: string[]) => `${ids.slice(0, 6).join(', ')}${ids.length > 6 ? ` and ${ids.length - 6} more` : ''}`;
 

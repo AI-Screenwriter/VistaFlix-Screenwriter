@@ -1,4 +1,4 @@
-import type { AgentKey, PlanItem } from '../../shared/types';
+import type { AgentKey } from '../../shared/types';
 import { AGENTS, AREAS } from '../../shared/agents';
 
 /** Raised when what an agent is asked to be changes in a way that matters to its reviews. Recorded with each review. */
@@ -52,10 +52,3 @@ Keep facts in the book, interpretations of it, inventions for the film and decis
 
 /** The rule of the council, as every agent is told it. */
 export const VOTING = `Every agent gives one outcome. It passes when at least four of the six say yes and no proven defect is open. Answer approved if you would stand behind it, acceptable if it is sound within your own expertise, or supports if your field is hardly touched and you looked for a conflict and found none. Do not say yes out of politeness, and do not hold back a yes because you would have written it differently: a creative preference is a reservation, not a veto. Answer revision when something has to change first. A critical or major issue holds up the approval whatever the others say, so it has to name its evidence, the requirement it touches, what it would do, and what would settle it.`;
-
-/** Who writes a scene first. The same rule always gives the same answer, so nobody has to manage it. */
-export function leadFor(s: PlanItem): AgentKey {
-  if (s.innerToOuter.trim()) return 'cinema';
-  if (s.treatment === 'combined' || s.treatment === 'reordered') return 'structure';
-  return s.characters.length > 1 ? 'dialogue' : 'tone';
-}

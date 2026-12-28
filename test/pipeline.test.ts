@@ -121,7 +121,7 @@ describe('approval', () => {
   it('will not approve a plan that drops a must-preserve element or loses a book scene', async () => {
     const s = await service((r) => {
       const a = mechanical(r) as any;
-      if (kindOf(r) === 'sequence') for (const x of a.scenes) x.serves = [];
+      if (kindOf(r) === 'sequence') for (const x of a.beats) x.serves = [];
       return a;
     });
     const { app } = await makeApp(s.url);

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import type {
-  AgentKey, AgentState, ArtifactKey, Council, Design, Guide, PinnedSkill, ResearchRecord, Bible, Book, Brief, Chapter, ImpactFlag, Job, LibraryItem, Paragraph, Plan, ProjectMeta, ProjectSnapshot, Records,
+  AgentKey, AgentState, ArtifactKey, Council, Design, Guide, Handoffs, PinnedSkill, ResearchRecord, Bible, Book, Brief, Chapter, ImpactFlag, Job, LibraryItem, Paragraph, Plan, ProjectMeta, ProjectSnapshot, Records,
   Checkpoint, ProviderSettings, RequestLog, ReviewState, SceneDraft, SourceIssue, SourceRef, UsageEntry,
 } from '../shared/types';
 import { exists, readJson, removeFile, writeAtomic } from './files';
@@ -24,6 +24,7 @@ import { councilOf } from './agents/council';
 import { staleEntries } from './pipeline/bible';
 import { lookFaults, staleLooks } from './pipeline/design';
 import { guideGrade, hardSentences, staleGuide } from './pipeline/guide';
+import { emptyHandoffs } from './pipeline/handoffs';
 import { techniqueScenes } from './pipeline/techniques';
 import { skillChanges, type Library } from './skills/library';
 import { fold, now, pad, UserError, words } from './util';
@@ -40,6 +41,7 @@ const FILES = {
   records: 'analysis/records.json',
   bible: 'story/bible.json',
   brief: 'story/brief.json',
+  handoffs: 'story/handoffs.json',
   plan: 'story/plan.json',
   design: 'story/design.json',
   skills: 'story/skills.json',
@@ -60,7 +62,7 @@ const JOURNAL = 'jobs/journal.json';
 type Parts = {
   meta: ProjectMeta; book: Book | null; issues: SourceIssue[]; records: Records; bible: Bible | null; brief: Brief | null;
   plan: Plan | null; approvedPlan: Plan | null; drafts: SceneDraft[]; review: ReviewState; flags: ImpactFlag[]; agents: AgentState; job: Job | null;
-  requests: RequestLog; checkpoints: Record<string, Checkpoint>; design: Design | null; guide: Guide | null; skills: PinnedSkill[]; research: ResearchRecord[];
+  requests: RequestLog; checkpoints: Record<string, Checkpoint>; design: Design | null; guide: Guide | null; skills: PinnedSkill[]; research: ResearchRecord[]; handoffs: Handoffs;
 };
 export type Part = keyof Parts;
 
@@ -138,6 +140,7 @@ export class Project implements Parts {
   guide: Guide | null = null;
   skills: PinnedSkill[] = [];
   research: ResearchRecord[] = [];
+  handoffs: Handoffs = emptyHandoffs();
   usage: UsageEntry[] = [];
   onChange: () => void = () => undefined;
   private index: Map<string, { p: Paragraph; ch: Chapter; at: number }> | null = null;
@@ -196,6 +199,7 @@ export class Project implements Parts {
     p.guide = await read('guide');
     p.skills = (await read('skills')) ?? [];
     p.research = (await read('research')) ?? [];
+    p.handoffs = { ...emptyHandoffs(), ...(await read('handoffs')) };
     bringUp(p);
     const log = await fs.readFile(path.join(dir, 'usage.jsonl'), 'utf8').catch(() => '');
     for (const line of log.split('\n')) {
@@ -424,7 +428,7 @@ export class Project implements Parts {
         words: this.storyParagraphs().reduce((n, x) => n + words(x.p.text), 0),
       },
       issues: this.issues, records: this.records, bible: this.bible, brief: this.brief, plan: this.plan, drafts: this.drafts,
-      review: this.review, flags: this.flags, agents: this.agents, consensus: consensus(this), councils: this.councils(), design: this.design, guide: this.guide, skills: this.skills, research: this.research, agentUse: this.agentUse(),
+      review: this.review, flags: this.flags, agents: this.agents, consensus: consensus(this), councils: this.councils(), design: this.design, guide: this.guide, handoffs: this.handoffs, skills: this.skills, research: this.research, agentUse: this.agentUse(),
       status: projectStatus(this),
       approvedPlan: this.approvedPlan,
       derived: {

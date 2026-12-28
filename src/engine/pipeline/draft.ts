@@ -1,5 +1,5 @@
 import type { Companion, PlanItem, SceneContinuity, SceneDraft, SceneVersion, ScriptElement } from '../../shared/types';
-import { ask, type Ctx } from '../ai/ask';
+import { AnswerRejected, ask, type Ask, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { list, obj, str } from '../ai/schema';
 import { finish } from '../checkpoints';
@@ -8,9 +8,10 @@ import { continuitySchema, CRAFT, elementSchema } from '../screenplay/schema';
 import { currentVersion, sceneText, scriptStats } from '../screenplay/script';
 import { elementProblems } from '../screenplay/validate';
 import { now, stable, uniq, UserError } from '../util';
-import { leadFor, roleText } from '../agents/roles';
+import { roleText } from '../agents/roles';
 import { methods } from '../skills/library';
 import { castText, wardrobeFor } from './design';
+import { mandateText } from './handoffs';
 import { techniquesText } from './techniques';
 import { decisionsText } from '../agents/state';
 import { ledgerText } from '../agents/ledger';
@@ -51,6 +52,9 @@ export function ledger(p: Project, beforeId: string): string {
   return out.join('\n');
 }
 
+/** Marks a fault that has the scene written again, and never stops the work. */
+const LENGTH_FAULT = 'Length:';
+
 export const planLine = (s: PlanItem) => `${s.id} [${s.treatment}; ${s.minutes} min] ${s.heading}: ${s.whatHappens}`;
 
 /** The complete original passages behind a planned scene. */
@@ -67,9 +71,9 @@ export function sourceFor(p: Project, s: PlanItem) {
 }
 
 /** Context shared by every scene, so it can be cached by the service. */
-export const filmContext = (p: Project) => `${block('brief', briefText(p.brief!))}\n${block('bible', bibleText(p.bible!))}\n${block('plan', `${p.approvedPlan!.structureNote}\n${p.approvedPlan!.scenes.map(planLine).join('\n')}`)}\n${block('left_out_by_agreement', p.approvedPlan!.omissions.map((o) => `${o.heading}: ${o.whatHappens}`).join('\n'))}\n${castText(p)}\n${techniquesText(p.approvedPlan!.techniques)}\n${decisionsText(p)}`;
+export const filmContext = (p: Project) => `${block('brief', briefText(p.brief!))}\n${mandateText(p)}\n${block('bible', bibleText(p.bible!))}\n${block('plan', `${p.approvedPlan!.structureNote}\n${p.approvedPlan!.scenes.map(planLine).join('\n')}`)}\n${block('left_out_by_agreement', p.approvedPlan!.omissions.map((o) => `${o.heading}: ${o.whatHappens}`).join('\n'))}\n${castText(p)}\n${techniquesText(p.approvedPlan!.techniques)}\n${decisionsText(p)}`;
 
-const WRITE = () => `${EDITOR}\n\nYou are writing one scene of a complete feature screenplay from an approved adaptation plan. Follow the approved plan. Do not reopen its decisions. If the scene needs something neither the book nor the plan provides, keep it small and list it under departures.\n\n${CRAFT}`;
+const WRITE = () => `${EDITOR}\n\nYou are the fifth of six experts who make a film from this book, one after the other. You write the screenplay, scene by scene, from an approved adaptation plan. Follow the approved beats and the visual treatment, and coordinate the lines with the action. Do not reopen their decisions, and do not change an approved event without saying so under departures. If the scene needs something neither the book nor the plan provides, keep it small and list it under departures.\n\n${CRAFT}`;
 learn('draft', () => [WRITE(), schema]);
 
 export async function draftScreenplay(ctx: Ctx, only?: string[]): Promise<void> {
@@ -86,9 +90,11 @@ export async function draftScreenplay(ctx: Ctx, only?: string[]): Promise<void> 
     const prevDraft = project.drafts.find((d) => d.sceneId === scenes[at - 1]?.id);
     const next = scenes[at + 1];
     const inf = project.records.interpretations.filter((x) => x.refs.some((r) => sourceFor(project, s).some((p) => p.id === r.pid)));
-    const lead = leadFor(s);
+    const lead = 'dialogue';
     const old = project.drafts.find((d) => d.sceneId === s.id);
-    const a = await ask<DraftAnswer>(ctx, {
+    const pages = (els: ScriptElement[]) => scriptStats([{ sceneId: s.id, elements: els }]).pages;
+    const over = (n: number) => n > Math.max(s.minutes * 1.4, s.minutes + 0.75);
+    const q: Ask<DraftAnswer> = {
       stage: 'draft', step: `draft:${s.id}`, agent: lead, label: `${s.id} ${s.heading}`, schema, maxTokens: 32_000,
       system: WRITE(),
       parts: [
@@ -97,15 +103,24 @@ export async function draftScreenplay(ctx: Ctx, only?: string[]): Promise<void> 
         { text: `The book's own text for this scene:\n${bookText(sourceFor(project, s))}\n${block('interpretations_of_these_passages', inf.map((x) => `[${x.basis}] ${x.reading}`).join('\n'))}` },
         ...[wardrobeFor(project, s.id)].filter(Boolean).map((text) => ({ text })),
         ...(old ? [{ text: ledgerText(project, { scenes: [s.id] }) }].filter((x) => x.text) : []),
-        { text: `${roleText(lead)}${methods(project, lead)}\nThis scene has been given to you to write.\n\nWrite ${s.id} now. The approved plan for it:\n${JSON.stringify({ heading: s.heading, treatment: s.treatment, what_happens: s.whatHappens, dramatic_purpose: s.dramaticPurpose, emotional_purpose: s.emotionalPurpose, inner_to_outer: s.innerToOuter, characters: s.characters, minutes: s.minutes, explanation: s.explanation, consequences: s.consequences, audience: s.experience ?? '', looks: s.design ?? '', user_note: s.note })}\n\nAim for about ${s.minutes} ${s.minutes === 1 ? 'page' : 'pages'}; a page runs about a minute.\n${next ? `It is followed by: ${planLine(next)}` : 'This is the final scene. End the film.'}` },
+        { text: `${roleText(lead)}${methods(project, lead)}\nThis scene has been given to you to write.\n\nWrite ${s.id} now. The approved plan for it:\n${JSON.stringify({ heading: s.heading, treatment: s.treatment, what_happens: s.whatHappens, dramatic_purpose: s.dramaticPurpose, emotional_purpose: s.emotionalPurpose, inner_to_outer: s.innerToOuter, ...(s.beat ? { beat: s.beat } : {}), ...(s.visual ? { visual_treatment: { ...s.visual, madeFrom: undefined } } : {}), characters: s.characters, minutes: s.minutes, explanation: s.explanation, consequences: s.consequences, audience: s.experience ?? '', looks: s.design ?? '', user_note: s.note })}\n\nAim for about ${s.minutes} ${s.minutes === 1 ? 'page' : 'pages'}; a page runs about a minute.\n${next ? `It is followed by: ${planLine(next)}` : 'This is the final scene. End the film.'}` },
       ],
-      check: (v) => [
+      check: (v: DraftAnswer) => [
         ...elementProblems(v.elements),
         ...v.source_use.filter((u) => !project.paragraph(u.pid)).map((u) => `There is no paragraph ${u.pid}.`),
+        ...(over(pages(v.elements)) ? [`${LENGTH_FAULT} the scene runs about ${pages(v.elements)} pages, and ${s.minutes} ${s.minutes === 1 ? 'is' : 'are'} planned. Shorten it by cutting repetition and by starting later or ending sooner. Keep every approved action.`] : []),
       ],
-    });
-    const len = scriptStats([{ sceneId: s.id, elements: a.elements }]).pages;
-    if (s.minutes >= 1 && (len > s.minutes * 1.8 || len < s.minutes * 0.45)) progress.log(`${s.id} runs about ${len} pages against ${s.minutes} planned.`, 'warn');
+    };
+    let a: DraftAnswer;
+    try {
+      a = await ask<DraftAnswer>(ctx, q);
+    } catch (e) {
+      // A scene that will not get shorter is better than no scene. The reviewers judge whether it earns its length.
+      if (!(e instanceof AnswerRejected) || !e.answer || !e.problems.every((x) => x.startsWith(LENGTH_FAULT))) throw e;
+      a = e.answer as DraftAnswer;
+    }
+    const len = pages(a.elements);
+    if (over(len) || (s.minutes >= 1 && len < s.minutes * 0.45)) progress.log(`${s.id} runs about ${len} pages against ${s.minutes} planned.`, 'warn');
     const companion: Companion = { shots: a.companion.shots, videoPrompts: a.companion.video_prompts, sound: a.companion.sound, props: a.companion.props, production: a.companion.production };
     // A resumed job replays saved answers; do not store the same text as another version.
     if (old && currentVersion(old).planHash === itemHash(s) && stable(currentVersion(old).elements) === stable(a.elements)) continue;

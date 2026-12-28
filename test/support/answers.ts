@@ -3,6 +3,13 @@ import type { Seen } from './fakeService';
 /** Which question the app is asking, worked out from the request as a real service would see it. */
 export function kindOf(s: Seen): string {
   const p = Object.keys(s.schema.properties ?? {});
+  if (p.includes('primary_lens') && p.includes('points')) return 'mandate';
+  if (p.includes('decisions')) return 'outline';
+  if (p.includes('timeline')) return 'timeline';
+  if (p.includes('treatment') && p.length === 1) return 'treatment';
+  if (p.includes('lookbook')) return 'lookbook';
+  if (p.includes('movement')) return 'movement';
+  if (p.includes('beats')) return 'sequence';
   if (p.includes('checks')) return 'council';
   if (p.includes('changes') && p.includes('answers')) return 'mend';
   if (p.includes('answers')) return 'answer';
@@ -24,8 +31,6 @@ export function kindOf(s: Seen): string {
   if (p.includes('entries')) return 'bible';
   if (p.includes('runtime_reason')) return 'brief';
   if (p.includes('structure_note')) return 'structure';
-  if (p.includes('scenes') && p.includes('omissions')) return 'sequence';
-  if (p.includes('omissions')) return 'leftout';
   if (p.includes('inner_to_outer')) return 'rework';
   if (p.includes('companion')) return 'draft';
   if (p.includes('findings')) return 'review';
@@ -49,7 +54,7 @@ export const passage = (s: Seen) => {
 /** The text between two tags of the request. */
 export const within = (s: Seen, tag: string) => s.text.split(`<${tag}>`).slice(1).map((x) => x.split(`</${tag}>`)[0]).join('\n').trim();
 /** Which artifact and revision a council review is about, such as ['bible', 'BR001']. */
-export const councilOn = (s: Seen) => { const rev = s.text.match(/Review ((?:IR|BR|PR|DR|GR)\d+) now/)?.[1] ?? ''; return { rev, key: { IR: 'reading', BR: 'bible', PR: 'plan', DR: 'design', GR: 'guide' }[rev.slice(0, 2)] ?? '' }; };
+export const councilOn = (s: Seen) => { const rev = s.text.match(/Review ((?:IR|BR|MR|OR|SB|TR|PR|DR|GR)\d+) now/)?.[1] ?? ''; return { rev, key: { IR: 'reading', BR: 'bible', MR: 'mandate', OR: 'outline', SB: 'beats', TR: 'treatment', PR: 'plan', DR: 'design', GR: 'guide' }[rev.slice(0, 2)] ?? '' }; };
 export const toJudge = (s: Seen) => within(s, 'to_judge_one_by_one').split(', ').filter((x) => x && x !== '(none)');
 export const councilApproval = (s: Seen) => ({
   decision: 'approved', summary: 'It holds.', checks: [...s.system.matchAll(/^- (\w+): /gm)].map((m) => ({ check: m[1], holds: true, note: 'Checked.' })), verdicts: toJudge(s).map((item) => ({ item, agrees: true, note: 'It follows from the passage.' })),
@@ -62,6 +67,16 @@ export const anywhere = (s: Seen) => { const f = s.text.match(/^\[(c\d+\.p\d+)\]
 export const outfitAnswer = (character: string, name = 'Everyday clothes') => ({ character, name, garments: [{ piece: 'Wool coat', description: 'Long, worn at the cuffs' }], palette: ['grey'], footwear: 'Boots', accessories: 'None', grooming: 'Plain', why: 'It is cold by the water.', origin: 'choice', refs: [] });
 /** The scenes the Editor Guide is asked to explain, as the numbered parts an agent sees. */
 export const scenesIn = (s: Seen) => [...s.text.matchAll(/^\[(SC\d+)\]\n<scene>\n([\s\S]*?)\n<\/scene>/gm)].map((m) => ({ id: m[1], parts: [...m[2].matchAll(/^(\d+) \[([a-z ]+?)(?:, line (\d+))?\] (.*)$/gm)].map((x) => ({ n: Number(x[1]), type: x[2], line: x[3], text: x[4] })) }));
+
+const keysOf = (s: Seen, list: string): string[] => (s.schema as any).properties[list].items.properties.key.enum;
+const bookScenes = (s: Seen) => [...new Set([...within(s, 'scenes_of_the_book').matchAll(/^(B\d+) /gm)].map((m) => m[1]))];
+/** Ids after "Give one entry for each of these:". */
+export const askedFor = (s: Seen) => s.text.split('Give one entry for each of these: ').at(-1)!.split('.')[0].split(', ');
+const point = (key: string, s: Seen) => ({ key, text: `What the film does about ${key}.`, origin: 'interpretation', refs: [anywhere(s)], entries: [] });
+const twoWays = [{ title: 'A', approach: 'a', gain: 'g', loss: 'l' }, { title: 'B', approach: 'b', gain: 'g', loss: 'l' }];
+export const decision = (kind: string, b: string) => ({ kind, title: `${kind} ${b}`, what: 'It is used as it is.', why: 'Slows or serves the film.', function: 'A pause', gained: 'Pace', lost: 'Texture.', effects: 'None found', preserved_by: 'The light in the first scene', substitute: kind === 'cut' ? 'A single image' : '', book_scenes: [b], entries: [], people: [], refs: [], major: false, alternatives: [] });
+export const beatAnswer = (opening = false) => ({ role: opening ? 'opening' : 'progression', day: 'Day 1', elapsed: opening ? '' : 'An hour', cause: 'What came before.', knowledge: 'Nobody learns anything new.', threads: 'The window', compression: '' });
+export const visualAnswer = (scene: string) => ({ actions: [`A person sits by the window in ${scene}.`, 'The light moves on.'], setting: 'A bare room with one window', props: ['Chair'], sound: [{ cue: 'Wind', purpose: 'It says that time passes.' }], inner: [{ state: 'Worry', shown: 'The hands do not rest.' }], partners: '', silence: 'What the person waits for', speech: ['Say as little as possible'], refs: [], inventions: ['The hands'] });
 
 /** Structurally valid answers built from whatever text arrives, for testing the machinery on any book. */
 export function mechanical(s: Seen): unknown {
@@ -92,23 +107,32 @@ export function mechanical(s: Seen): unknown {
       return { entries: want.map((m) => ({ section: m[1], title: `Entry for ${m[1]}`, summary: 'Summary.', details: m[2].split('; ').map((label) => ({ label, value: 'Value.' })), basis: 'explicit', refs: [{ pid: first[1], quote: quote(first[2]) }], importance: 'essential', kind: 'fact', uncertainty: '', matters: 'It drives the story.', risk: 'It could be lost.', related: [], interpretations: [], preserve: { what: 'Its function', why: 'The story needs it.', loss: 'Clarity', alternatives: 'An image' } })) };
     }
     case 'brief': return { runtime_min: 90, runtime_max: 120, runtime: 100, runtime_reason: 'Enough story.', audience: 'Adults', genre: 'Drama', tone: 'Serious', fidelity: 'balanced', fidelity_reason: 'It suits it.', boundaries: 'None', scope: 'Modest', essentials: 'The ending', look: 'Muted and worn', risks: 'Interior voice' };
+    case 'mandate': return { primary_lens: 'Narrator', points: keysOf(s, 'points').map((key) => point(key, s)) };
+    case 'outline': {
+      const ids = bookScenes(s);
+      const settled = new Set([...(s.text.match(/so (.*?) needs no decision/)?.[1] ?? '').matchAll(/B\d+/g)].map((m) => m[0]));
+      const out = ids.length > 4 && !settled.has(ids.at(-1)!) ? [ids.pop()!] : [];
+      return { points: keysOf(s, 'points').map((key) => point(key, s)), decisions: [...ids.map((b) => decision('retain', b)), ...out.map((b) => decision('cut', b))].filter((d) => !settled.has(d.book_scenes[0])) };
+    }
     case 'structure': {
-      const ids = [...new Set([...s.text.split('<scenes_of_the_book>')[1].matchAll(/^(B\d+) /gm)].map((m) => m[1]))];
+      const cut = new Set([...within(s, 'story_outline_and_decision_register').matchAll(/^AD\d+ \[cut[^\]]*\].*? Book scenes: ([^.]*)\./gm)].flatMap((m) => m[1].split(', ')));
+      const ids = bookScenes(s).filter((b) => !cut.has(b));
       const target = Number(s.text.match(/Target runtime[^:]*: (\d+)/)![1]);
       const n = Math.min(4, ids.length);
       const size = Math.ceil(ids.length / n);
-      const out = ids.length > 4 ? [ids.pop()!] : [];
-      return { structure_note: 'In order.', left_out: out, sequences: Array.from({ length: n }, (_, i) => ({ title: `Sequence ${i + 1}`, purpose: 'Advance', turning_point: 'A turn', minutes: target / n, book_scenes: ids.slice(i * size, (i + 1) * size) })).filter((q) => q.book_scenes.length) };
+      const q = Array.from({ length: n }, (_, i) => ids.slice(i * size, (i + 1) * size)).filter((x) => x.length);
+      return { structure_note: 'In order.', sequences: q.map((book_scenes, i) => ({ title: `Sequence ${i + 1}`, purpose: 'Advance', turning_point: 'A turn', minutes: target / q.length, book_scenes })) };
     }
     case 'sequence': {
       const ids = [...s.text.split('<book_scenes_for_this_sequence>')[1].matchAll(/^(B\d+) /gm)].map((m) => m[1]);
       const entries = [...s.text.matchAll(/^(E\d+) \[/gm)].map((m) => m[1]);
-      return { omissions: [], scenes: ids.map((b, i) => ({ heading: `INT. ROOM ${b} - DAY`, treatment: 'condensed', what_happens: `What happens in ${b}`, dramatic_purpose: 'Turn', emotional_purpose: 'Feel', inner_to_outer: '', experience: 'Unease', design: '', gained: 'Focus', characters: ['Narrator'], serves: entries, minutes: Number(s.text.match(/, about ([\d.]+) minutes/)![1]) / ids.length, book_scenes: [b], refs: [], explanation: 'Because.', cost: 'Some detail.', consequences: { continuity: '', pacing: '', character: '', payoffs: '' }, major: i === 0, alternatives: i === 0 ? [{ title: 'A', approach: 'a', gain: 'g', loss: 'l' }, { title: 'B', approach: 'b', gain: 'g', loss: 'l' }] : [] })) };
+      const first = s.text.includes('Plan sequence Q1,');
+      return { beats: ids.map((b, i) => ({ heading: `INT. ROOM ${b} - DAY`, treatment: 'condensed', what_happens: `What happens in ${b}`, dramatic_purpose: 'Turn', emotional_purpose: 'Feel', experience: 'Unease', gained: 'Focus', characters: ['Narrator'], serves: entries, minutes: Number(s.text.match(/, about ([\d.]+) minutes/)![1]) / ids.length, book_scenes: [b], refs: [], explanation: 'Because.', cost: 'Some detail.', consequences: { continuity: '', pacing: '', character: '', payoffs: '' }, major: i === 0, alternatives: i === 0 ? twoWays : [], beat: beatAnswer(first && i === 0) })) };
     }
-    case 'leftout': {
-      const ids = [...s.text.split('<scenes_left_out>')[1].matchAll(/^(B\d+) /gm)].map((m) => m[1]);
-      return { omissions: [{ title: 'Left out', what_is_left_out: 'A passage', function: 'A pause', survives: 'In the light of SC001', risks: 'None found', substitute: 'A single image', gained: 'Pace', serves: [], book_scenes: ids, refs: [], explanation: 'Slows the film.', cost: 'Texture.', consequences: { continuity: '', pacing: '', character: '', payoffs: '' }, major: false, alternatives: [] }] };
-    }
+    case 'timeline': return { timeline: askedFor(s).map((scene, i) => ({ scene, ...beatAnswer(i === 0) })) };
+    case 'treatment': return { treatment: askedFor(s).map((scene) => ({ scene, inner_to_outer: '', looks: '', ...visualAnswer(scene) })) };
+    case 'lookbook': return { lookbook: [{ kind: 'setting', name: 'The room', text: 'Bare boards and one window.', scenes: [s.text.match(/^\[(SC\d+)\]$/m)![1]], origin: 'choice', refs: [] }, { kind: 'palette', name: 'Winter light', text: 'Grey and pale blue.', scenes: [], origin: 'choice', refs: [] }] };
+    case 'movement': return { movement: askedFor(s).map((scene) => ({ scene, blocking: 'By the window, seated.', entrances: 'Nobody comes or goes.', interactions: 'None. The person is alone.', choreography: '', camera: '', required: ['The chair faces the window.'], optional: ['A hand on the glass.'] })), screenplay_needs: [] };
     case 'draft': {
       const id = s.text.match(/Write (SC\d+) now/)![1];
       const minutes = Number(s.text.match(/Aim for about ([\d.]+)/)![1]);

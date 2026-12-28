@@ -164,7 +164,7 @@ describe('agreement on one exact revision', () => {
     await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 3, revisions: 'automatic', minutes: 0, research: 8 });
     let x = await run(app, id, 'agents');
     expect(asked(s.seen, 'agentReview').length).toBe(3);
-    expect(x.agents.runs[0].status).toBe('limit');
+    expect(x.agents.runs.at(-1)!.status).toBe('limit');
     expect(x.consensus).toMatchObject({ approved: false, reviewed: KEYS.slice(0, 3) });
     await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 60, revisions: 'automatic', minutes: 0, research: 8 });
     x = await run(app, id, 'agents');
@@ -300,7 +300,7 @@ describe('interruptions, part of a book, and export', () => {
     await again.app.settle(id);
     x = again.app.snapshot(id);
     expect(asked(d.s.seen, 'agentReview').length - at).toBe(2 * KEYS.length - 7);
-    expect(x.agents.runs.length).toBe(1);
+    expect(x.agents.runs.filter((y) => !y.artifact).length).toBe(1);
     expect(x.drafts.reduce((m, y) => m + y.versions.length, 0)).toBe(x.drafts.length + 1);
     expect(x.consensus).toMatchObject({ approved: true, revision: 'V002' });
   });

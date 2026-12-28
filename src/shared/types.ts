@@ -334,12 +334,52 @@ export interface PlanItem {
   experience?: string;
   /** What the scene asks of appearance and wardrobe. */
   design?: string;
+  /** Where it stands in the film's time and drama. Written by the structure expert. */
+  beat?: Beat;
+  /** What an audience sees and hears, before anyone speaks a line. Written by the externalization expert. */
+  visual?: Visual;
   /** For material left out: what it did in the book, whether that survives, what is at risk, and the smaller substitute considered. */
   omission?: { function: string; survives: string; risks: string; substitute: string };
   /** The agent that answers for it. */
   lead?: AgentKey;
   /** What changed it since it was first proposed. */
   history?: DesignChange[];
+}
+
+export type BeatRole = 'opening' | 'inciting' | 'progression' | 'turning' | 'escalation' | 'crisis' | 'climax' | 'resolution';
+export interface Beat {
+  role: BeatRole;
+  /** The day of the story, such as "Day 1". */
+  day: string;
+  /** Story time and travel since the scene before. */
+  elapsed: string;
+  /** What makes this happen, with the scenes it depends on. */
+  cause: string;
+  /** Who learns what, and what the audience knows that a character does not. */
+  knowledge: string;
+  /** What it sets up and what it pays off. */
+  threads: string;
+  /** How story time is shortened here, and what that does. */
+  compression: string;
+}
+export interface Visual {
+  /** What is seen, in order: each action and the reaction to it. */
+  actions: string[];
+  setting: string;
+  props: string[];
+  sound: { cue: string; purpose: string }[];
+  /** An inner state, and what makes it visible. */
+  inner: { state: string; shown: string }[];
+  /** Who or what the character acts against or confides in. */
+  partners: string;
+  /** Silence, ambiguity and subtext that are meant. */
+  silence: string;
+  /** What speech has to achieve here. Never the lines themselves. */
+  speech: string[];
+  refs: SourceRef[];
+  /** What the book does not have. */
+  inventions: string[];
+  madeFrom: string;
 }
 
 export type TechniqueKey = 'opening' | 'time' | 'composite' | 'partner';
@@ -383,6 +423,87 @@ export interface Plan {
   /** `by` is absent on approvals given before the agents could approve a plan. Those were the user's. */
   approved?: { at: string; hash: string; version: number; by?: Settled['by']; revision?: string; team?: number; votes?: VoteRecord; purpose?: OverridePurpose };
 }
+
+// ---------- The handoffs from one expert to the next ----------
+
+export type MandateKey = 'lens' | 'knowledge' | 'narrator' | 'promise' | 'atmosphere' | 'boundaries' | 'bonds' | 'voiceover' | 'flashbacks' | 'departures';
+export type OutlineKey = 'goal' | 'conflict' | 'stakes' | 'spine' | 'emotion' | 'themes' | 'people' | 'payoffs';
+/** One rule of the mandate or one part of the outline. */
+export interface HandoffPoint {
+  id: string; // CM-lens, SO-goal
+  key: MandateKey | OutlineKey;
+  text: string;
+  origin: DesignDetail['origin'];
+  refs: SourceRef[];
+  entries: string[];
+  byUser?: boolean;
+  locked?: boolean;
+  /** Fingerprints of the bible entries it rests on. */
+  madeFrom: Record<string, string>;
+  history: DesignChange[];
+}
+export type DecisionKind = 'retain' | 'compress' | 'combine' | 'composite' | 'reorder' | 'cut';
+/** What becomes of a part of the book, and what that gives and costs. */
+export interface AdaptationDecision {
+  id: string; // AD001
+  kind: DecisionKind;
+  title: string;
+  what: string;
+  why: string;
+  /** What the material does in the book, dramatically and emotionally. */
+  function: string;
+  gained: string;
+  lost: string;
+  /** What it does to the rest of the story. */
+  effects: string;
+  /** Where its function lives on in the film. */
+  preservedBy: string;
+  /** For a cut: the smaller substitute that was considered. */
+  substitute: string;
+  bookScenes: string[];
+  entries: string[];
+  people: string[];
+  refs: SourceRef[];
+  major: boolean;
+  alternatives: Alternative[];
+  byUser?: boolean;
+  locked?: boolean;
+  madeFrom: Record<string, string>;
+  history: DesignChange[];
+}
+export interface Mandate { /** The one person whose experience the film follows first. */ lens: string; points: HandoffPoint[]; builtAt: string }
+export interface Outline { points: HandoffPoint[]; decisions: AdaptationDecision[]; techniques: Technique[]; builtAt: string }
+export type HandoffKey = 'mandate' | 'outline' | 'beats' | 'treatment';
+/** What was passed on, on what grounds, and what comes next. Written when a review ends and never changed. */
+export interface HandoffRecord {
+  id: string; // HO001
+  at: string;
+  artifact: ArtifactKey | 'screenplay';
+  title: string;
+  /** Null for the prerequisites and for reviews of assembled work. */
+  position: number | null;
+  expert: AgentKey;
+  revision: string | null;
+  outcome: 'approved' | 'override' | 'inspect' | 'waiting' | 'limit';
+  label: string;
+  scope: string;
+  /** Paragraphs of the book it rests on. */
+  sources: string[];
+  /** The exact approved versions it was made from. */
+  inputs: { artifact: ArtifactKey | 'screenplay'; revision: string | null; label: string }[];
+  votes?: VoteRecord;
+  findings: string[];
+  decisions: string[];
+  reservations: string[];
+  blockers: string[];
+  affected: { scenes: string[]; characters: string[]; outfits: string[] };
+  next: string;
+  policy: number;
+  roles: number;
+  /** Which outline and plan it belongs to, for the reviews of a part of the plan. */
+  of?: string;
+}
+export interface Handoffs { mandate: Mandate | null; outline: Outline | null; settled: Partial<Record<HandoffKey, Settled>>; records: HandoffRecord[] }
 
 // ---------- Screenplay ----------
 
@@ -566,7 +687,7 @@ export type Ballot = 'approved' | 'acceptable' | 'supports' | 'revision' | 'need
 export interface ReviewTerms { policy?: number; roles?: number; position?: number }
 
 /** What the agents approve beside the screenplay itself. */
-export type ArtifactKey = 'reading' | 'bible' | 'plan' | 'design' | 'guide';
+export type ArtifactKey = 'reading' | 'bible' | 'mandate' | 'outline' | 'beats' | 'treatment' | 'plan' | 'design' | 'guide';
 /** One exact state of an artifact, with a fingerprint of each item in it and of what the item rests on. */
 export interface ArtifactRevision { id: string; artifact: ArtifactKey; at: string; hash: string; why: string; parts: Record<string, string> }
 export interface ArtifactReview extends ReviewTerms {
@@ -601,6 +722,8 @@ export interface Council {
   /** Set when the user accepted it as it stands, without the agents' agreement. */
   byUser?: string;
   purpose?: OverridePurpose;
+  /** The revision of the plan whose approval takes in the later changes to this. */
+  covered?: string;
 }
 export type CouncilState = 'none' | 'waiting' | 'reviewing' | 'revising' | 'approved' | 'accepted' | 'source' | 'user' | 'limit' | 'changed';
 
@@ -878,7 +1001,29 @@ export interface SceneLook {
   madeFrom: string;
   locked?: boolean;
 }
-export interface Design { characters: CharacterDesign[]; outfits: Outfit[]; looks: SceneLook[]; notes: string[]; builtAt: string; settled?: Settled }
+/** Settings, recurring images and palettes that hold the whole film together. */
+export interface LookbookEntry { id: string; kind: 'setting' | 'motif' | 'palette'; name: string; text: string; scenes: string[]; origin: DesignDetail['origin']; refs: SourceRef[]; locked?: boolean; history: DesignChange[] }
+/** How people move through one scene, for the director and the choreographer. */
+export interface MovementNote {
+  id: string; // MN001
+  scene: string;
+  /** Where people stand and how they move against each other. */
+  blocking: string;
+  entrances: string;
+  interactions: string;
+  /** Fights, falls, dances and anything that has to be rehearsed. Empty when there is none. */
+  choreography: string;
+  /** Only where the camera matters to the story. */
+  camera: string;
+  /** What has to match the scenes around it. */
+  required: string[];
+  /** Ideas a production may take or leave. */
+  optional: string[];
+  madeFrom: string;
+  locked?: boolean;
+  history: DesignChange[];
+}
+export interface Design { lookbook?: LookbookEntry[]; movement?: MovementNote[]; characters: CharacterDesign[]; outfits: Outfit[]; looks: SceneLook[]; notes: string[]; builtAt: string; settled?: Settled }
 
 // ---------- Editor Guide ----------
 
@@ -930,7 +1075,7 @@ export interface ImpactFlag {
 
 // ---------- Jobs, usage, settings ----------
 
-export type JobKind = 'prepare' | 'guide' | 'design' | 'council' | 'research' | 'study' | 'agents' | 'agentReview' | 'agentRevise' | 'ingest' | 'ocr' | 'read' | 'crosscheck' | 'bible' | 'brief' | 'plan' | 'rework' | 'draft' | 'review' | 'revise' | 'continuity' | 'export';
+export type JobKind = 'prepare' | 'handoff' | 'guide' | 'design' | 'council' | 'research' | 'study' | 'agents' | 'agentReview' | 'agentRevise' | 'ingest' | 'ocr' | 'read' | 'crosscheck' | 'bible' | 'brief' | 'plan' | 'rework' | 'draft' | 'review' | 'revise' | 'continuity' | 'export';
 
 export interface Job {
   id: string;
@@ -1135,6 +1280,7 @@ export interface ProjectSnapshot {
   agents: AgentState;
   consensus: Consensus;
   councils: Record<ArtifactKey, Council>;
+  handoffs: Handoffs;
   research: ResearchRecord[];
   design: Design | null;
   guide: Guide | null;

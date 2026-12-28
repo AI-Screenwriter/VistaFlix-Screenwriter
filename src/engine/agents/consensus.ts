@@ -4,7 +4,8 @@ import { affirms, approvalLabel, blocking, POLICY, REQUIREMENTS } from '../../sh
 import { AnswerRejected, ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
-import { designItems, mapLooks, staleLooks, missingLooks } from '../pipeline/design';
+import { designItems, staleLooks } from '../pipeline/design';
+import { beatLine, recordHandoff, visualLine } from '../pipeline/handoffs';
 import { finish } from '../checkpoints';
 import { addVersion, clearFlags, filmContext, ledger, needsDraft, sourceFor, toContinuity, type ContinuityAnswer } from '../pipeline/draft';
 import { continuitySchema, CRAFT, elementSchema } from '../screenplay/schema';
@@ -65,7 +66,11 @@ function reviewMaterial(ctx: Ctx, script: ScriptScene[], only?: string[]): strin
   const st = scriptStats(script);
   const checks = p.review.findings.filter((f) => f.review === 'formatting' && f.status === 'open').map((f) => `[${f.severity}] ${f.scenes.join(', ')} ${f.problem}`);
   const unsure = p.records.interpretations.filter((i) => i.userDecision || i.basis === 'uncertain' || i.basis === 'conflicting').map((i) => `${i.id} [${i.basis}${i.userDecision ? ', decided by the user' : ''}] ${i.reading} (${i.refs.map((r) => r.pid).join(', ')})`);
-  const head = `${filmContext(p)}\n${block('readings_to_handle_with_care', unsure.join('\n'))}\n${block('continuity_record', p.approvedPlan!.scenes.map((s) => { const d = p.drafts.find((x) => x.sceneId === s.id); return d ? `${s.id}: ${JSON.stringify(d.continuity)}` : ''; }).join('\n'))}\n${p.design?.looks.length ? `${block('character_design_and_wardrobe', designItems(p.design))}\nThe page carries only what matters dramatically. It does not have to repeat these records, but it may not contradict them.\n` : ''}${block('scene_map', p.approvedPlan!.scenes.map((s) => `${s.id} from ${s.bookScenes.join(', ') || 'nothing in the book'}: ${sourceFor(p, s).map((x) => x.id).join(' ')}`).join('\n'))}\n${block('format_check_by_the_app', checks.join('\n'))}\nIn the screenplay, # marks a scene heading, @ a character cue, ( a parenthetical, " dialogue, and > a transition. It runs about ${st.pages} pages against a target of ${p.brief!.runtime} minutes.\n${block('screenplay', scriptText(script))}`;
+  // A record made for an earlier version of a scene proves nothing about this one. The wardrobe is brought up to date after the scenes are approved.
+  const old = new Set(staleLooks(p));
+  const worn = p.design && { ...p.design, looks: p.design.looks.filter((l) => !old.has(l)) };
+  const beats = p.approvedPlan!.scenes.filter((s) => s.beat || s.visual);
+  const head = `${filmContext(p)}${beats.length ? `\n${block('beats_and_treatment', beats.map((s) => `${s.id}${beatLine(s.beat)}${visualLine(s.visual)}`).join('\n'))}` : ''}\n${block('readings_to_handle_with_care', unsure.join('\n'))}\n${block('continuity_record', p.approvedPlan!.scenes.map((s) => { const d = p.drafts.find((x) => x.sceneId === s.id); return d ? `${s.id}: ${JSON.stringify(d.continuity)}` : ''; }).join('\n'))}\n${worn?.looks.length ? `${block('character_design_and_wardrobe', designItems(worn))}\nThe page carries only what matters dramatically. It does not have to repeat these records, but it may not contradict them.\n` : ''}${block('scene_map', p.approvedPlan!.scenes.map((s) => `${s.id} from ${s.bookScenes.join(', ') || 'nothing in the book'}: ${sourceFor(p, s).map((x) => x.id).join(' ')}`).join('\n'))}\n${block('format_check_by_the_app', checks.join('\n'))}\nIn the screenplay, # marks a scene heading, @ a character cue, ( a parenthetical, " dialogue, and > a transition. It runs about ${st.pages} pages against a target of ${p.brief!.runtime} minutes.\n${block('screenplay', scriptText(script))}`;
   let room = inputBudget(ctx.settings) - tokens(head) - 14_000;
   if (room < 0) throw new UserError(`The whole screenplay and its records do not fit in one request to ${ctx.settings.model}.`, 'Choose a model with a larger context window in Settings. An agent has to read the whole revision before it can approve it.');
   if (only) {
@@ -186,8 +191,6 @@ const pick = (n: number, len: number) => (Number.isInteger(n) && n >= 0 && n < l
 /** Brings the script's own records up to date and fixes the exact revision everyone will read. */
 async function prepare(ctx: Ctx, why: string) {
   const p = ctx.project;
-  // Wardrobe follows the scenes as they are written now.
-  if (p.design && (staleLooks(p).length || missingLooks(p).length)) await mapLooks(ctx);
   const stale = p.drafts.filter((d) => d.notesFromVersion !== d.current && p.approvedPlan!.scenes.some((s) => s.id === d.sceneId)).map((d) => d.sceneId);
   if (stale.length) await refreshContinuity(ctx, stale);
   const script = currentScript(p);
@@ -451,7 +454,8 @@ export async function runPanel(ctx: Ctx): Promise<AgentRun['status']> {
   const end = async (status: AgentRun['status'], text: string, next: string) => {
     Object.assign(r, { status, endedAt: now(), outcome: { text, next } });
     syncFindings(p);
-    await p.save('agents', 'flags', 'review');
+    recordHandoff(p, 'screenplay', status === 'approved' ? 'approved' : status === 'limit' ? 'limit' : 'waiting');
+    await p.save('agents', 'flags', 'review', 'handoffs');
     progress.log(text, status === 'approved' ? 'info' : 'warn');
     progress.step('Editorial agents', { approved: consensus(p).label, waiting: 'Waiting for you', limit: 'Stopped at a limit', running: '' }[status], 1, 1);
     return status;

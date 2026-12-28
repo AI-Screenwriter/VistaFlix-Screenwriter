@@ -4,6 +4,7 @@ import { approvalLabel, blocking, tally } from '../../shared/approval';
 import { COUNCIL_LABEL } from '../../shared/labels';
 import { block } from '../ai/prompts';
 import { sourceFor } from '../pipeline/draft';
+import { chainBasis } from '../pipeline/handoffs';
 import { itemHash, planHash } from '../pipeline/plan';
 import type { Project } from '../project';
 import { currentScript, scriptHash } from '../screenplay/script';
@@ -23,9 +24,6 @@ function oldHash(p: Project): string {
   ]), 24);
 }
 
-/** What people wear in a scene and the state of it, without the bookkeeping. */
-const wardrobeOf = (p: Project, scene: string) => p.design!.looks.filter((l) => l.scene === scene).map((l) => { const { madeFrom: _m, locked: _l, ...x } = l; const o = p.design!.outfits.find((y) => y.id === l.outfit); return [x, o ? [o.name, o.garments, o.footwear, o.accessories, o.grooming] : '']; });
-
 /** Everything an approval rests on, one fingerprint for each thing. If any of them changes, the approval no longer counts as it stands. */
 function basisParts(p: Project): Record<string, string> {
   const h = (v: unknown) => sha(stable(v), 16);
@@ -36,19 +34,29 @@ function basisParts(p: Project): Record<string, string> {
     ...Object.fromEntries(currentScript(p).map((s) => [`scene:${s.sceneId}`, h(s.elements)])),
     ...Object.fromEntries((plan?.scenes ?? []).flatMap((s) => [[`plan:${s.id}`, itemHash(s)], [`source:${s.id}`, h(sourceFor(p, s).map((x) => [x.id, x.text]))]])),
     ...Object.fromEntries((p.bible?.entries ?? []).map((e) => [`entry:${e.id}`, h(entryParts(e))])),
-    ...(p.design?.looks.length ? Object.fromEntries((plan?.scenes ?? []).map((s) => [`look:${s.id}`, h(wardrobeOf(p, s.id))])) : {}),
+    // Clothes, movement and look follow the approved screenplay. They rest on it, and it does not rest on them.
+    ...(p.handoffs.mandate ? { mandate: h(chainBasis(p)!.mandate) } : {}),
+    ...Object.fromEntries((plan?.scenes ?? []).filter((s) => s.beat || s.visual).map((s) => [`visual:${s.id}`, h([s.beat ?? null, s.visual ? { ...s.visual, madeFrom: '' } : null])])),
     // A decision about the reading, the bible or the plan reaches the screenplay through what it changed there.
     ...Object.fromEntries(p.agents.questions.filter((q) => q.answer && (q.stage === 'study' || q.stage === 'review')).map((q) => [`decision:${q.id}`, h([q.answer!.text, q.answer!.note])])),
   };
 }
 const hashOf = (parts: Record<string, string>) => sha(stable(parts), 24);
+/** Until 1.5 a revision also covered the wardrobe. Without that part it is the same text, judged against the same records. */
+const hashes = new WeakMap<object, string>();
+function hashOfRevision(v: ScreenplayRevision): string {
+  if (!Object.keys(v.parts!).some((k) => k.startsWith('look:'))) return v.hash;
+  let h = hashes.get(v);
+  if (!h) hashes.set(v, (h = hashOf(Object.fromEntries(Object.entries(v.parts!).filter(([k]) => !k.startsWith('look:'))))));
+  return h;
+}
 
 /** The revision that is exactly what the project holds now. Going back to an earlier text finds its earlier reviews again. */
 export function presentRevision(p: Project): ScreenplayRevision | null {
   if (!p.agents.revisions.length) return null;
   const now = hashOf(basisParts(p));
   let old: string | undefined;
-  return p.agents.revisions.findLast((v) => v.hash === (v.parts ? now : (old ??= oldHash(p)))) ?? null;
+  return p.agents.revisions.findLast((v) => (v.parts ? hashOfRevision(v) === now : v.hash === (old ??= oldHash(p)))) ?? null;
 }
 
 /** Fixes the present state as a numbered revision, or returns the one that already describes it. */
@@ -83,13 +91,14 @@ export function changesSince(p: Project, revision: string): Changes | null {
   const all = (why: string) => { every.forEach((s) => hit.add(s)); say.set(`${why} That bears on every scene.`, []); };
   const some = (why: string, scenes: string[]) => { scenes.forEach((s) => hit.add(s)); say.set(why, uniq([...(say.get(why) ?? []), ...scenes])); };
   for (const k of uniq([...Object.keys(was), ...Object.keys(is)])) {
-    if (was[k] === is[k]) continue;
+    if (was[k] === is[k] || k.startsWith('look:')) continue;
     const [kind, id] = k.split(':');
     if (kind === 'film') all('the brief or the overall plan changed.');
     else if (kind === 'order') all('scenes were added, removed or moved.');
     else if (kind === 'scene') some('the text changed in', [id].filter((s) => every.includes(s)));
     else if (kind === 'plan') some('the approved plan changed for', [id].filter((s) => every.includes(s)));
-    else if (kind === 'look') some('the wardrobe record changed for', [id].filter((s) => every.includes(s)));
+    else if (kind === 'mandate') all(was[k] ? 'the creative mandate changed.' : 'a creative mandate was approved.');
+    else if (kind === 'visual') some('the beat or the visual treatment changed for', [id].filter((s) => every.includes(s)));
     else if (kind === 'source') some('the book text changed behind', [id].filter((s) => every.includes(s)));
     else if (kind === 'entry') {
       const uses = plan.filter((s) => s.serves.includes(id)).map((s) => s.id);

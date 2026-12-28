@@ -25,11 +25,13 @@ import { buildBible } from './pipeline/bible';
 import { crossCheck } from './pipeline/crosscheck';
 import { addVersion, clearFlags, draftScreenplay } from './pipeline/draft';
 import { designCast, followLooks, mapLooks, outfitFaults, storeOutfit } from './pipeline/design';
+import { buildPackage, packageGaps } from './pipeline/package';
 import { fieldsOf, guideProblems, storeSection, type GuideFields } from './pipeline/guide';
-import { approvePlan, buildPlan, itemHash, recommendBrief, reworkItem } from './pipeline/plan';
+import { recordHandoff } from './pipeline/handoffs';
+import { approvePlan, itemHash, recommendBrief, reworkItem } from './pipeline/plan';
 import { readBook, reviseInterpretation } from './pipeline/read';
 import { acceptRevision, proposeRevision, refreshContinuity, reviewScreenplay } from './pipeline/review';
-import { makeGuide, prepare } from './pipeline/workflow';
+import { makeGuide, prepare, remake } from './pipeline/workflow';
 import { LEFT_OUT, Project } from './project';
 import { Library, pin } from './skills/library';
 import { noResearch, research } from './skills/research';
@@ -54,11 +56,11 @@ class Halt extends Error {
   constructor(readonly how: 'paused' | 'stopped') { super(how); }
 }
 
-const AI_JOBS: JobKind[] = ['prepare', 'guide', 'design', 'council', 'research', 'read', 'crosscheck', 'study', 'agents', 'agentReview', 'agentRevise', 'bible', 'brief', 'plan', 'rework', 'draft', 'review', 'revise', 'continuity'];
+const AI_JOBS: JobKind[] = ['prepare', 'handoff', 'guide', 'design', 'council', 'research', 'read', 'crosscheck', 'study', 'agents', 'agentReview', 'agentRevise', 'bible', 'brief', 'plan', 'rework', 'draft', 'review', 'revise', 'continuity'];
 const TITLES: Record<JobKind, string> = {
   ingest: 'Importing the book', ocr: 'Recognizing scanned pages', read: 'Reading the book', crosscheck: 'Checking interpretations', bible: 'Building the story bible',
   brief: 'Recommending a brief', plan: 'Planning the adaptation', rework: 'Reworking the plan', draft: 'Writing the screenplay', review: 'Reviewing the screenplay',
-  prepare: 'From the book to the finished screenplay', guide: 'Writing the Editor Guide', design: 'Designing characters and wardrobe', council: 'Review by the six agents', research: 'Looking something up',
+  handoff: 'Making a handoff document again', prepare: 'From the book to the finished screenplay', guide: 'Writing the Editor Guide', design: 'Designing characters and wardrobe', council: 'Review by the six agents', research: 'Looking something up',
   study: 'First findings by the six agents', agents: 'Editorial agents', agentReview: 'Review by one agent', agentRevise: 'Targeted revision by an agent',
   revise: 'Proposing a revision', continuity: 'Updating continuity notes', export: 'Exporting',
 };
@@ -348,16 +350,19 @@ export class App {
     } else if (k === 'reading') p.records.settled = settled;
     else if (k === 'bible') Object.assign(p.bible!, { confirmedAt: settled.at, confirmedBy: 'user', team: undefined, votes: undefined, purpose });
     else if (k === 'design') p.design!.settled = settled;
-    else p.guide!.settled = { ...settled, screenplay: consensus(p).revision! };
+    else if (k === 'guide') p.guide!.settled = { ...settled, screenplay: consensus(p).revision! };
+    else p.handoffs.settled[k] = settled;
     if (purpose === 'inspect') {
+      recordHandoff(p, k, 'inspect');
       // Nothing is decided by looking further: every question and objection stays open, and the agents still review it.
-      await p.save('records', 'bible', 'design', 'guide');
+      await p.save('records', 'bible', 'design', 'guide', 'handoffs');
       return;
     }
     // What still stood in the way is answered by the user's own word, and stays on record.
     for (const q of p.agents.questions.filter((x) => x.stage === k && !x.answer)) q.answer = { at: now(), text: ACCEPTED, note: note.trim() };
     this.settleIssues(p, p.agents.issues.filter((i) => i.artifact === k && unsettled(i)).map((i) => i.id), `${TAKEN}${ARTIFACT_LABEL[k].toLowerCase()} as it stands.${note.trim() ? ` ${note.trim()}` : ''}`);
-    await p.save('records', 'bible', 'design', 'guide', 'agents');
+    recordHandoff(p, k, 'override');
+    await p.save('records', 'bible', 'design', 'guide', 'agents', 'handoffs');
   }
   /** Has one point weighed again. The agents carry it out as the user's instruction the next time they work. */
   async reconsider(id: string, k: ArtifactKey, item: string, text: string) {
@@ -890,6 +895,8 @@ export class App {
         await designCast(ctx, strs(a.characters).filter((x) => !since(p.design?.characters.find((c) => c.id === x))));
         if (a.looks) for (const l of p.design?.looks ?? []) if (!l.locked && strs(a.looks).includes(l.scene) && !((p.checkpoints[`looks:${p.plan?.scenes.find((s) => s.id === l.scene)?.sequence}`]?.at ?? '') > job.startedAt)) l.madeFrom = '';
         if (p.plan) await mapLooks(ctx);
+        // The lookbook and the movement notes describe finished scenes.
+        if (a.package) { p.design!.lookbook ??= []; await buildPackage(ctx); } else if (packageGaps(p).length && consensus(p).approved) await buildPackage(ctx);
         return;
       case 'research': {
         const no = noResearch(ctx);
@@ -910,7 +917,12 @@ export class App {
       case 'agentReview': return reviewByOne(ctx, String(a.agent) as AgentKey, !!a.fresh);
       case 'agentRevise': return reviseByAgent(ctx, { ...(a.issueId ? { issueId: String(a.issueId) } : {}), ...(a.agent ? { agent: String(a.agent) as AgentKey } : {}), scenes: strs(a.scenes), instruction: String(a.instruction ?? '') });
       case 'brief': return recommendBrief(ctx);
-      case 'plan': return buildPlan(ctx);
+      case 'plan': return remake(ctx, 'plan', job.startedAt);
+      case 'handoff': {
+        const k = String(a.artifact);
+        if (k !== 'mandate' && k !== 'outline' && k !== 'treatment') throw new UserError('That document cannot be made on its own.');
+        return remake(ctx, k, job.startedAt);
+      }
       case 'rework': return reworkItem(ctx, String(a.id), String(a.instruction), !!a.chosen);
       case 'draft': return draftScreenplay(ctx, a.only ? strs(a.only) : undefined);
       case 'review': return reviewScreenplay(ctx, (a.kinds ? strs(a.kinds) : REVIEWS.map((r) => r.key)) as ReviewKind[]);

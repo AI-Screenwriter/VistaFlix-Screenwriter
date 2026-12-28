@@ -156,7 +156,7 @@ export function missingLooks(p: Project): { s: PlanItem; c: CharacterDesign }[] 
 }
 /** Wardrobe rests on the plan at first, and on the written scenes once all of them exist. */
 export const written = (p: Project) => !!p.plan?.scenes.length && p.plan.scenes.every((s) => p.drafts.some((d) => d.sceneId === s.id));
-const markOf = (p: Project, scene: string): string => {
+export const markOf = (p: Project, scene: string): string => {
   const d = written(p) ? p.drafts.find((x) => x.sceneId === scene) : undefined;
   if (d) return `w${sha(stable(currentVersion(d).elements), 12)}`;
   const s = p.plan?.scenes.find((x) => x.id === scene);
@@ -231,7 +231,9 @@ export const castText = (p: Project) => (p.design ? block('character_designs', a
 /** For the writer of one scene. Only what an audience has to notice goes on the page. */
 export function wardrobeFor(p: Project, scene: string): string {
   const d = p.design;
-  const ls = d?.looks.filter((l) => l.scene === scene) ?? [];
+  // A record made from an earlier version of the scene would hold the writer to something that is no longer true.
+  const old = new Set(staleLooks(p));
+  const ls = d?.looks.filter((l) => l.scene === scene && !old.has(l)) ?? [];
   if (!d || !ls.length) return '';
   return `${block('how_people_look_in_this_scene', ls.map((l) => `${lookText(l, nameOf(d, l.character))} The outfit: ${d.outfits.find((o) => o.id === l.outfit)?.garments.map((g) => g.piece).join(', ') ?? ''}`).join('\n'))}\nKeep to it. Put on the page only what matters dramatically: a first impression, a change, a mark that means something. The rest is in the costume documents.`;
 }

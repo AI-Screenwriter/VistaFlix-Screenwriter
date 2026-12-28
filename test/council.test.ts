@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { anywhere, councilApproval, councilOn, kindOf, mechanical, roleOf, toJudge, within } from './support/answers';
+import { beatAnswer, decision, visualAnswer, anywhere, councilApproval, councilOn, kindOf, mechanical, roleOf, toJudge, within } from './support/answers';
 import { asked, closeAll, complaint, shown, fresh, KEYS, objectsTo } from './support/drafted';
 import type { Responder, Seen } from './support/fakeService';
 import { makeApp, run } from './support/harness';
@@ -126,12 +126,12 @@ describe('the adaptation plan', () => {
   it('puts back something left out when an agent shows what it did', async () => {
     const { app, id, s } = await fresh((r, n) => {
       const a = mechanical(r) as any;
-      if (kindOf(r) === 'structure') { const last = a.sequences.at(-1); a.left_out = [last.book_scenes.pop()]; a.sequences = a.sequences.filter((q: any) => q.book_scenes.length); for (const q of a.sequences) q.minutes = 12 / a.sequences.length; }
+      if (kindOf(r) === 'outline') a.decisions.push(decision('cut', a.decisions.pop().book_scenes[0]));
       return base(r, n) ?? a;
     }, '', 12);
     const object = objectsTo('plan', 'story', () => complaint(['OM001'], { title: 'The film loses its turn', area: 'emotion' }), mending('plan', (r) => {
       const b = r.text.match(/OM001[^\n]*?\b(B\d+)/)![1];
-      return solved(r, [{ ...seq, id: '', after: '', sequence: 'Q1', scene: [{ heading: 'EXT. HARBOR - NIGHT', treatment: 'condensed', what_happens: 'She burns the letter.', dramatic_purpose: 'The turn', emotional_purpose: 'Loss', experience: 'Dread', inner_to_outer: '', design: '', characters: ['Narrator'], serves: [], minutes: 1, book_scenes: [b], refs: [], explanation: 'It is the turn of the story.', gained: 'The turn', cost: 'A minute', consequences: { continuity: '', pacing: '', character: '', payoffs: '' }, major: false, alternatives: [] }] }], [{ id: 'OM001', why: 'It is back in the film.' }]);
+      return solved(r, [{ ...seq, id: '', after: '', sequence: 'Q1', scene: [{ heading: 'EXT. HARBOR - NIGHT', treatment: 'condensed', what_happens: 'She burns the letter.', dramatic_purpose: 'The turn', emotional_purpose: 'Loss', experience: 'Dread', inner_to_outer: '', design: '', beat: beatAnswer(), visual: visualAnswer('it'), characters: ['Narrator'], serves: [], minutes: 1, book_scenes: [b], refs: [], explanation: 'It is the turn of the story.', gained: 'The turn', cost: 'A minute', consequences: { continuity: '', pacing: '', character: '', payoffs: '' }, major: false, alternatives: [] }] }], [{ id: 'OM001', why: 'It is back in the film.' }]);
     }));
     function base(r: Seen, n: number) { return ['council', 'mend'].includes(kindOf(r)) ? object(r, n) : undefined; }
     await app.setStopAfter(id, 'plan');
@@ -160,12 +160,12 @@ describe('the adaptation plan', () => {
     let lost = '';
     const { app, id, s } = await fresh((r, n) => {
       const a = mechanical(r) as any;
-      if (kindOf(r) === 'sequence') for (const x of a.scenes) { lost = x.serves[0]; x.serves = x.serves.slice(1); }
+      if (kindOf(r) === 'sequence') for (const x of a.beats) { lost = x.serves[0]; x.serves = x.serves.slice(1); }
       return kindOf(r) === 'sequence' ? a : fix(r, n);
     }, '', 12);
     const fix = mending('plan', (r) => {
       const b = r.text.match(/^SC001 [^\n]*?\b(B\d+)/m)![1];
-      return solved(r, [{ ...seq, id: 'SC001', sequence: 'Q1', scene: [{ heading: 'INT. ROOM - DAY', treatment: 'condensed', what_happens: 'She reads the letter.', dramatic_purpose: 'The turn', emotional_purpose: 'Loss', experience: 'Dread', inner_to_outer: '', design: '', characters: ['Narrator'], serves: [lost], minutes: 4, book_scenes: [b], refs: [], explanation: 'It carries what was lost.', gained: 'The turn', cost: 'A minute', consequences: { continuity: '', pacing: '', character: '', payoffs: '' }, major: false, alternatives: [] }] }]);
+      return solved(r, [{ ...seq, id: 'SC001', sequence: 'Q1', scene: [{ heading: 'INT. ROOM - DAY', treatment: 'condensed', what_happens: 'She reads the letter.', dramatic_purpose: 'The turn', emotional_purpose: 'Loss', experience: 'Dread', inner_to_outer: '', design: '', beat: beatAnswer(true), visual: visualAnswer('it'), characters: ['Narrator'], serves: [lost], minutes: 4, book_scenes: [b], refs: [], explanation: 'It carries what was lost.', gained: 'The turn', cost: 'A minute', consequences: { continuity: '', pacing: '', character: '', payoffs: '' }, major: false, alternatives: [] }] }]);
     });
     await app.setStopAfter(id, 'plan');
     const x = await run(app, id, 'prepare');

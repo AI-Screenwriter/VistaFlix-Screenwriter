@@ -8,6 +8,7 @@ import { bool, gapSchema, list, obj, oneOf, refs, str, type Gap } from '../ai/sc
 import { finish } from '../checkpoints';
 import { openBlocking } from '../ingest/coverage';
 import { around } from '../pipeline/crosscheck';
+import { recordHandoff } from '../pipeline/handoffs';
 import { unreadParagraphs } from '../pipeline/read';
 import { scopeNote, type Part, type Project } from '../project';
 import { fillGaps, noResearch, researchText } from '../skills/research';
@@ -63,6 +64,8 @@ export interface Adapter<C extends object = any> {
   approved(p: Project, rev: ArtifactRevision, votes: VoteRecord): void;
   /** Reasons why it cannot be approved now that lie outside it. */
   blocked?(p: Project): string[];
+  /** The approval of a larger whole that takes in later changes to this. */
+  coveredBy?(p: Project): Council | undefined;
   /** What each agent looks at first, where that differs from its usual field. */
   focus?: Record<AgentKey, string>;
   /** A correction goes to the agent of the field the problem lies in, not to whoever made the item. */
@@ -107,6 +110,8 @@ function changedSince(p: Project, A: Adapter, revision: string): string[] | null
 /** Agreement is worked out from the records each time. A limit that was reached is never an approval. */
 export function councilOf(p: Project, A: Adapter): Council {
   const c = agreement(p, A);
+  const over = c.approved ? undefined : A.coveredBy?.(p);
+  if (over) return { ...over, covered: over.revision ?? undefined, why: [`Changes since then were approved with the ${ARTIFACT_LABEL.plan.toLowerCase()}, ${over.revision}.`] };
   const own = A.exists(p) ? A.accepted?.(p) : undefined;
   const state = stateOf(p, A, c, !!own);
   return { ...c, ...(own && !c.approved ? { byUser: own.at, ...(own.purpose ? { purpose: own.purpose } : {}) } : {}), state, label: state === 'approved' ? approvalLabel(c.approvals.length) : COUNCIL_LABEL[state] };
@@ -434,7 +439,9 @@ export async function runCouncil(ctx: Ctx, A: Adapter, again = false): Promise<A
   const outside = A.blocked?.(p) ?? [];
   if (outside.length) throw new UserError(outside[0]);
   const settleIt = (rev: ArtifactRevision) => { const c = councilOf(p, A); A.approved(p, rev, votesOf(c)); return c; };
-  if (councilOf(p, A).approved) { settleIt(presentOf(p, A)!); await p.save('agents', ...A.parts); return 'approved'; }
+  const at = councilOf(p, A);
+  if (at.covered) return 'approved';
+  if (at.approved) { settleIt(presentOf(p, A)!); recordHandoff(p, A.key, 'approved'); await p.save('agents', 'handoffs', ...A.parts); return 'approved'; }
   // What the user meant as their final word is not taken up again unless they ask, or decided something new about it.
   // What they accepted only to look further, or before the app asked which it was, is reviewed like anything else.
   if (A.accepted?.(p)?.purpose === 'final' && !again && !(A.stale?.(p) ?? []).length && !issuesOf(p, A.key).some((i) => i.status === 'decided')) return 'approved';
@@ -448,7 +455,8 @@ export async function runCouncil(ctx: Ctx, A: Adapter, again = false): Promise<A
   const guard = () => { progress.check(); withinBudget(ctx, r); };
   const end = async (status: AgentRun['status'], text: string, next: string) => {
     Object.assign(r, { status, endedAt: now(), outcome: { text, next } });
-    await p.save('agents', 'flags', ...A.parts);
+    recordHandoff(p, A.key, status === 'approved' ? 'approved' : status === 'limit' ? 'limit' : 'waiting');
+    await p.save('agents', 'flags', 'handoffs', ...A.parts);
     progress.log(text, status === 'approved' ? 'info' : 'warn');
     return status;
   };
@@ -523,7 +531,7 @@ export async function reviewOne(ctx: Ctx, A: Adapter, agent: AgentKey): Promise<
   ctx.progress.step(ARTIFACT_LABEL[A.key], agentName(agent), 0, 1);
   await fillGaps(ctx, (await reviewOnce(ctx, A, agent, rev, true)).map((gap) => ({ gap, by: agent })));
   const c = councilOf(p, A);
-  if (c.approved) { A.approved(p, rev, votesOf(c)); reserveRest(p, A.key, rev.id, c); await p.save('agents', ...A.parts); }
+  if (c.approved) { A.approved(p, rev, votesOf(c)); reserveRest(p, A.key, rev.id, c); recordHandoff(p, A.key, 'approved'); await p.save('agents', 'handoffs', ...A.parts); }
 }
 
 /** The user wants a point looked at again. It goes to the agent that answers for it as the user's instruction. */
