@@ -1,0 +1,318 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import JSZip from 'jszip';
+import type {
+  Bible, Book, Brief, Chapter, ImpactFlag, Job, LibraryItem, Paragraph, Plan, ProjectMeta, ProjectSnapshot, Records,
+  ReviewState, SceneDraft, SourceIssue, SourceRef, UsageEntry,
+} from '../shared/types';
+import { exists, readJson, writeAtomic, writeJson } from './files';
+import { projectStatus } from './status';
+import { currentScript, scriptStats } from './screenplay/script';
+import { fold, now, pad, UserError, words } from './util';
+
+export const emptyRecords = (): Records => ({
+  units: [], scenes: [], interpretations: [], notes: [], knowledge: [], threads: [], facts: [], characters: [], summaries: [], unclear: [],
+});
+const emptyReview = (): ReviewState => ({ findings: [], runs: [], proposals: [] });
+
+const FILES = {
+  meta: 'project.json',
+  book: 'source/book.json',
+  issues: 'source/issues.json',
+  records: 'analysis/records.json',
+  bible: 'story/bible.json',
+  brief: 'story/brief.json',
+  plan: 'story/plan.json',
+  approvedPlan: 'story/plan.approved.json',
+  drafts: 'screenplay/scenes.json',
+  review: 'screenplay/review.json',
+  flags: 'screenplay/flags.json',
+  job: 'jobs/latest.json',
+} as const;
+
+type Parts = {
+  meta: ProjectMeta; book: Book | null; issues: SourceIssue[]; records: Records; bible: Bible | null; brief: Brief | null;
+  plan: Plan | null; approvedPlan: Plan | null; drafts: SceneDraft[]; review: ReviewState; flags: ImpactFlag[]; job: Job | null;
+};
+export type Part = keyof Parts;
+
+/** One project is one folder. Nothing here reads or writes outside it. */
+export class Project implements Parts {
+  meta!: ProjectMeta;
+  book: Book | null = null;
+  issues: SourceIssue[] = [];
+  records: Records = emptyRecords();
+  bible: Bible | null = null;
+  brief: Brief | null = null;
+  plan: Plan | null = null;
+  approvedPlan: Plan | null = null;
+  drafts: SceneDraft[] = [];
+  review: ReviewState = emptyReview();
+  flags: ImpactFlag[] = [];
+  job: Job | null = null;
+  usage: UsageEntry[] = [];
+  onChange: () => void = () => undefined;
+  private index: Map<string, { p: Paragraph; ch: Chapter; at: number }> | null = null;
+  private order: Paragraph[] = [];
+
+  private constructor(readonly dir: string) {}
+
+  static async create(root: string, name: string, spendLimit: number): Promise<Project> {
+    const clean = name.trim() || 'Untitled adaptation';
+    const slug = clean.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/[. ]+$/, '').slice(0, 60) || 'Project';
+    let dir = path.join(root, slug);
+    for (let i = 2; await exists(dir); i++) dir = path.join(root, `${slug} ${i}`);
+    const p = new Project(dir);
+    p.meta = {
+      id: randomUUID(), name: clean, createdAt: now(), updatedAt: now(), schema: 1, spendLimit, counters: {}, generations: {},
+    };
+    await p.save('meta');
+    return p;
+  }
+
+  static async open(dir: string): Promise<Project> {
+    const p = new Project(dir);
+    const read = async <K extends Part>(k: K) => {
+      try {
+        return (await readJson<Parts[K]>(path.join(dir, FILES[k]))) as Parts[K] | null;
+      } catch {
+        throw new UserError(
+          `The file ${FILES[k]} in this project is damaged and could not be read.`,
+          'Restore the project from a backup in its backups folder.',
+        );
+      }
+    };
+    const meta = await read('meta');
+    if (!meta) throw new UserError('This folder has no VistaFlix Screenwriter project in it.');
+    p.meta = meta;
+    p.book = await read('book');
+    p.issues = (await read('issues')) ?? [];
+    p.records = (await read('records')) ?? emptyRecords();
+    p.bible = await read('bible');
+    p.brief = await read('brief');
+    p.plan = await read('plan');
+    p.approvedPlan = await read('approvedPlan');
+    p.drafts = (await read('drafts')) ?? [];
+    p.review = (await read('review')) ?? emptyReview();
+    p.flags = (await read('flags')) ?? [];
+    p.job = await read('job');
+    const log = await fs.readFile(path.join(dir, 'usage.jsonl'), 'utf8').catch(() => '');
+    for (const line of log.split('\n')) {
+      try {
+        if (line) p.usage.push(JSON.parse(line) as UsageEntry);
+      } catch { /* a torn last line after a power cut is skipped */ }
+    }
+    // A job that was running when the app closed cannot still be running.
+    if (p.job && ['running', 'pausing'].includes(p.job.status)) {
+      p.job.status = 'interrupted';
+      p.job.activeSince = null;
+      p.job.log.push({ at: now(), level: 'warn', text: 'The app closed while this was running. Finished steps are saved.' });
+      await p.save('job');
+    }
+    return p;
+  }
+
+  async save(...parts: Part[]): Promise<void> {
+    if (parts.includes('book')) this.index = null;
+    this.meta.updatedAt = now();
+    for (const k of new Set<Part>([...parts, 'meta'])) await writeJson(path.join(this.dir, FILES[k]), this[k]);
+    this.onChange();
+  }
+
+  async addUsage(u: UsageEntry) {
+    this.usage.push(u);
+    await fs.appendFile(path.join(this.dir, 'usage.jsonl'), `${JSON.stringify(u)}\n`);
+    this.onChange();
+  }
+
+  spent() {
+    return this.usage.reduce((s, u) => s + (u.cost ?? 0), 0);
+  }
+
+  nextId(prefix: string, width = 3): string {
+    const n = (this.meta.counters[prefix] ?? 0) + 1;
+    this.meta.counters[prefix] = n;
+    return `${prefix}${pad(n, width)}`;
+  }
+
+  // ----- Source lookups -----
+
+  private ix() {
+    if (!this.index) {
+      this.index = new Map();
+      this.order = [];
+      for (const ch of this.book?.chapters ?? []) {
+        for (const p of ch.paragraphs) {
+          this.index.set(p.id, { p, ch, at: this.order.length });
+          this.order.push(p);
+        }
+      }
+    }
+    return this.index;
+  }
+
+  paragraph(pid: string) {
+    return this.ix().get(pid);
+  }
+
+  /** Paragraphs that belong to the story, in reading order. */
+  storyParagraphs(): { p: Paragraph; ch: Chapter }[] {
+    const out: { p: Paragraph; ch: Chapter }[] = [];
+    for (const ch of this.book?.chapters ?? []) {
+      if (ch.excluded) continue;
+      for (const p of ch.paragraphs) if (!p.excluded && p.kind !== 'break') out.push({ p, ch });
+    }
+    return out;
+  }
+
+  range(from: string, to: string): Paragraph[] {
+    const ix = this.ix();
+    const a = ix.get(from)?.at;
+    const b = ix.get(to)?.at;
+    if (a === undefined || b === undefined) return [];
+    return this.order.slice(Math.min(a, b), Math.max(a, b) + 1).filter((p) => !p.excluded && p.kind !== 'break' && !ix.get(p.id)!.ch.excluded);
+  }
+
+  position(pid: string) {
+    return this.ix().get(pid)?.at ?? -1;
+  }
+
+  /** Checks a quotation against the paragraph it claims to come from. */
+  checkRef(r: { pid: string; quote: string }): SourceRef {
+    const hit = this.paragraph(r.pid);
+    const q = fold(r.quote).replace(/^["'.\s]+|["'.,;\s]+$/g, '');
+    return { pid: r.pid, quote: r.quote, verified: !!hit && q.length > 0 && fold(hit.p.text).includes(q) };
+  }
+
+  /** Word search over the original text, ranked by how rare the matching words are. */
+  search(query: string, limit = 6): Paragraph[] {
+    const terms = [...new Set(fold(query).match(/[\p{L}\p{N}']{3,}/gu) ?? [])];
+    const all = this.storyParagraphs().map(({ p }) => ({ p, t: fold(p.text) }));
+    const df = terms.map((t) => all.reduce((n, x) => n + (x.t.includes(t) ? 1 : 0), 0));
+    return all
+      .map((x) => ({
+        p: x.p,
+        s: terms.reduce((s, t, i) => s + (df[i] && x.t.includes(t) ? Math.log(1 + all.length / df[i]) : 0), 0) / Math.sqrt(20 + words(x.t)),
+      }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, limit)
+      .map((x) => x.p);
+  }
+
+  // ----- Impact flags -----
+
+  /** Marks plan items built on something that has just changed. */
+  flagImpact(match: { entryIds?: string[]; pids?: string[] }, reason: string): string[] {
+    const ids = new Set(match.entryIds ?? []);
+    const pids = new Set(match.pids ?? []);
+    const hit: string[] = [];
+    for (const it of [...(this.plan?.scenes ?? []), ...(this.plan?.omissions ?? [])]) {
+      const linked = it.serves.some((s) => ids.has(s))
+        || it.refs.some((r) => pids.has(r.pid))
+        || (pids.size > 0 && it.bookScenes.some((b) => {
+          const s = this.records.scenes.find((x) => x.id === b);
+          return !!s && this.range(s.from, s.to).some((p) => pids.has(p.id));
+        }));
+      if (!linked) continue;
+      hit.push(it.id);
+      if (!this.flags.some((f) => f.target === it.id && f.reason === reason && !f.cleared)) {
+        this.flags.push({ id: this.nextId('X'), target: it.id, reason, at: now() });
+      }
+    }
+    return hit;
+  }
+
+  // ----- Backups -----
+
+  async backup(label: string, keep = 10): Promise<string> {
+    const zip = new JSZip();
+    const add = async (rel: string) => {
+      for (const e of await fs.readdir(path.join(this.dir, rel), { withFileTypes: true }).catch(() => [])) {
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) {
+          if (!['backups', 'exports'].includes(r)) await add(r);
+        } else if (!e.name.endsWith('.tmp')) zip.file(r, await fs.readFile(path.join(this.dir, r)));
+      }
+    };
+    await add('');
+    const name = `${now().replace(/[:.]/g, '-')} ${label.replace(/[^\w -]/g, '')}.zip`;
+    const file = path.join(this.dir, 'backups', name);
+    await writeAtomic(file, await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
+    const all = (await fs.readdir(path.dirname(file))).filter((f) => f.endsWith('.zip')).sort();
+    for (const old of all.slice(0, Math.max(0, all.length - keep))) await fs.rm(path.join(this.dir, 'backups', old), { force: true });
+    return file;
+  }
+
+  async backups(): Promise<{ name: string; size: number; at: string }[]> {
+    const d = path.join(this.dir, 'backups');
+    const names = (await fs.readdir(d).catch(() => [] as string[])).filter((f) => f.endsWith('.zip')).sort().reverse();
+    return Promise.all(names.map(async (name) => {
+      const s = await fs.stat(path.join(d, name));
+      return { name, size: s.size, at: s.mtime.toISOString() };
+    }));
+  }
+
+  /** Restores a backup as a separate project, so the present state is never overwritten. */
+  static async restoreCopy(zipFile: string, root: string): Promise<Project> {
+    const zip = await JSZip.loadAsync(await fs.readFile(zipFile)).catch(() => {
+      throw new UserError('That file is not a readable backup.');
+    });
+    const metaFile = zip.file('project.json');
+    if (!metaFile) throw new UserError('That zip file is not a VistaFlix Screenwriter project backup.');
+    const meta = JSON.parse(await metaFile.async('string')) as ProjectMeta;
+    const p = await Project.create(root, `${meta.name} (restored)`, meta.spendLimit);
+    const id = p.meta.id;
+    const name = p.meta.name;
+    for (const f of Object.values(zip.files)) {
+      if (f.dir) continue;
+      const target = path.resolve(p.dir, f.name);
+      if (!target.startsWith(path.resolve(p.dir) + path.sep)) throw new UserError('The backup contains an unsafe file path and was not restored.');
+      await writeAtomic(target, await f.async('uint8array'));
+    }
+    const back = await Project.open(p.dir);
+    back.meta.id = id;
+    back.meta.name = name;
+    await back.save('meta');
+    return back;
+  }
+
+  // ----- Views -----
+
+  snapshot(): ProjectSnapshot {
+    const b = this.book;
+    const u = this.usage;
+    return {
+      meta: this.meta,
+      dir: this.dir,
+      book: b && {
+        ...b,
+        chapters: b.chapters.map((c) => ({
+          id: c.id, title: c.title, excluded: c.excluded, excludeReason: c.excludeReason, count: c.paragraphs.length,
+          words: c.paragraphs.reduce((n, p) => n + (p.excluded ? 0 : words(p.text)), 0),
+        })),
+        words: this.storyParagraphs().reduce((n, x) => n + words(x.p.text), 0),
+      },
+      issues: this.issues, records: this.records, bible: this.bible, brief: this.brief, plan: this.plan, drafts: this.drafts,
+      review: this.review, flags: this.flags,
+      status: projectStatus(this),
+      stats: this.drafts.length ? scriptStats(currentScript(this)) : null,
+      usage: {
+        input: u.reduce((s, x) => s + x.input + x.cachedInput + x.cacheWrite, 0),
+        cachedInput: u.reduce((s, x) => s + x.cachedInput, 0),
+        output: u.reduce((s, x) => s + x.output, 0),
+        cost: this.spent(), unknownCost: u.some((x) => x.cost === null), calls: u.length,
+      },
+      job: this.job,
+    };
+  }
+
+  libraryItem(): LibraryItem {
+    const st = projectStatus(this);
+    return {
+      id: this.meta.id, name: this.meta.name, title: this.book?.title ?? '', author: this.book?.author ?? '',
+      updatedAt: this.meta.updatedAt, headline: st.headline, complete: st.complete, dir: this.dir, stages: st.stages,
+    };
+  }
+}
