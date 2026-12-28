@@ -144,7 +144,10 @@ jobs:
       - name: Install the older version
         shell: pwsh
         run: |
-          $p = Start-Process "$env:RUNNER_TEMP\old\dist\VistaFlix-Screenwriter-Setup-$env:VFS_FROM.exe" -ArgumentList '/S' -PassThru -Wait
+          # The installer's file name changed with 1.4.0.
+          $setup = @(Get-ChildItem "$env:RUNNER_TEMP\old\dist\*Setup-$env:VFS_FROM.exe")
+          if ($setup.Count -ne 1) { throw "Installers of the older version: $($setup.Name)" }
+          $p = Start-Process $setup[0].FullName -ArgumentList '/S' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
           $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'VistaFlix Screenwriter.exe' | Select-Object -First 1
           "VFS_APP=$($exe.FullName)" >> $env:GITHUB_ENV
