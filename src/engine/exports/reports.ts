@@ -7,6 +7,7 @@ import { currentScript, scriptStats } from '../screenplay/script';
 import { cueName } from '../screenplay/validate';
 import { uniq, UserError } from '../util';
 import { unpreserved } from '../pipeline/plan';
+import { markdownBrand } from './brand';
 import { costumeSheet, councilHistory, csv, decisions, designBible, visualNotes, wardrobe } from './documents';
 
 export type Block =
@@ -215,7 +216,7 @@ export function toMarkdown(title: string, subtitle: string, blocks: Block[]): st
       case 'break': return '---\n';
       case 'table': return `| ${b.head.map(c).join(' | ')} |\n|${b.head.map(() => '---').join('|')}|\n${b.rows.map((r) => `| ${r.map(c).join(' | ')} |`).join('\n')}\n`;
     }
-  }).join('\n')}\n`;
+  }).join('\n')}\n${markdownBrand()}`;
 }
 
 /** One row per paragraph: which reading, book scene and film scene it went to. */

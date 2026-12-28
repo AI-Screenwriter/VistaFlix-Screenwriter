@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { useBrand } from '../src/engine/exports/brand';
 import { readFdx, toFdx } from '../src/engine/exports/fdx';
 import { readFountain, toFountain } from '../src/engine/exports/fountain';
 import { toPdf } from '../src/engine/exports/pdf';
@@ -16,6 +17,8 @@ const tricky: ScriptScene[] = [{
   ],
 }];
 const want = tricky[0].elements.map((e) => ({ type: e.type, text: displayText(e) }));
+
+useBrand(`${root}/assets/brand`);
 
 describe('exports say what the project says', () => {
   it.each([true, false])('round-trips Fountain and FDX (scene numbers: %s)', (n) => {

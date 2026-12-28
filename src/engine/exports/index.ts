@@ -7,6 +7,7 @@ import type { Progress } from '../ingest';
 import { scopeNote, type Project } from '../project';
 import { currentScript, displayText, paginate, type ScriptScene } from '../screenplay/script';
 import { UserError } from '../util';
+import { LABEL, logo, LOGO_FILE } from './brand';
 import { reportDocx, scriptDocx } from './docx';
 import { readFdx, toFdx } from './fdx';
 import { readFountain, toFountain, type TitlePage } from './fountain';
@@ -146,9 +147,33 @@ export async function exportProject(P: Project, req: ExportRequest, fonts: strin
     progress.step('Exporting', 'Source map', done, total);
     await save(`${stem} - Source Map.csv`, sourceMapCsv(P), `${P.storyParagraphs().length} paragraphs listed`);
   }
+  const plain = [...new Set(files.map((f) => path.extname(f.name)).filter((e) => CARRIES[e]))];
+  if (req.reports.length) plain.push('.md');
+  if (plain.length) {
+    const about: Block[] = [
+      { t: 'p', text: `PDF and Word files carry the VistaFlix logo with the label "${LABEL}", and a light "${LABEL}" watermark behind the text of every page. The formats below cannot carry all of that, so the logo is in this folder as a picture.` },
+      { t: 'table', head: ['Format', 'Branding in the file'], widths: [1, 4], rows: plain.map((e) => [e, CARRIES[e]]) },
+      { t: 'h2', text: 'Files in this export' },
+      ...files.map((f): Block => ({ t: 'li', text: f.name })),
+      ...(req.reports.length ? [{ t: 'p', text: 'Each supporting document in Word has a Markdown copy (.md) beside it.' } as Block] : []),
+    ];
+    const running = `${base.slice(0, 40)}. About these files`;
+    const data = await documentPdf('About These Files', sub, about, fonts, running);
+    await checkDocumentPdf(data, about, running);
+    await writeAtomic(path.join(folder, LOGO_FILE), logo());
+    await save(`${stem} - About These Files.pdf`, data, 'Says which formats can carry the logo and watermark. The logo is beside it as a picture');
+  }
   progress.step('Exporting', 'Finished', total, total);
   return { folder, files, revision, ...(guide ? { guide } : {}) };
 }
+
+/** What each format without pages can carry. */
+const CARRIES: Record<string, string> = {
+  '.fountain': 'The label "VistaFlix Property" in a note at the end, which screenwriting programs leave out. No logo or watermark, because the format is plain text.',
+  '.fdx': 'None. The file holds the screenplay only, so that Final Draft can read it.',
+  '.csv': 'None. The format holds table cells only, and an added line would become a row of data.',
+  '.md': 'The label "VistaFlix Property" at the end, with a link to the logo picture in this folder. No watermark, because the format has no pages.',
+};
 
 const textsOf = (b: Block): string[] => (b.t === 'table' ? [...b.head, ...b.rows.flat()] : b.t === 'line' ? [b.speaker, b.heard, b.text, b.delivery] : b.t === 'label' ? [] : 'text' in b ? [b.text] : []).filter(Boolean);
 

@@ -1,8 +1,9 @@
 import {
-  AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, Packer, PageBreak, PageNumber, Paragraph, ShadingType, Tab, TabStopType, Table, TableCell, TableRow, TextRun, WidthType,
+  AlignmentType, BorderStyle, Document, Footer, HeadingLevel, Packer, PageBreak, PageNumber, Paragraph, ShadingType, Tab, TabStopType, Table, TableCell, TableRow, TextRun, WidthType,
 } from 'docx';
 import type { ElementType } from '../../shared/types';
 import { displayText, type ScriptScene } from '../screenplay/script';
+import { coverDocx, LABEL, reportHeader, scriptFooter, scriptHeader } from './brand';
 import type { TitlePage } from './fountain';
 import type { Block } from './reports';
 
@@ -14,7 +15,7 @@ const FMT: Record<ElementType, { left: number; right: number; before: number }> 
 
 export async function scriptDocx(scenes: ScriptScene[], t: TitlePage, numbers: boolean): Promise<Uint8Array> {
   const center = (text: string, before = 0, bold = false) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before }, children: [new TextRun({ text, bold })] });
-  const page = { size: { width: 12240, height: 15840 }, margin: { top: IN, bottom: IN, left: 1.5 * IN, right: IN, header: IN / 2 } };
+  const page = { size: { width: 12240, height: 15840 }, margin: { top: IN, bottom: IN, left: 1.5 * IN, right: IN, header: IN / 2, footer: 500 } };
   const style = (id: ElementType, name: string, next: string) => ({
     id: name.replace(/ /g, ''), name, basedOn: 'Normal', next: next.replace(/ /g, ''), quickFormat: true,
     run: { bold: id === 'scene_heading' },
@@ -25,7 +26,7 @@ export async function scriptDocx(scenes: ScriptScene[], t: TitlePage, numbers: b
   });
   const NAME: Record<ElementType, string> = { scene_heading: 'Scene Heading', action: 'Action', character: 'Character', parenthetical: 'Parenthetical', dialogue: 'Dialogue', transition: 'Transition' };
   const doc = new Document({
-    title: t.title, creator: t.writer || 'VistaFlix Screenwriter',
+    title: t.title, creator: t.writer || LABEL,
     styles: {
       default: { document: { run: { font: 'Courier New', size: 24 }, paragraph: { spacing: { line: 240, after: 0 } } } },
       paragraphStyles: [
@@ -34,10 +35,11 @@ export async function scriptDocx(scenes: ScriptScene[], t: TitlePage, numbers: b
       ],
     },
     sections: [
-      { properties: { page }, children: [center(t.title.toUpperCase(), 4200, true), center(t.credit, 480), ...(t.writer ? [center(t.writer, 240)] : []), ...(t.source ? [center(t.source, 480)] : []), ...[...t.contact.split('\n').filter(Boolean), t.draft].map((l, i) => new Paragraph({ spacing: { before: i ? 0 : 3600 }, children: [new TextRun(l)] }))] },
+      { properties: { page }, headers: { default: scriptHeader(false) }, footers: { default: scriptFooter() }, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 4200 }, children: [coverDocx(), new TextRun({ text: t.title.toUpperCase(), bold: true })] }), center(t.credit, 480), ...(t.writer ? [center(t.writer, 240)] : []), ...(t.source ? [center(t.source, 480)] : []), ...[...t.contact.split('\n').filter(Boolean), t.draft].map((l, i) => new Paragraph({ spacing: { before: i ? 0 : 3600 }, children: [new TextRun(l)] }))] },
       {
         properties: { page: { ...page, pageNumbers: { start: 1 } }, titlePage: true },
-        headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT, '.'] })] })] }), first: new Header({ children: [new Paragraph('')] }) },
+        headers: { default: scriptHeader(true), first: scriptHeader(false) },
+        footers: { default: scriptFooter(), first: scriptFooter() },
         children: scenes.flatMap((s, si) => s.elements.map((e, i) => new Paragraph({
           style: NAME[e.type].replace(/ /g, ''),
           children: displayText(e).split('\n').map((l, k) => new TextRun({ text: `${numbers && e.type === 'scene_heading' && i === 0 && !k ? `${si + 1}  ` : ''}${l}`, ...(k ? { break: 1 } : {}) })),
@@ -80,10 +82,11 @@ export async function reportDocx(title: string, subtitle: string, blocks: Block[
     }
   });
   const doc = new Document({
-    title, creator: 'VistaFlix Screenwriter',
+    title, creator: LABEL,
     styles: { default: { document: { run: { font: 'Calibri', size: 21 } }, heading1: { run: { font: 'Calibri', size: 32, bold: true, color: '1D2530' } }, heading2: { run: { font: 'Calibri', size: 24, bold: true, color: '1D2530' } } } },
     sections: [{
-      properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: IN, bottom: IN, left: IN, right: IN } } },
+      properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: IN, bottom: IN, left: IN, right: IN, header: 500 } } },
+      headers: { default: reportHeader() },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], size: 18 })] })] }) },
       children: [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({ text: title, font: 'Calibri', size: 44, bold: true })] }), new Paragraph({ spacing: { after: 240 }, children: [new TextRun({ text: subtitle, color: '5B6169' })] }), ...children],
     }],

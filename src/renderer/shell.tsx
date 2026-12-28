@@ -43,7 +43,7 @@ export function AppShell() {
   return (
     <div className="app">
       <nav className="side" aria-label="Workspaces">
-        <div className="brand">VistaFlix <span>Screenwriter</span></div>
+        <div className="brand">VistaFlix Studio <span>Screenwriter</span></div>
         <NavItem v="library" label="Project library" />
         {snap && (
           <div className="project">

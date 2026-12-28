@@ -17,6 +17,7 @@ import type { Ctx } from './ai/ask';
 import { redo } from './ai/ask';
 import { CLAUDE_MODELS, createProvider, defaultProvider, isLocal, providerHost } from './ai/provider';
 import { estimate, type Estimate } from './estimate';
+import { useBrand } from './exports/brand';
 import { exportProject, type ExportRequest, type ExportResult } from './exports';
 import { exists, readJson, writeJson } from './files';
 import { importBook, ocrBook, recheck, type Progress } from './ingest';
@@ -41,6 +42,8 @@ export interface Host {
   dataDir: string;
   documentsDir: string;
   fontsDir: string;
+  /** The approved logo and watermark. */
+  brandDir: string;
   exampleZip: string;
   keys: KeyStore;
   changed(projectId: string): void;
@@ -69,7 +72,7 @@ export class App {
   settings!: AppSettings;
   private skillLibrary!: Library;
 
-  constructor(private host: Host) {}
+  constructor(private host: Host) { useBrand(host.brandDir); }
 
   async init() {
     const saved = await readJson<Partial<AppSettings>>(this.settingsFile()).catch(() => null);

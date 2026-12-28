@@ -653,14 +653,9 @@ The book describes one face, one coat and almost nothing else. Two things matter
 - Does not hold: The goal says that he sets a trap. The scene leaves that open, and you asked for it to stay open.
 **Character Design, Costume and Visual Continuity Director, approved:** Outfits and marks are named the same way in every scene.
 
-## Use of the AI service
 
-| Agent | Requests | Tokens in | Tokens out | Cost |
-|---|---|---|---|---|
-| Core Story and Adaptation Strategist | 23 | 315,985 | 10,428 | $0.00 |
-| Cinematic Storytelling and Externalization Specialist | 26 | 337,909 | 18,643 | $0.00 |
-| Structure, Pacing and Continuity Architect | 25 | 351,576 | 8,521 | $0.00 |
-| Dialogue, Character Voice and Subtext Editor | 24 | 347,117 | 10,147 | $0.00 |
-| Point of View, Tone and Emotional Fidelity Director | 18 | 280,370 | 8,319 | $0.00 |
-| Character Design, Costume and Visual Continuity Director | 24 | 376,890 | 14,822 | $0.00 |
+---
 
+![VistaFlix logo](<VistaFlix logo.png>)
+
+VistaFlix Property

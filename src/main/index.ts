@@ -7,6 +7,7 @@ import { writeAtomic } from '../engine/files';
 import { isSafeLink } from '../engine/skills/research';
 import { UserError } from '../engine/util';
 import { CALLABLE, type Reply } from '../shared/api';
+import { APP_NAME } from '../shared/labels';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Tests point the app at a scratch folder so they never touch real projects.
@@ -42,8 +43,8 @@ const assets = () => (app.isPackaged ? path.join(process.resourcesPath, 'assets'
 
 async function createWindow() {
   win = new BrowserWindow({
-    width: 1440, height: 920, minWidth: 1080, minHeight: 680, show: false, title: 'VistaFlix Screenwriter',
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#14181b' : '#e8eaeb', icon: path.join(assets(), 'icon.png'),
+    width: 1440, height: 920, minWidth: 1080, minHeight: 680, show: false, title: APP_NAME,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#14181b' : '#e8eaeb', icon: path.join(assets(), 'brand', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { preload: path.join(here, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
   });
   win.once('ready-to-show', () => win?.show());
@@ -61,7 +62,7 @@ async function createWindow() {
     if (quitting || !engine.busy()) return;
     e.preventDefault();
     const pick = dialog.showMessageBoxSync(win!, {
-      type: 'question', buttons: ['Keep working', 'Stop and close'], defaultId: 0, cancelId: 0, title: 'VistaFlix Screenwriter',
+      type: 'question', buttons: ['Keep working', 'Stop and close'], defaultId: 0, cancelId: 0, title: APP_NAME,
       message: 'A job is still running.', detail: 'Finished steps are saved. You can resume the job when you open the app again.',
     });
     if (pick === 1) void leave();
@@ -69,7 +70,7 @@ async function createWindow() {
   // The page objects to closing while an edit is unsaved. preventDefault here overrides that and closes.
   win.webContents.on('will-prevent-unload', (e) => {
     const pick = dialog.showMessageBoxSync(win!, {
-      type: 'question', buttons: ['Go back', 'Close without saving'], defaultId: 0, cancelId: 0, title: 'VistaFlix Screenwriter',
+      type: 'question', buttons: ['Go back', 'Close without saving'], defaultId: 0, cancelId: 0, title: APP_NAME,
       message: 'You have a change that is not saved.', detail: 'Closing now loses it.',
     });
     if (pick === 1) e.preventDefault();
@@ -118,7 +119,7 @@ const shellMethods: Record<string, (...a: never[]) => Promise<unknown>> = {
     const broken = path.isAbsolute(id);
     const dir = broken ? id : engine.project(id).dir;
     if (path.dirname(dir) !== path.resolve(engine.settings.projectsRoot)) throw new UserError('That folder is outside the projects folder, so the app will not remove it.');
-    const r = await dialog.showMessageBox(win!, { type: 'warning', buttons: ['Cancel', 'Move to Recycle Bin'], defaultId: 0, cancelId: 0, title: 'VistaFlix Screenwriter', message: `Move "${String(name)}" to the Recycle Bin?`, detail: 'The book, screenplay, versions and backups in its folder go with it.' });
+    const r = await dialog.showMessageBox(win!, { type: 'warning', buttons: ['Cancel', 'Move to Recycle Bin'], defaultId: 0, cancelId: 0, title: APP_NAME, message: `Move "${String(name)}" to the Recycle Bin?`, detail: 'The book, screenplay, versions and backups in its folder go with it.' });
     if (r.response !== 1) return false;
     if (!broken) await engine.forget(id);
     await shell.trashItem(dir);
@@ -157,7 +158,7 @@ else {
     Menu.setApplicationMenu(app.isPackaged ? null : Menu.getApplicationMenu());
     session.defaultSession.setPermissionRequestHandler((_w, _p, ok) => ok(false));
     engine = new App({
-      dataDir: app.getPath('userData'), documentsDir: app.getPath('documents'), fontsDir: path.join(assets(), 'fonts'), exampleZip: path.join(assets(), 'example.zip'), keys: new SafeKeys(),
+      dataDir: app.getPath('userData'), documentsDir: app.getPath('documents'), fontsDir: path.join(assets(), 'fonts'), brandDir: path.join(assets(), 'brand'), exampleZip: path.join(assets(), 'example.zip'), keys: new SafeKeys(),
       changed: (id) => win?.webContents.send('changed', id),
       jobChanged: (id, job) => {
         win?.webContents.send('job', id, job);

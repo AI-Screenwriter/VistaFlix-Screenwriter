@@ -21,6 +21,8 @@ import { root } from './support/harness';
 
 const [phase, folder] = process.argv.slice(2);
 const from = process.env.VFS_FROM!;
+/** From 1.3.0 on, six agents approve and the brief has locks. */
+const six = !/^1\.[12]\./.test(from);
 const now = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version as string;
 const installed = process.env.VFS_APP;
 const win = process.platform === 'win32';
@@ -126,10 +128,15 @@ try {
     assert.equal(await version(), from);
     // Changing the service's address removes the key, and one of the older tests ends that way. The user then enters it again.
     if (win && !(await call('getSettings')).hasKey) await call('setKey', SECRET);
-    const all = await call<any[]>('library');
+    let all = await call<any[]>('library');
     // The restored copy of the finished project gets an edit and a review that never ends.
     const main = all.find((p) => p.name === 'Harbor' && path.basename(p.dir) === 'Harbor');
-    const copy = all.find((p) => p.name === 'Harbor' && path.basename(p.dir) !== 'Harbor');
+    let copy = all.find((p) => p.name === 'Harbor' && path.basename(p.dir) !== 'Harbor');
+    if (main && !copy) { // from 1.3.0 on, the window test leaves a copy of another project
+      const made = await call('restoreBackup', main.id, (await call('backups', main.id))[0].name);
+      all = await call<any[]>('library');
+      copy = all.find((p) => p.id === made);
+    }
     assert.ok(main && copy);
     const s = await call('snapshot', copy.id);
     const d = s.drafts[2];
@@ -153,8 +160,10 @@ try {
     assert.equal((held[copy.id] as any).job.status, 'interrupted');
     const settings = await call('getSettings');
     if (win) assert.equal(settings.hasKey, true, 'the older version does not see its key');
+    const m = await call('snapshot', main.id);
+    const standing = [m.consensus.approvals.length, m.consensus.approved, m.status.complete];
     await app.close();
-    writeFileSync(notes, JSON.stringify({ settings, held, main: main.id, copy: copy.id, edited: d.sceneId, fixed: fixed() }));
+    writeFileSync(notes, JSON.stringify({ standing, settings, held, main: main.id, copy: copy.id, edited: d.sceneId, fixed: fixed() }));
     says(`${from} holds ${all.length} projects, ${Object.keys(fixed()).length} files that must not change, and one unfinished review`);
   }
 
@@ -170,22 +179,27 @@ try {
     for (const [id, h] of Object.entries<any>(was.held)) {
       const has = await holdings(id);
       // What the user had written into the brief is now also locked, so that no agent changes it.
-      if (h.brief) { assert.ok(has.brief.locked.length > 0); delete has.brief.locked; }
+      if (h.brief && !six) { assert.ok(has.brief.locked.length > 0); delete has.brief.locked; }
       assert.deepEqual(has, h, `${h.name} is not as it was`);
     }
     assert.deepEqual(fixed(), was.fixed);
     says('books, bibles, plans, every scene version, reviews, ledger, answers, exports and backups are as they were');
 
     let s = await call('snapshot', was.main);
-    assert.equal(s.consensus.approvals.length, 5);
-    assert.equal(s.consensus.approved, false);
-    assert.equal(s.status.complete, false);
-    assert.ok(Object.values<any>(s.councils).every((c) => c.state !== 'approved'));
-    says('five old approvals stay on record as five, and nothing is called approved by six');
+    if (six) {
+      assert.deepEqual([s.consensus.approvals.length, s.consensus.approved, s.status.complete], was.standing);
+      says(`the finished project still has its ${s.consensus.approvals.length} approvals`);
+    } else {
+      assert.equal(s.consensus.approvals.length, 5);
+      assert.equal(s.consensus.approved, false);
+      assert.equal(s.status.complete, false);
+      assert.ok(Object.values<any>(s.councils).every((c) => c.state !== 'approved'));
+      says('five old approvals stay on record as five, and nothing is called approved by six');
+    }
 
     for (const [id, h] of Object.entries<any>(was.held).filter(([, x]) => x.drafts.length)) {
       await nav('library');
-      await w.locator('.card').filter({ has: w.getByText(h.name, { exact: true }) }).nth(id === was.copy && h.name === 'Harbor' ? 0 : h.name === 'Harbor' ? 1 : 0).click();
+      await w.locator('.card').filter({ has: w.getByText(h.name, { exact: true }) }).nth(id === was.main && was.held[was.copy].name === 'Harbor' ? 1 : 0).click();
       for (const v of VIEWS) {
         await nav(v);
         await w.waitForTimeout(150);
@@ -230,6 +244,7 @@ try {
       assert.deepEqual(g.lines.map((l: any) => l.text), d.versions.find((v: any) => v.v === d.current).elements.filter((e: any) => e.type === 'dialogue').map((e: any) => e.text));
     }
     if (settings.hasKey) assert.ok(service.seen.every((r) => r.key === SECRET), 'the key does not open after the update');
+    assert.equal(await w.title(), 'VistaFlix Studio Screenwriter');
     says('the old project goes on to six approvals and an Editor Guide, and keeps the user\'s own words');
 
     await nav('library');

@@ -340,3 +340,9 @@ The supplied text does not describe how this person looks.
 
 **Outfits:** OF010 Picket's uniform
 
+
+---
+
+![VistaFlix logo](<VistaFlix logo.png>)
+
+VistaFlix Property

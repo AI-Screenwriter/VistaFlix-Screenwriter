@@ -1,5 +1,8 @@
 import type { AgentKey, GuideLine, Technique, TechniqueKey, ArtifactKey, CouncilState, EvidenceKind, ResearchTopic, SkillStatus, Basis, BibleSection, ElementType, ReviewKind, Treatment } from './types';
 
+/** The name people see. The program file, its folders and its Windows ids keep the older name, so that an update finds them. */
+export const APP_NAME = 'VistaFlix Studio Screenwriter';
+
 export const BIBLE_SECTIONS: { key: BibleSection; label: string; about: string; details: string[] }[] = [
   { key: 'engine', label: 'What makes it work', about: 'The voice, techniques and pleasures that make the book itself', details: ['Technique', 'Effect on the reader', 'Risk on screen'] },
   { key: 'premise', label: 'Premise', about: 'The central situation and dramatic question', details: ['Dramatic question', 'Stakes'] },

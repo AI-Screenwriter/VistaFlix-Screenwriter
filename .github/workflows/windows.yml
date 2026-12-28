@@ -3,7 +3,6 @@ name: Windows installer
 on:
   push:
     branches: [main, 'claude/**']
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -53,17 +52,28 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
           $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'VistaFlix Screenwriter.exe' | Select-Object -First 1
           if (-not $exe) { throw 'The program was not installed' }
-          foreach ($s in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\VistaFlix Screenwriter.lnk", "$([Environment]::GetFolderPath('Desktop'))\VistaFlix Screenwriter.lnk") { if (-not (Test-Path $s)) { throw "No shortcut at $s" } }
+          foreach ($s in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\VistaFlix Studio Screenwriter.lnk", "$([Environment]::GetFolderPath('Desktop'))\VistaFlix Studio Screenwriter.lnk") { if (-not (Test-Path $s)) { throw "No shortcut at $s" } }
+          if ($exe.VersionInfo.ProductName -ne 'VistaFlix Studio Screenwriter') { throw "The program is called $($exe.VersionInfo.ProductName)" }
+          Add-Type -AssemblyName System.Drawing
+          $logo = [Drawing.Icon]::new("$PWD\assets\brand\icon.ico", 32, 32).ToBitmap()
+          foreach ($f in $exe, $setup) {
+            $i = [Drawing.Icon]::ExtractAssociatedIcon($f.FullName).ToBitmap()
+            $off = 0
+            for ($x = 0; $x -lt 32; $x++) { for ($y = 0; $y -lt 32; $y++) { if ($i.GetPixel($x, $y) -ne $logo.GetPixel($x, $y)) { $off++ } } }
+            "$($f.Name): $off of 1024 icon pixels differ from the logo"
+            if ($off) { throw 'Windows shows another icon' }
+          }
           "VFS_APP=$($exe.FullName)" >> $env:GITHUB_ENV
 
       - name: Start it from its shortcut, the way a person does
         shell: pwsh
         run: |
-          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\VistaFlix Screenwriter.lnk"
+          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\VistaFlix Studio Screenwriter.lnk"
           $w = $null
           for ($i = 0; $i -lt 60 -and -not $w; $i++) { Start-Sleep -Milliseconds 500; $w = Get-Process 'VistaFlix Screenwriter' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } }
           if (-not $w) { throw 'No window appeared' }
           "Window: $($w.MainWindowTitle)"
+          if ($w.MainWindowTitle -ne 'VistaFlix Studio Screenwriter') { throw 'The window has another name' }
           Add-Type -TypeDefinition 'public class Pe { public static int Subsystem(string f) { var b = System.IO.File.ReadAllBytes(f); int pe = System.BitConverter.ToInt32(b, 0x3c); return System.BitConverter.ToUInt16(b, pe + 0x5c); } }'
           if ([Pe]::Subsystem($env:VFS_APP) -ne 2) { throw 'The program would open a terminal' }
           'It is a window program and opens no terminal.'
@@ -108,6 +118,7 @@ jobs:
         include:
           - { from: 1.1.0, commit: 5734b646092fc600385c92285046262593f87e7f }
           - { from: 1.2.0, commit: 5faf0d28ca3ba134d49a8ad3885418a3849f7134 }
+          - { from: 1.3.0, commit: fab553925f95d27153ad37056c88cb5a9a8d8845 }
     env:
       VFS_FROM: ${{ matrix.from }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -162,9 +173,15 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
           $have = (Get-Item $env:VFS_APP).VersionInfo.ProductVersion
           if (-not $have.StartsWith($want)) { throw "The program says $have" }
-          $listed = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'VistaFlix Screenwriter*' })
-          if ($listed.Count -ne 1 -or $listed[0].DisplayVersion -ne $want) { throw "Windows lists: $($listed | ForEach-Object { $_.DisplayName + ' ' + $_.DisplayVersion })" }
-          "Updated from $env:VFS_FROM to $have in the same place."
+          $listed = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'VistaFlix*' })
+          if ($listed.Count -ne 1 -or $listed[0].DisplayVersion -ne $want -or $listed[0].DisplayName -notlike 'VistaFlix Studio Screenwriter*') { throw "Windows lists: $($listed | ForEach-Object { $_.DisplayName + ' ' + $_.DisplayVersion })" }
+          foreach ($d in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", [Environment]::GetFolderPath('Desktop')) {
+            $links = @(Get-ChildItem $d -Recurse -Filter 'VistaFlix*.lnk')
+            if ($links.Count -ne 1 -or $links[0].Name -ne 'VistaFlix Studio Screenwriter.lnk') { throw "Shortcuts in ${d}: $($links.Name)" }
+            $to = (New-Object -ComObject WScript.Shell).CreateShortcut($links[0].FullName).TargetPath
+            if ($to -ne $env:VFS_APP) { throw "The shortcut opens $to" }
+          }
+          "Updated from $env:VFS_FROM to $have in the same place, listed once as $($listed[0].DisplayName), with one shortcut in each place."
       - name: Check that everything is still there, and go on with it
         shell: pwsh
         run: npx tsx test/upgrade.e2e.mts after "$env:RUNNER_TEMP\seed"
@@ -174,9 +191,10 @@ jobs:
           name: upgrade-from-${{ matrix.from }}
           path: test-results/upgrade/
 
-  # Publishes the installer that passed the jobs above, and no other file. Only for a version tag on main.
+  # Publishes the installer that passed the jobs above, and no other file. A merge to main publishes the version in
+  # package.json once. A version that is already published is left alone.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test, installer, upgrade]
     runs-on: windows-latest
     timeout-minutes: 20
@@ -186,33 +204,41 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
+      - name: See whether this version is published already
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $known = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/tags" --jq '.[].name')
+          if ($LASTEXITCODE) { throw 'The published versions could not be read' }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          if ($known -contains "v$v") { "Version $v is published already. Nothing is replaced." } else { "NEW=yes" >> $env:GITHUB_ENV }
       - uses: actions/download-artifact@v5
+        if: env.NEW == 'yes'
         with:
           name: VistaFlix-Screenwriter-Setup
           path: new
       - name: Publish
+        if: env.NEW == 'yes'
         shell: pwsh
         run: |
-          $v = (Get-Content package.json | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_NAME -ne "v$v") { throw "The tag $env:GITHUB_REF_NAME is not version $v" }
-          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
-          if ($LASTEXITCODE) { throw 'This commit is not on main' }
-          $file = "VistaFlix-Screenwriter-Setup-$v.exe"
+          $v = $env:VERSION
+          $file = "VistaFlix-Studio-Screenwriter-Setup-$v.exe"
           if (-not (Test-Path "new/$file")) { throw "No $file" }
           $hash = (Get-FileHash "new/$file" -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD/new/SHA256SUMS.txt", "$hash  $file`n")
           Copy-Item docs/USER-GUIDE.md new/
-          gh release create "v$v" "new/$file" new/SHA256SUMS.txt new/USER-GUIDE.md --verify-tag --title "VistaFlix Screenwriter $v" --notes-file "docs/releases/$v.md"
+          gh release create "v$v" "new/$file" new/SHA256SUMS.txt new/USER-GUIDE.md --target $env:GITHUB_SHA --title "VistaFlix Studio Screenwriter $v" --notes-file "docs/releases/$v.md"
           if ($LASTEXITCODE) { throw 'The release was not created' }
+          $at = gh api "repos/$env:GITHUB_REPOSITORY/commits/v$v" --jq .sha
+          if ($at -ne $env:GITHUB_SHA) { throw "The tag points at $at" }
           "HASH=$hash" >> $env:GITHUB_ENV
           "FILE=$file" >> $env:GITHUB_ENV
       - name: Download it as a user does, and install that
+        if: env.NEW == 'yes'
         shell: pwsh
         run: |
           $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/$env:FILE"
-          Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP\$env:FILE"
+          Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP\$env:FILE" -MaximumRetryCount 6 -RetryIntervalSec 10
           $got = (Get-FileHash "$env:RUNNER_TEMP\$env:FILE" -Algorithm SHA256).Hash.ToLower()
           if ($got -ne $env:HASH) { throw "The download has checksum $got" }
           $p = Start-Process "$env:RUNNER_TEMP\$env:FILE" -ArgumentList '/S' -PassThru -Wait

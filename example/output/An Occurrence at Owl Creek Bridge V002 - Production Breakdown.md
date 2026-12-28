@@ -122,3 +122,9 @@ _Drawn from the present draft and its production notes. Check it against a prope
 
 **Visual and practical needs:** Dummy or harnessed performer, shown briefly and without gore; Match light and mist to the first scene
 
+
+---
+
+![VistaFlix logo](<VistaFlix logo.png>)
+
+VistaFlix Property

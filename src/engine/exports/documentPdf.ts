@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
+import { brandPdf } from './brand';
 import type { Block } from './reports';
 
 const W = 612;
@@ -21,12 +22,12 @@ export async function documentPdf(title: string, subtitle: string, blocks: Block
   const [regular, bold, italic] = [await load('Regular'), await load('SemiBold'), await load('Italic')];
   doc.setTitle(title);
   doc.setSubject(subtitle);
-  doc.setCreator('VistaFlix Screenwriter');
+  const brand = await brandPdf(doc, await fs.readFile(path.join(fonts, 'SourceSans3-Regular.ttf')), 'top');
   const known = new Set(regular.getCharacterSet());
   const safe = (s: string) => [...s.replace(/\s+/g, ' ')].map((c) => (known.has(c.codePointAt(0)!) ? c : known.has(0x25a1) ? '\u25a1' : '?')).join('');
   let page!: PDFPage;
   let y = 0;
-  const next = () => { page = doc.addPage([W, H]); y = H - M; };
+  const next = () => { page = doc.addPage([W, H]); brand(page); y = H - M; };
   const room = (h: number) => { if (y - h < M) next(); };
   const fold = (t: string, f: PDFFont, size: number, width: number): string[] => {
     const out: string[] = [];
