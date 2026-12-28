@@ -30,7 +30,17 @@ const proxy = <T extends object>(via: 'call' | 'shell') => new Proxy({} as T, {
   },
 });
 
-export const engine = proxy<Engine>('call');
+const calls = proxy<Engine>('call');
+/** Saves that the engine has been asked for and has not answered yet. They never wait for the user. */
+const saving = new Set<Promise<unknown>>();
+export const engine = new Proxy(calls, {
+  get: (to, name: string) => (/^(save|edit|decide|set)/.test(name) ? (...a: unknown[]) => {
+    const work = (Reflect.get(to, name) as (...x: unknown[]) => Promise<unknown>)(...a);
+    saving.add(work);
+    void work.catch(() => {}).then(() => saving.delete(work));
+    return work;
+  } : Reflect.get(to, name)),
+}) as Engine;
 export const shell = proxy<Pick<Shell, 'chooseBook' | 'chooseProjectFile' | 'chooseFolder' | 'openFolder' | 'openExportedFile' | 'trashProject' | 'openLink' | 'openSource' | 'info'>>('shell');
 
 export type View = 'library' | 'settings' | 'overview' | 'recovery' | 'import' | 'reader' | 'readings' | 'bible' | 'plan' | 'design' | 'script' | 'guide' | 'review' | 'agents' | 'research' | 'export';
@@ -78,15 +88,10 @@ export function notify(kind: Notice['kind'], text: string, help?: string) {
 }
 export const dismiss = (id: number) => set({ notices: state.notices.filter((n) => n.id !== id) });
 
-/** Actions that have been asked for and not answered yet. */
-const under = new Set<Promise<unknown>>();
 /** Runs an action and shows any refusal. Returns undefined when it did not work. */
 export async function act<T>(f: () => Promise<T>, done?: string): Promise<{ value: T } | undefined> {
-  const work = (async () => f())();
-  under.add(work);
-  void work.catch(() => {}).then(() => under.delete(work));
   try {
-    const value = await work;
+    const value = await f();
     if (done) notify('ok', done);
     return { value };
   } catch (e) {
@@ -106,8 +111,8 @@ export const markUnsaved = (key: string, on: boolean) => { if (on) unsaved.add(k
 export async function mayLeave(): Promise<boolean> {
   if (!unsaved.size) return true;
   // A save that is still on its way settles whether anything is unsaved, so it is waited for first.
-  if (under.size) {
-    await Promise.race([Promise.allSettled([...under]), new Promise((r) => setTimeout(r, 5000))]);
+  if (saving.size) {
+    await Promise.race([Promise.allSettled([...saving]), new Promise((r) => setTimeout(r, 3000))]);
     await new Promise((r) => setTimeout(r));
     if (!unsaved.size) return true;
   }

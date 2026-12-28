@@ -150,9 +150,13 @@ async function sweep(): Promise<[number, string[]]> {
     // A message from the press before may lie over the next button in a small window. A person closes it first.
     await w.evaluate(() => { for (const b of document.querySelectorAll('.notice button[aria-label]')) (b as HTMLElement).click(); });
   };
+  // On a busy computer a window that the last press asked for can open after the check above. Then it is closed and the click repeated.
+  const reachable = async (to: string) => {
+    for (let n = 1; ; n++) try { return await at(`nav-${to}`).click({ timeout: 2000 }); } catch (e) { if (n === 5) throw e; await settle(); }
+  };
   const clear = async (to: string) => {
     await settle();
-    await nav(to);
+    await reachable(to);
     await w.waitForTimeout(30);
     // An open form asks before it is left. The sweep always leaves it.
     const leave = w.getByRole('button', { name: 'Discard changes' });
@@ -167,7 +171,7 @@ async function sweep(): Promise<[number, string[]]> {
       const reach = async () => {
         await clear(v === 'settings' ? 'library' : 'settings');
         if (!(await at(`nav-${v}`).count())) await freshExample();
-        await nav(v);
+        await reachable(v);
         if (t) await w.getByRole('tab', { name: t }).first().click();
       };
       await reach();
