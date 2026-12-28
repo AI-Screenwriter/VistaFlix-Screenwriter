@@ -78,10 +78,15 @@ export function notify(kind: Notice['kind'], text: string, help?: string) {
 }
 export const dismiss = (id: number) => set({ notices: state.notices.filter((n) => n.id !== id) });
 
+/** Actions that have been asked for and not answered yet. */
+const under = new Set<Promise<unknown>>();
 /** Runs an action and shows any refusal. Returns undefined when it did not work. */
 export async function act<T>(f: () => Promise<T>, done?: string): Promise<{ value: T } | undefined> {
+  const work = (async () => f())();
+  under.add(work);
+  void work.catch(() => {}).then(() => under.delete(work));
   try {
-    const value = await f();
+    const value = await work;
     if (done) notify('ok', done);
     return { value };
   } catch (e) {
@@ -100,6 +105,12 @@ const unsaved = new Set<string>();
 export const markUnsaved = (key: string, on: boolean) => { if (on) unsaved.add(key); else unsaved.delete(key); };
 export async function mayLeave(): Promise<boolean> {
   if (!unsaved.size) return true;
+  // A save that is still on its way settles whether anything is unsaved, so it is waited for first.
+  if (under.size) {
+    await Promise.race([Promise.allSettled([...under]), new Promise((r) => setTimeout(r, 5000))]);
+    await new Promise((r) => setTimeout(r));
+    if (!unsaved.size) return true;
+  }
   const a = await question({ title: 'Discard your unsaved changes?', body: 'You have edits on this page that are not saved.', confirm: 'Discard changes', danger: true, cancel: 'Keep editing' });
   if (a === null) return false;
   unsaved.clear();
