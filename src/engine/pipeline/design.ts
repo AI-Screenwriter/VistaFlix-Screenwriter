@@ -185,6 +185,9 @@ export function storeProfile(p: Project, x: ProfileAnswer, note: string, issues?
   if (old) d.characters[d.characters.indexOf(old)] = next; else d.characters.push(next);
   return next;
 }
+/** An outfit this person has already under the same name. Offered again, it is the same one and not a second. */
+const outfitNamed = (p: Project, x: OutfitAnswer) => { const c = designOf(p, x.character); return p.design!.outfits.find((o) => o.character === c?.id && fold(o.name) === fold(x.name)); };
+const sameClothes = (o: Outfit, x: OutfitAnswer) => o.garments.map((g) => fold(g.piece)).sort().join() === x.garments.map((g) => fold(g.piece)).sort().join();
 export function storeOutfit(p: Project, x: OutfitAnswer, id: string, note: string, issues?: string[]): string {
   const d = p.design!;
   const old = d.outfits.find((o) => o.id === id);
@@ -316,8 +319,9 @@ export async function mapLooks(ctx: Ctx, guard: () => void = () => ctx.progress.
     const wants = asked.flatMap((s) => inScene(p, s).filter((c) => !locked(s.id, c.id)).map((c) => ({ s, c })));
     const text = (s: PlanItem) => { const w = written(p) ? p.drafts.find((x) => x.sceneId === s.id) : undefined; return w ? `${s.id}, as written:\n${sceneText(currentVersion(w).elements)}` : itemText(s); };
     const merged = (v: LooksAnswer) => {
-      const outfits = [...d.outfits, ...v.outfits.map((o) => ({ id: o.label, character: designOf(p, o.character)?.id ?? '', name: o.name }))];
-      const fresh = v.looks.map((l) => ({ ...l, id: l.scene, character: designOf(p, l.character)?.id ?? '' }));
+      const known = new Map(v.outfits.map((o) => [o.label, outfitNamed(p, o)?.id ?? o.label]));
+      const outfits = [...d.outfits, ...v.outfits.map((o) => ({ id: known.get(o.label)!, character: designOf(p, o.character)?.id ?? '', name: o.name }))];
+      const fresh = v.looks.map((l) => ({ ...l, outfit: known.get(l.outfit) ?? l.outfit, id: l.scene, character: designOf(p, l.character)?.id ?? '' }));
       return followLooks(p, [...d.looks.filter((l) => !fresh.some((f) => f.scene === l.scene && f.character === l.character)), ...fresh], outfits).filter((f) => ids.has(f.scene));
     };
     const a = wants.length ? await ask<LooksAnswer>(ctx, {
@@ -329,11 +333,11 @@ export async function mapLooks(ctx: Ctx, guard: () => void = () => ctx.progress.
       check: (v) => [
         ...wants.filter((w) => !v.looks.some((l) => l.scene === w.s.id && designOf(p, l.character) === w.c)).map((w) => `There is no entry for ${w.c.name} in ${w.s.id}.`),
         ...v.looks.filter((l) => !wants.some((w) => l.scene === w.s.id && designOf(p, l.character) === w.c)).map((l) => `${l.character} in ${l.scene} was not asked for.`),
-        ...v.outfits.flatMap((o) => [...(designOf(p, o.character) ? [] : [`There is no character ${o.character}.`]), ...outfitFaults(p, o)]),
+        ...v.outfits.flatMap((o) => [...(designOf(p, o.character) ? [] : [`There is no character ${o.character}.`]), ...outfitFaults(p, o), ...((x) => (x && !sameClothes(x, o) ? [`${o.character} already has "${x.name}" (${x.id}) with other clothes. Use ${x.id}, or give the new outfit its own name.`] : []))(outfitNamed(p, o))]),
         ...merged(v).map((f) => f.text),
       ],
     }) : { outfits: [], looks: [] };
-    const made = new Map(a.outfits.map((o) => [o.label, storeOutfit(p, o, '', 'Added for a change of clothes.')]));
+    const made = new Map(a.outfits.map((o) => [o.label, outfitNamed(p, o)?.id ?? storeOutfit(p, o, '', 'Added for a change of clothes.')]));
     for (const l of a.looks) storeLook(p, { ...l, outfit: made.get(l.outfit) ?? l.outfit });
     // A locked record stays, and is known to have been seen beside the scene as it is.
     finish(ctx, `looks:${g.q}`);

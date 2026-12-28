@@ -52,7 +52,8 @@ export async function prepare(ctx: Ctx): Promise<Outcome> {
     stop('bible', 'story bible');
 
     if (needsBrief(p)) await recommendBrief(ctx);
-    if (missingCast(p).length || staleProfiles(p).length) await designCast(ctx);
+    // People the plan adds are designed once it is approved. Until then it may still change.
+    if ((!p.plan && missingCast(p).length) || staleProfiles(p).length) await designCast(ctx);
     if (!p.plan) await buildPlan(ctx);
     await agree('plan');
     stop('plan', 'adaptation plan');

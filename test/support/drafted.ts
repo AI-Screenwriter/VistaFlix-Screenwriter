@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AGENTS } from '../../src/shared/agents';
-import type { AgentKey } from '../../src/shared/types';
-import { approval, kindOf, mechanical, roleOf } from './answers';
+import type { AgentKey, ArtifactKey } from '../../src/shared/types';
+import { approval, councilApproval, councilOn, kindOf, mechanical, roleOf } from './answers';
 import { txt } from './books';
 import { fakeService, type Responder, type Seen } from './fakeService';
 import { makeApp, run, tmp } from './harness';
@@ -52,3 +52,26 @@ export const objects = (who: AgentKey, make: (s: Seen) => object, first: { done:
   return mechanical(r);
 };
 export const firstScene = (s: Seen) => s.text.match(/\[(SC\d+)\]\n/)![1];
+/** A project with its book and its brief, and nothing else. */
+export async function fresh(r: Responder, only = 'Chapter 1', runtime = 6) {
+  const s = await fakeService(r);
+  close.push(s.close);
+  const { app, dir } = await makeApp(s.url);
+  const id = await app.createProject('Harbor');
+  const f = path.join(tmp(), 'Harbor.txt');
+  writeFileSync(f, txt());
+  await run(app, id, 'ingest', { file: f });
+  for (const c of app.snapshot(id).book!.chapters) if (only && c.title !== only) await app.setIncluded(id, c.id, false);
+  await app.saveBrief(id, { runtime, audience: '', genre: '', tone: '', fidelity: 'balanced', boundaries: '', scope: '', essentials: '', locked: ['runtime'] });
+  return { app, id, s, dir };
+}
+/** An objection an agent raises while the six review something other than the screenplay. */
+export const complaint = (items: string[], over: Record<string, unknown> = {}) => ({ area: 'fidelity', severity: 'major', title: 'This is not right yet', items, source: [], problem: 'COUNCIL-OBJECTION', effect: 'The film would go wrong.', correction: 'Put it right.', same_as: '', ground: 'none', what_changed: '', ...over });
+/** One agent objects to one artifact the first time it reads it. */
+export const objectsTo = (key: ArtifactKey, who: AgentKey, make: (s: Seen) => object, then: Responder = mechanical): Responder => {
+  let done = false;
+  return (r, n) => {
+    if (kindOf(r) === 'council' && councilOn(r).key === key && roleOf(r) === who && !done) { done = true; return { ...councilApproval(r), decision: 'revision', issues: [make(r)] }; }
+    return then(r, n);
+  };
+};

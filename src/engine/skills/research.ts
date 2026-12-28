@@ -15,7 +15,9 @@ import { pin, sameQuestion, skillText } from './library';
 export function bookIn(p: Project, text: string): string {
   const t = ` ${fold(text).replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/\s+/g, ' ')} `;
   const has = (s: string | undefined) => { const x = fold(s ?? '').replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/\s+/g, ' ').trim(); return x.length > 2 && t.includes(` ${x} `) ? s! : ''; };
-  const name = has(p.book?.title) || has(p.book?.author);
+  // A title of one word is often an ordinary word as well, so it counts only when it is written as a title.
+  const title = p.book?.title.trim() ?? '';
+  const name = (/\s/.test(title) ? has(title) : title.length > 2 && new RegExp(`(?<![\\p{L}\\p{N}])${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text) ? title : '') || has(p.book?.author);
   if (name) return `it names the book or its author ("${name}")`;
   // Common words that double as names are caught only when they are written as a name.
   const who = p.records.characters.flatMap((c) => [c.name, ...c.aliases]).flatMap((n) => [n, ...n.split(/\s+/)]).filter((n) => /^\p{Lu}/u.test(n) && n.length > 2 && !/^(The|Mrs?|Miss|Dr|Sir|Lady|Lord|Captain|Father|Mother|Old|Young|Uncle|Aunt|King|Queen|Prince|Princess|Narrator|Man|Woman|Boy|Girl|Doctor|Officer|Soldier|Sergeant|Private|Colonel|Major|Vampire)$/.test(n));
@@ -93,6 +95,7 @@ export async function research(ctx: Ctx, g: Gap, askedBy: ResearchRecord['askedB
   const step = `research:${sha(fold(g.question), 8)}`;
   let seen: Web = { searches: 0, pages: [] };
   const title = fold(p.book?.title ?? '');
+  const aboutBook = (t: string) => title.length > 3 && fold(t).includes(title) && (/\s/.test(title) || /\b(?:novel|book|film|movie|series|plot|summary|review)\b/i.test(t));
   let a: Answer;
   try {
     a = await ask<Answer>(ctx, {
@@ -114,7 +117,7 @@ export async function research(ctx: Ctx, g: Gap, askedBy: ResearchRecord['askedB
   const text = new Map(seen.pages.filter((x) => x.text).map((x) => [clean(x.url), fold(x.text!)]));
   const findings: ResearchRecord['findings'] = a.findings.map((f) => ({
     statement: f.statement, kind: f.kind,
-    sources: f.sources.filter((s) => isSafeLink(s.url) && !(title.length > 3 && fold(s.title).includes(title))).map((s): ResearchSource => ({ ...s, accessed: now().slice(0, 10), verified: fold(s.quote).length > 11 && !!text.get(clean(s.url))?.includes(fold(s.quote)) })),
+    sources: f.sources.filter((s) => isSafeLink(s.url) && !aboutBook(s.title)).map((s): ResearchSource => ({ ...s, accessed: now().slice(0, 10), verified: fold(s.quote).length > 11 && !!text.get(clean(s.url))?.includes(fold(s.quote)) })),
   })).filter((f) => f.sources.length && !bookIn(p, f.statement));
   const r = make({ status: a.answered && findings.some((f) => f.sources.some((s) => s.verified)) ? 'answered' : 'unanswered', findings, limits: a.limits, ...(a.answered && !findings.some((f) => f.sources.some((s) => s.verified)) ? { why: 'No quotation could be found again on the pages that were opened, so it is not relied on.' } : {}) });
   finish(ctx, step);

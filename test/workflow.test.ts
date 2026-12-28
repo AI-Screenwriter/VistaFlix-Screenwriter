@@ -1,27 +1,11 @@
-import { cpSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { cpSync } from 'node:fs';
 import { afterEach, expect, test } from 'vitest';
 import { mechanical } from './support/answers';
 import { REPORT_TITLE } from '../src/engine/exports/reports';
-import { txt } from './support/books';
-import { asked, close, closeAll } from './support/drafted';
-import { fakeService, type Responder } from './support/fakeService';
-import { makeApp, run, tmp } from './support/harness';
+import { asked, closeAll, fresh } from './support/drafted';
+import { run } from './support/harness';
 
 afterEach(closeAll);
-
-export async function fresh(r: Responder, only = 'Chapter 1') {
-  const s = await fakeService(r);
-  close.push(s.close);
-  const { app, dir } = await makeApp(s.url);
-  const id = await app.createProject('Harbor');
-  const f = path.join(tmp(), 'Harbor.txt');
-  writeFileSync(f, txt());
-  await run(app, id, 'ingest', { file: f });
-  for (const c of app.snapshot(id).book!.chapters) if (only && c.title !== only) await app.setIncluded(id, c.id, false);
-  await app.saveBrief(id, { runtime: 6, audience: '', genre: '', tone: '', fidelity: 'balanced', boundaries: '', scope: '', essentials: '', locked: ['runtime'] });
-  return { app, id, s, dir };
-}
 
 test('one start takes the book to an approved screenplay and guide without another click', async () => {
   const { app, id, s } = await fresh(mechanical);
