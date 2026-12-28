@@ -103,7 +103,7 @@ export function mechanical(s: Seen): unknown {
     case 'fix': {
       const scenes = JSON.parse(s.text.split('Scenes to revise:\n<screenplay>\n')[1].split('\n</screenplay>')[0]) as { sceneId: string; elements: { type: string; text: string }[] }[];
       const ids = [...(s.text.split('<issues>')[1]?.split('</issues>')[0] ?? '').matchAll(/^(A\d+) \[/gm)].map((m) => m[1]);
-      return { scenes: scenes.map((x) => ({ scene: x.sceneId, change_note: `Corrected ${x.sceneId}.`, elements: [...x.elements, { type: 'action', text: `The correction for ${ids.join(' and ') || 'the user'} is on the page.` }], continuity: { time_elapsed: 'a day', changes: [], knowledge: [], planted: [], paid_off: [] } })), addressed: ids, contested: [], changes_approved: [], affected: [] };
+      return { scenes: scenes.map((x) => ({ scene: x.sceneId, change_note: `Corrected ${x.sceneId}.`, elements: [...x.elements, { type: 'action', text: `The correction for ${ids.join(' and ') || 'the user'} is on the page.` }], continuity: { time_elapsed: 'a day', changes: [], knowledge: [], planted: [], paid_off: [] } })), addressed: ids, contested: [], changes_approved: [], undoes: [], affected: [] };
     }
     case 'continuity': return { time_elapsed: 'a day', changes: [], knowledge: [], planted: [], paid_off: [] };
     case 'review': return { summary: 'Works in the main.', findings: [] };

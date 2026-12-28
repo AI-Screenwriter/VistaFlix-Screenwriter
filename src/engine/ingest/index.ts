@@ -18,7 +18,11 @@ export interface Progress {
   check(): void;
   /** Characters received so far for the answer in progress. */
   pulse?(chars: number): void;
-  agent?(key: AgentKey | null): void;
+  /** The agent and the step the present request belongs to. */
+  agent?(key: AgentKey | null, step?: string): void;
+  sent?(): void;
+  /** A finished answer was used again without asking. */
+  reused?(label: string): void;
   log(text: string, level?: 'info' | 'warn' | 'error'): void;
 }
 

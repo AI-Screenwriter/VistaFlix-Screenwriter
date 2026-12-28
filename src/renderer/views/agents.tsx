@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AGENTS, agentName, agentShort, areaLabel, DECISION_LABEL, ISSUE_STATUS_LABEL, SEVERITY_LABEL, unsettled } from '../../shared/agents';
+import { AGENTS, agentName, agentShort, areaLabel, DECISION_LABEL, ENTRY_LABEL, GROUND_LABEL, ISSUE_STATUS_LABEL, raisedBy, SEVERITY_LABEL, unsettled } from '../../shared/agents';
 import { TREATMENT_LABEL } from '../../shared/labels';
 import type { AgentIssue, AgentKey, AgentLimits, AgentQuestion, ProjectSnapshot } from '../../shared/types';
 import { ScriptPage, now } from '../script';
@@ -37,7 +37,7 @@ export function AgentsView() {
   const c = s.consensus;
   const studyWhy = busyWhy(s) ?? (stage(s, 'study').state === 'locked' ? 'The whole text has to be read and cross-checked first.' : undefined);
   const waits = openDecisions(s).filter((q) => q.stage === 'review').length + changes;
-  const why = busyWhy(s) ?? reviewWhy(s) ?? (c.approved ? `All five already approve ${c.revision}. They review again when the screenplay or a decision changes.` : waits ? `${plural(waits, 'decision')} for you first. The agents cannot go on without ${waits === 1 ? 'it' : 'them'}.` : undefined);
+  const why = busyWhy(s) ?? reviewWhy(s) ?? (c.approved ? `Approved by all five agents, ${c.revision}. They review again when the screenplay or a decision changes.` : waits ? `${plural(waits, 'decision')} for you first. The agents cannot go on without ${waits === 1 ? 'it' : 'them'}.` : undefined);
   return (
     <>
       <Head title="Editorial agents" note="Five separate roles challenge the adaptation until all of them approve the same revision, or until something needs you.">
@@ -47,7 +47,7 @@ export function AgentsView() {
           : <Btn kind="primary" testid="run-agents" why={why} onClick={() => launch('agents')}>{run?.status === 'running' ? 'Carry on' : s.agents.reviews.length ? 'Run the agents again' : 'Run the agents'}</Btn>}
       </Head>
       <Tabs<Tab> label="Editorial agents" value={tab} onChange={setTab} tabs={[
-        { key: 'panel', label: 'Agreement' }, { key: 'issues', label: 'Issues', count: issues }, { key: 'decisions', label: 'Decisions', count: decisions }, { key: 'changes', label: 'Scene changes', count: changes }, { key: 'findings', label: 'First findings' }, { key: 'limits', label: 'Limits and cost' },
+        { key: 'panel', label: 'Agreement' }, { key: 'issues', label: 'Review ledger', count: issues }, { key: 'decisions', label: 'Decisions', count: decisions }, { key: 'changes', label: 'Scene changes', count: changes }, { key: 'findings', label: 'First findings' }, { key: 'limits', label: 'Limits and cost' },
       ]} />
       {tab === 'panel' ? <Panel running={running} show={setTab} /> : tab === 'issues' ? <Issues /> : tab === 'decisions' ? <Decisions /> : tab === 'changes' ? <Changes /> : tab === 'findings' ? <Findings why={studyWhy} /> : <Limits key={JSON.stringify(s.agents.limits)} />}
     </>
@@ -101,7 +101,7 @@ function Panel({ running, show }: { running: boolean; show(t: Tab): void }) {
     <div className="pad scroll">
       <section className={`verdict ${c.approved ? 'yes' : ''}`} aria-live="polite" data-testid="consensus" data-approved={c.approved}>
         <div>
-          <h2>{c.approved ? `All five agents approve revision ${c.revision}` : running ? 'The agents are at work' : c.revision ? `${c.approvals.length} of 5 approve revision ${c.revision}` : s.agents.reviews.length ? 'No agreement on the present screenplay' : 'The screenplay has not been reviewed'}</h2>
+          <h2>{c.approved ? `Approved by all five agents: revision ${c.revision}` : running ? 'The agents are at work' : c.revision ? `${c.approvals.length} of 5 approve revision ${c.revision}` : s.agents.reviews.length ? 'No agreement on the present screenplay' : 'The screenplay has not been reviewed'}</h2>
           {c.approved ? <p>No critical or major issue is open and your decisions were respected. That is an editorial check, not proof that the screenplay is perfect.{left > 0 && ` ${plural(left, 'smaller point')} stay${left === 1 ? 's' : ''} on record.`}</p> : <ul>{c.why.map((w) => <li key={w}>{w}</li>)}</ul>}
           {!running && !c.approved && run?.outcome && <p><strong>{run.outcome.text}</strong> {run.outcome.next}</p>}
         </div>
@@ -116,7 +116,7 @@ function Panel({ running, show }: { running: boolean; show(t: Tab): void }) {
         {AGENTS.map((a) => {
           const st = status(s, a.key, running);
           const cur = c.revision ? s.agents.reviews.find((r) => r.agent === a.key && r.revision === c.revision && !r.superseded) : undefined;
-          const mine = s.agents.issues.filter((i) => i.agent === a.key);
+          const mine = s.agents.issues.filter((i) => raisedBy(i).includes(a.key));
           const use = s.agentUse[a.key];
           return (
             <li key={a.key} className={st.busy ? 'busy' : ''} data-testid={`agent-${a.key}`} data-status={st.text}>
@@ -152,7 +152,7 @@ function Reviews({ agent, why }: { agent: AgentKey; why?: string }) {
         <h2>{agentName(agent)}</h2>
         <div className="row">
           {all.length > 1 && <select aria-label="Revision" value={at} onChange={(e) => setAt(Number(e.target.value))}>{all.map((x, i) => <option key={i} value={i}>{x.revision}, {DECISION_LABEL[x.decision].toLowerCase()}</option>)}</select>}
-          <Btn small testid="run-one" why={why ?? (seen ? `It has already reviewed ${s.consensus.revision}. It reviews again when the screenplay or a decision changes.` : undefined)} onClick={() => launch('agentReview', { agent }, `Review by ${agentShort(agent)} alone`)}>Review with this agent only</Btn>
+          <Btn small testid="run-one" why={why ?? (seen ? `It has already reviewed ${s.consensus.revision}. It reviews again when the screenplay or a decision changes. To ask it again about the same text, use Progress and recovery.` : undefined)} onClick={() => launch('agentReview', { agent }, `Review by ${agentShort(agent)} alone`)}>Review with this agent only</Btn>
         </div>
       </div>
       {!r ? <p className="muted">It has not reviewed the screenplay.</p> : (
@@ -161,7 +161,8 @@ function Reviews({ agent, why }: { agent: AgentKey; why?: string }) {
           {r.overruled && <p className="callout amber">{r.overruled}</p>}
           {r.superseded && <p className="callout amber">No longer counted. {r.superseded}</p>}
           <p className="lead">{r.summary}</p>
-          <table className="areas"><tbody>{r.areas.map((x) => <tr key={x.area}><td>{areaLabel(x.area)}</td><td><Tag tone={x.works ? 'green' : 'amber'}>{x.works ? 'Works' : 'Not yet'}</Tag></td><td>{x.note}</td></tr>)}</tbody></table>
+          {r.scope && <p className="callout">It read the whole of {r.revision} and judged {r.scope.scenes.join(', ')} again. Its judgment of {r.scope.kept.join(', ')} was kept from {r.scope.base}, because nothing in or behind {r.scope.kept.length === 1 ? 'that scene' : 'those scenes'} had changed. What had changed: {r.scope.why.join(' ')}</p>}
+          <table className="areas"><tbody>{r.areas.map((x) => <tr key={x.area}><td>{areaLabel(x.area)}</td><td><Tag tone={x.works ? 'green' : 'amber'}>{x.works ? 'Works' : 'Not yet'}</Tag></td><td>{x.note}{x.from && <span className="hint"> Kept from {x.from}.</span>}</td></tr>)}</tbody></table>
           {r.issues.length > 0 && <ul className="plain">{r.issues.map((x) => { const i = s.agents.issues.find((y) => y.id === x)!; return <li key={x}><button type="button" className="link" onClick={() => go('agents', { tab: 'issues', finding: x })}>{x} {i.title}</button> <span className="hint">{ISSUE_STATUS_LABEL[i.status]}</span></li>; })}</ul>}
         </>
       )}
@@ -178,7 +179,7 @@ function Issues() {
   const [show, setShow] = useState<'open' | 'later' | 'done' | 'all'>(focus ? 'all' : 'open');
   const [who, setWho] = useState('');
   const want = (i: AgentIssue) => show === 'all' || (show === 'open' ? unsettled(i) : show === 'later' ? i.status === 'later' : !unsettled(i) && i.status !== 'later');
-  const list = s.agents.issues.filter((i) => want(i) && (!who || i.agent === who)).sort((a, b) => RANK[a.severity] - RANK[b.severity]);
+  const list = s.agents.issues.filter((i) => want(i) && (!who || raisedBy(i).includes(who as AgentKey))).sort((a, b) => RANK[a.severity] - RANK[b.severity]);
   const [sel, setSel] = useState(focus ?? '');
   const at = list.find((i) => i.id === sel) ?? list[0];
   if (!s.agents.issues.length) return <Empty title={s.agents.reviews.length ? 'No agent has raised an issue' : 'No review yet'}>{s.agents.reviews.length ? 'That is not proof that nothing is wrong. Read the screenplay yourself as well.' : 'What the agents object to is listed here, with the scene and the passage.'}</Empty>;
@@ -189,7 +190,7 @@ function Issues() {
           <select aria-label="Status" value={show} onChange={(e) => setShow(e.target.value as typeof show)}><option value="open">Not settled</option><option value="later">Needs later source</option><option value="done">Settled</option><option value="all">All</option></select>
           <select aria-label="Agent" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Every agent</option>{AGENTS.map((a) => <option key={a.key} value={a.key}>{a.short}</option>)}</select>
         </div>
-        {list.map((i) => <button key={i.id} type="button" className="item" aria-current={i.id === at?.id} onClick={() => setSel(i.id)}><strong>{i.title}</strong><span className="row"><Tag tone={SEV[i.severity]}>{SEVERITY_LABEL[i.severity]}</Tag><span className="hint">{agentShort(i.agent)}, {i.scenes.join(', ') || 'no scene'}</span></span></button>)}
+        {list.map((i) => <button key={i.id} type="button" className="item" aria-current={i.id === at?.id} onClick={() => setSel(i.id)}><strong>{i.title}</strong><span className="row"><Tag tone={SEV[i.severity]}>{SEVERITY_LABEL[i.severity]}</Tag><span className="hint">{i.id}, {raisedBy(i).map(agentShort).join(' and ')}, {i.scenes.join(', ') || 'no scene'}</span></span></button>)}
         {!list.length && <p className="muted">None here.</p>}
       </div>
       <div className="pane detail">{at && <Issue key={at.id} i={at} />}</div>
@@ -206,6 +207,9 @@ function Issue({ i }: { i: AgentIssue }) {
     <>
       <h2>{i.title}</h2>
       <div className="row"><Tag tone={SEV[i.severity]}>{SEVERITY_LABEL[i.severity]}</Tag><Tag tone={STAT[i.status]}>{ISSUE_STATUS_LABEL[i.status]}</Tag><Tag>{areaLabel(i.area)}</Tag><span className="hint">{i.id}, raised by {agentName(i.agent)} on {i.revision}</span></div>
+      {i.also && <p className="hint">{i.also.map(agentName).join(' and ')} raised the same concern separately. It counts as solved only when each of them confirms it.</p>}
+      {i.resolution && <p className="callout green" data-testid="resolution"><strong>Settled on {i.resolution.revision} by {i.resolution.by === 'user' ? 'you' : i.resolution.by === 'app' ? 'the app' : agentShort(i.resolution.by)}.</strong> {i.resolution.text} It is not raised again without new evidence.</p>}
+      {i.reopened?.map((r) => <p key={r.at} className="callout amber"><strong>Reopened on {r.revision} by {agentShort(r.by)}: {GROUND_LABEL[r.ground].toLowerCase()}.</strong> {r.changed}</p>)}
       <p className="lead">{i.problem}</p>
       <dl><Row k="Effect">{i.effect}</Row><Row k="Suggested correction">{i.correction}</Row><Row k="Found in">{i.scenes.length > 0 && <SceneLinks ids={i.scenes} />}</Row><Row k="A correction also touches">{i.affected.length > 0 && <SceneLinks ids={i.affected} />}</Row></dl>
       <div className="row decide">
@@ -217,10 +221,21 @@ function Issue({ i }: { i: AgentIssue }) {
       {i.refs.length > 0 && <><h3>In the book</h3><Refs refs={i.refs} /></>}
       {i.evidence.length > 0 && <h3>On the page</h3>}
       {i.evidence.map((e, n) => { const d = s.drafts.find((x) => x.sceneId === e.sceneId); const text = d && now(d).elements; const there = text?.some((x) => x.text.toLowerCase().includes(e.quote.toLowerCase().replace(/^["'.\s]+|["'.\s]+$/g, ''))); return <section key={n}><p className="row"><strong>{e.sceneId}</strong>{!e.verified && <Tag tone="amber">Quotation not found</Tag>}{e.verified && !there && <span className="hint">The scene has changed since. It said: “{e.quote}”</span>}</p>{text && <div className="paper mini"><ScriptPage elements={text} mark={e.quote} /></div>}</section>; })}
-      <h3>History</h3>
-      <ol className="history">{i.history.map((h, n) => <li key={n}><strong>{by(h)}</strong> {h.text}<p className="hint">{when(h.at)}</p></li>)}</ol>
+      <h3>Where each agent stands</h3>
+      <table className="areas"><tbody>{AGENTS.map((a) => <Stand key={a.key} i={i} agent={a.key} />)}</tbody></table>
+      <h3>What was said and done</h3>
+      <ol className="history">{i.history.map((h, n) => <li key={n}><strong>{by(h)}</strong> {h.kind && <Tag tone={h.kind === 'solved' ? 'green' : ['stands', 'reopened', 'escalated'].includes(h.kind) ? 'amber' : 'ink'}>{ENTRY_LABEL[h.kind]}</Tag>} {h.text}<p className="hint">{h.revision ? `${h.revision}, ` : ''}{when(h.at)}</p></li>)}</ol>
     </>
   );
+}
+
+/** What this agent has said about the issue, and about the last revision it read. */
+function Stand({ i, agent }: { i: AgentIssue; agent: AgentKey }) {
+  const s = useSnap();
+  const r = s.agents.reviews.filter((x) => x.agent === agent && !x.superseded).at(-1);
+  const raised = raisedBy(i).includes(agent);
+  const said = !raised ? 'Did not raise it' : i.status === 'resolved' || i.confirmed?.includes(agent) ? 'Raised it, confirms it is solved' : ['withdrawn', 'set-aside', 'later'].includes(i.status) ? 'Raised it, now settled' : i.status === 'revised' ? 'Raised it, has yet to check the correction' : 'Raised it, not satisfied';
+  return <tr><td>{agentShort(agent)}</td><td><Tag tone={r ? DEC[r.decision] : 'ink'}>{r ? DECISION_LABEL[r.decision] : 'No review'}</Tag></td><td>{said}{r && <span className="hint"> Last read {r.revision}{r.revision === s.consensus.revision ? ', the present text' : ', which has changed since'}.</span>}</td></tr>;
 }
 
 // ---------- Decisions ----------

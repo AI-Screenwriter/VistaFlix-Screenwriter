@@ -410,7 +410,27 @@ export interface AgentIssue {
   evidence: { sceneId: string; quote: string; verified: boolean }[];
   refs: SourceRef[];
   status: 'open' | 'revised' | 'resolved' | 'withdrawn' | 'waiting' | 'decided' | 'set-aside' | 'later';
-  history: { at: string; by: 'app' | 'user' | AgentKey; revision: string; text: string }[];
+  history: LedgerEntry[];
+  /** Other agents that raised the same concern on their own. The issue is solved only when each of them says so. */
+  also?: AgentKey[];
+  /** Which of the agents that raised it have confirmed the present correction. */
+  confirmed?: AgentKey[];
+  /** Corrections that did not satisfy an agent that raised it. */
+  failed?: number;
+  /** How it was settled, and why, in a sentence or two. */
+  resolution?: { at: string; revision: string; by: 'app' | 'user' | AgentKey; text: string };
+  reopened?: { at: string; revision: string; by: AgentKey; ground: ReopenGround; changed: string; refs: SourceRef[] }[];
+}
+
+/** The only reasons for which a settled issue may be opened again. */
+export type ReopenGround = 'source-evidence' | 'revision' | 'contradiction' | 'instruction';
+
+export interface LedgerEntry {
+  at: string;
+  by: 'app' | 'user' | AgentKey;
+  revision: string;
+  text: string;
+  kind?: 'raised' | 'linked' | 'proposal' | 'challenge' | 'source' | 'decision' | 'solved' | 'stands' | 'reopened' | 'escalated';
 }
 
 export interface AgentReview {
@@ -422,8 +442,11 @@ export interface AgentReview {
   stated: 'approved' | 'revision' | 'needs-input';
   overruled?: string;
   summary: string;
-  areas: { area: AreaKey; works: boolean; note: string }[];
+  /** `from` names the earlier revision a judgment was kept from, because nothing it rests on has changed. */
+  areas: { area: AreaKey; works: boolean; note: string; from?: string }[];
   issues: string[];
+  /** Set when only what changed since an earlier review was judged again. The rest of that review still stands. */
+  scope?: { base: string; scenes: string[]; kept: string[]; why: string[] };
   /** Replaced by a later review of the same revision. Kept on record, no longer counted. */
   superseded?: string;
 }
@@ -436,6 +459,8 @@ export interface ScreenplayRevision {
   scriptHash: string;
   scenes: Record<string, number>;
   why: string;
+  /** A fingerprint of each thing the revision rests on, so a later change can be traced to the scenes it touches. */
+  parts?: Record<string, string>;
 }
 
 /** A choice that belongs to the user, and what they chose. */
@@ -450,6 +475,8 @@ export interface AgentQuestion {
   refs: SourceRef[];
   options: { label: string; consequence: string }[];
   recommended: number;
+  /** The option that leaves the screenplay as it is. Choosing it settles the issue without another request. */
+  leave?: number;
   proposal?: string;
   issues: string[];
   at: string;
@@ -488,6 +515,8 @@ export interface AgentState {
   questions: AgentQuestion[];
   runs: AgentRun[];
   limits: AgentLimits;
+  /** Steps the user asked to have done again. The present results stay until new ones replace them. */
+  redo?: string[];
 }
 
 /** Where agreement really stands for the screenplay as it is now. */
@@ -498,6 +527,9 @@ export interface Consensus {
   approvals: AgentKey[];
   reviewed: AgentKey[];
   why: string[];
+  /** After a change: the scenes that have to be reviewed again, and those whose approval is kept. */
+  affected?: string[];
+  kept?: string[];
 }
 
 /** A scene or plan item that something upstream changed underneath. */
@@ -532,6 +564,11 @@ export interface Job {
   error?: { message: string; help: string };
   /** The editorial agent answering the present request. */
   agent?: AgentKey | null;
+  /** The step the present request belongs to. */
+  step?: string | null;
+  /** Requests sent, and answers used again from disk without a request. */
+  sent?: number;
+  reused?: number;
   args: Record<string, unknown>;
 }
 
@@ -547,6 +584,77 @@ export interface UsageEntry {
   cacheWrite: number;
   output: number;
   cost: number | null;
+  /** The request this belongs to. */
+  request?: string;
+  /** Not reported by the service. An interrupted request that may have been billed, counted at what it had used. */
+  estimated?: boolean;
+}
+
+// ---------- Checkpoints ----------
+
+/** A request to the AI service that has no finished answer. Finished ones are kept with their answers. */
+export interface AiRequest {
+  id: string; // Q001
+  key: string;
+  stage: string;
+  step: string;
+  label: string;
+  agent?: AgentKey;
+  host: string;
+  model: string;
+  at: string;
+  endedAt?: string;
+  /** sent: on its way now. interrupted: cut off, outcome unknown. refused: the service turned it down. */
+  status: 'sent' | 'interrupted' | 'refused';
+  /** The service confirmed that it had started on it. */
+  accepted: boolean;
+  requestId?: string;
+  input: number;
+  chars: number;
+  rates: [input: number, output: number] | null;
+  local: boolean;
+  why?: string;
+  cost?: number | null;
+  /** The user was told that it may have been billed, and agreed to ask again. */
+  cleared?: string;
+}
+export interface RequestLog {
+  open: AiRequest[];
+  /** Finished parts of a step that needs several answers. */
+  saved: Record<string, string[]>;
+}
+
+export type InputKey = 'source' | 'readings' | 'findings' | 'bible' | 'brief' | 'decisions';
+/** What a finished step was made from, so the app can tell when it no longer fits. */
+export interface Checkpoint {
+  at: string;
+  model: string;
+  effort: string;
+  prompt: string;
+  inputs: Partial<Record<InputKey, string>>;
+  /** The user looked at a change and kept the result. */
+  kept?: string;
+}
+
+export interface Step {
+  id: string;
+  stage: StageKey;
+  label: string;
+  agent?: AgentKey;
+  state: 'done' | 'running' | 'interrupted' | 'failed' | 'outdated' | 'next' | 'todo';
+  at?: string;
+  detail?: string;
+  /** Finished with a model, effort or instructions that differ from the present ones. Still valid, still used. */
+  older?: string;
+  rerun?: { kind: JobKind; args: Record<string, unknown> };
+  /** The user may keep an outdated result as it is. */
+  keep?: boolean;
+}
+export interface Recovery {
+  steps: Step[];
+  /** Requests that may have been billed and have not been explained to the user yet. */
+  uncertain: AiRequest[];
+  open: AiRequest[];
 }
 
 export interface ProviderSettings {
@@ -634,8 +742,9 @@ export interface ProjectSnapshot {
   consensus: Consensus;
   agentUse: Partial<Record<AgentKey, { calls: number; input: number; output: number; cost: number }>>;
   stats: ScriptStats | null;
-  usage: { input: number; output: number; cachedInput: number; cost: number; unknownCost: boolean; calls: number };
+  usage: { input: number; output: number; cachedInput: number; cost: number; unknownCost: boolean; calls: number; estimated: number };
   job: Job | null;
+  recovery: Recovery;
 }
 
 export interface LibraryItem {

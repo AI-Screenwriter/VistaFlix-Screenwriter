@@ -61,17 +61,17 @@ Shot ideas, video prompts and production notes are kept out of the screenplay.
 
 ## 7. Run the agents
 
-Under **Editorial agents**, select **Run the agents**. All five read the same numbered revision, such as V001, each on its own. Corrections follow, then all five read again.
+Under **Editorial agents**, select **Run the agents**. All five read the same numbered revision, such as V001, each on its own. Corrections follow. Then all five read the new revision and judge what changed.
 
 | Tab | What it is for |
 | --- | --- |
 | Agreement | What each agent decided about the present revision, and what stands in the way. Choose a card to read a review, or to have only that agent review |
-| Issues | Every objection with its scene, the words it quotes and the passage in the book. Ask for a revision, correct it by hand, or leave it as it is and say why |
+| Review ledger | Every issue once: who raised it, the scene and passage, what was tried, how it was settled and why, and where each agent stands. Filter it to see settled issues. Ask for a revision, correct it by hand, or leave it as it is and say why |
 | Decisions | Questions for you, and the history of what you decided |
 | Scene changes | The original and the revised scene side by side. Accept or turn down a change |
 | Limits and cost | Rounds, spending and requests for each run, what each agent has used, and whether corrections wait for your approval |
 
-The run stops when all five approve the same revision, when a decision is yours, or at a limit. It then says what to do first. Editing a scene or changing a decision ends the agreement, and the agents have to read again.
+The run stops when all five approve the same revision, when a decision is yours, or at a limit. It then says what to do first. Editing a scene or changing a decision ends the agreement. The agents then judge the scenes it touches, and their judgment of the rest is kept. If you undo the edit, the earlier approval counts again.
 
 All five approving means that they found nothing serious. They share one model, so they can miss the same thing. Read the script yourself.
 
@@ -87,11 +87,27 @@ The app says **Complete** only when the chosen text was read, you approved the p
 
 Choose PDF, Word, Fountain or Final Draft (.fdx), and any of the reports, including the editorial agents' report. The title page and reports name the revision, and say whether all five approved it. Each file is read back and compared before it is kept. The .fdx file has been checked by this app but not opened in Final Draft itself, so try it there before you rely on it.
 
+## Progress and recovery
+
+This page lists every step with where it stands, and has the button for what comes next.
+
+| State | What it means |
+| --- | --- |
+| Done | Saved and used. It is not asked or paid for again |
+| Interrupted | It was cut off after it had been sent. See below |
+| Failed | It ended with a problem. **Resume** starts there |
+| Outdated | Something it was made from has changed. The line says what. Select **Do again**, or **Keep it** if the change makes no difference |
+| Next | What the app does next |
+
+**Do again** asks one step afresh and leaves the others alone. The window that opens shows the likely cost.
+
+**A request that was cut off.** The service may already have charged for it, and the app cannot look that up. It tells you what it knows and what it has counted as an estimate. Check your account page with the service if you want to be sure, then select **Ask again**. Nothing is sent a second time before you do. You can read the part of the answer that had arrived, but the app does not use it.
+
 ## Pausing, stopping and closing
 
 - **Pause** finishes the request in progress, saves it, and waits. An AI answer cannot be held halfway.
 - **Stop now** drops the request in progress. The service may still charge for it. Finished steps are kept.
-- After a crash, a power cut or closing the app, open the project and select **Resume**. Finished steps are not paid for twice.
+- After a crash, a power cut or closing the app, open the project and select **Resume**. Finished steps are not paid for twice. If a request was cut off, the app asks you first.
 
 ## Where your work is kept
 
@@ -110,7 +126,7 @@ Use only books you have the right to adapt.
 | What you see | What to do |
 | --- | --- |
 | The service refused the key | Check the key in Settings, then **Test the connection** |
-| The service is busy or the connection dropped | The app retries a few times, then stops. Select **Resume** later |
+| The service is busy or the connection dropped | If the service turned the request away, the app retries a few times, then stops. If the line broke partway, it stops at once. Select **Resume** |
 | The project reached its spending limit | Change the limit on the overview page, then **Resume** |
 | The book does not fit the model | Choose a model with a larger context size in Settings. Nothing is cut to make it fit |
 | A button is grey with a dashed border | Select it, or hold the pointer over it, to see why |

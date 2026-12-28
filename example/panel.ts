@@ -60,14 +60,14 @@ export function panel(d: Panel, later: boolean) {
         decision: a.issues?.some((i) => big(i.severity)) ? 'revision' : 'approved', summary: a.summary,
         areas: AREAS.map((area, i) => ({ area, works: !a.notes[i].startsWith('!'), note: a.notes[i].replace(/^!/, '') })),
         earlier_issues: mine.map(([, issue, sev]) => (big(sev) ? { issue, status: 'resolved', reason: a.solved } : { issue, status: 'stands', reason: 'Unchanged, and small enough to leave on record.' })),
-        issues: (a.issues ?? []).map(({ quotes, source = [], affected = [], later: l = false, ...i }) => ({ ...i, quotes: quotes.map(([scene, quote]) => ({ scene, quote })), source, affected, needs_later_source: l })),
+        issues: (a.issues ?? []).map(({ quotes, source = [], affected = [], later: l = false, ...i }) => ({ ...i, quotes: quotes.map(([scene, quote]) => ({ scene, quote })), source, affected, needs_later_source: l, same_as: '', ground: 'none', what_changed: '' })),
         question: noQuestion,
       };
     },
     fix(s: Seen) {
       const scenes = (JSON.parse(s.text.split('Scenes to revise:\n<screenplay>\n')[1].split('\n</screenplay>')[0]) as { sceneId: string }[]).map((x) => x.sceneId);
       const addressed = [...s.text.split('<issues>')[1].split('</issues>')[0].matchAll(/^(A\d+) \[/gm)].map((m) => m[1]);
-      return { scenes: scenes.map((scene) => ({ scene, change_note: d.fixes[scene].note, elements: d.fixes[scene].elements, continuity: d.fixes[scene].continuity })), addressed, contested: [], changes_approved: [], affected: [] };
+      return { scenes: scenes.map((scene) => ({ scene, change_note: d.fixes[scene].note, elements: d.fixes[scene].elements, continuity: d.fixes[scene].continuity })), addressed, contested: [], changes_approved: [], undoes: [], affected: [] };
     },
   };
 }

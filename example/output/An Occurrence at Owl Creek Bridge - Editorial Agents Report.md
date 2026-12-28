@@ -4,7 +4,7 @@ An Occurrence at Owl Creek Bridge. Complete, 15 smaller findings open. Screenpla
 
 ## Agreement
 
-All five agents reviewed V002 separately and approve it. The app withdraws an approval when the screenplay, plan, brief, story bible or one of your decisions changes. Agreement means these checks found nothing serious. It does not prove that the screenplay is perfect.
+Approved by all five agents: V002. Each reviewed it separately. The app withdraws an approval when the screenplay, plan, brief, story bible or one of your decisions changes. Agreement means these checks found nothing serious. It does not prove that the screenplay is perfect.
 
 | Agent | Last revision reviewed | Decision |
 |---|---|---|
@@ -33,6 +33,115 @@ All five agents reviewed V002 separately and approve it. The app withdraws an ap
 ## Changes to the screenplay
 
 - P001 on V001, by Cinematic Storytelling and Externalization Specialist, accepted within the approved plan: SC009. The speech is gone. He says nothing on the road, and his hand stays on the watch.
+## Review ledger
+
+_Every issue once, with what was tried, how it was settled and why. All five agents are given this record before they object to a later revision or correct a scene._
+
+### A001  Why he is not in uniform
+
+**Status:** Note. Open. Raised by Core Story and Adaptation Strategist on V001
+
+**Problem:** The book says that something kept him out of the army and that it galled him. The scene gives only the envy.
+
+**Scenes:** SC003
+
+**On the page:** SC003 "He is looking at the uniform the way another man looks at a horse he could not afford."
+
+**In the book:** c03.p0002 "he chafed under the inglorious restraint"
+
+**Effect:** Some viewers will take him for a shirker.
+
+**Suggested correction:** A half-line about having been refused, begun and dropped.
+
+- V001. Core Story and Adaptation Strategist, raised: Raised on V001.
+- V002. Core Story and Adaptation Strategist, still stands: Still stands in V002. Unchanged, and small enough to leave on record.
+### A002  The road is explained as well as shown
+
+**Status:** Major. Confirmed solved. Raised by Cinematic Storytelling and Externalization Specialist on V001
+
+**Problem:** The swollen neck, the open eyes and the silent boots already tell us. Then he tells us.
+
+**Scenes:** SC009
+
+**On the page:** SC009 "I must get home to my wife and children."
+
+**In the book:** c04.p0018 "The thought of his wife and children urged him on."
+
+**Effect:** The dread goes out of the scene, and with it the last chance to doubt what we see.
+
+**Suggested correction:** Take the speech out and keep the hand on the watch.
+
+**Settled:** On V002 by Cinematic Storytelling and Externalization Specialist. The speech is gone. The collar, the silent boots and the hand on the watch carry the scene.
+
+- V001. Cinematic Storytelling and Externalization Specialist, raised: Raised on V001.
+- V001. The app, proposed solution: P001 revised SC009. The speech is gone. He says nothing on the road, and his hand stays on the watch.
+- V002. Cinematic Storytelling and Externalization Specialist, confirmed solved: Confirmed solved in V002. The speech is gone. The collar, the silent boots and the hand on the watch carry the scene.
+### A003  The light jumps from dawn to day
+
+**Status:** Note. Open. Raised by Structure, Pacing and Continuity Architect on V001
+
+**Problem:** The plank tips at dawn and he falls into daylight.
+
+**Scenes:** SC005
+
+**On the page:** SC005 "FARQUHAR drops out of the light."
+
+**Effect:** It is a fair clue, but a crew may correct it as a mistake.
+
+**Suggested correction:** Say in the production notes that it is meant.
+
+- V001. Structure, Pacing and Continuity Architect, raised: Raised on V001.
+- V002. Structure, Pacing and Continuity Architect, still stands: Still stands in V002. Unchanged, and small enough to leave on record.
+### A004  He explains himself to an empty road
+
+**Status:** Major. Confirmed solved. Raised by Dialogue, Character Voice and Subtext Editor on V001
+
+**Problem:** He says where he is going, why, and that he has won. There is no one there and we know all three.
+
+**Scenes:** SC009
+
+**On the page:** SC009 "I must get home to my wife and children."
+
+**Effect:** It asks for sympathy at the moment when we should be uneasy.
+
+**Suggested correction:** Cut it. If he must make a sound, let it be a laugh.
+
+**Settled:** On V002 by Dialogue, Character Voice and Subtext Editor. He no longer speaks on the road at all.
+
+- V001. Dialogue, Character Voice and Subtext Editor, raised: Raised on V001.
+- V001. The app, proposed solution: P001 revised SC009. The speech is gone. He says nothing on the road, and his hand stays on the watch.
+- V002. Dialogue, Character Voice and Subtext Editor, confirmed solved: Confirmed solved in V002. He no longer speaks on the road at all.
+### A005  The brand spends SC004 early
+
+**Status:** Minor. Open. Raised by Point of View, Tone and Emotional Fidelity Director on V001
+
+**Problem:** By the time he opens the jacket we have been told who he is.
+
+**Scenes:** SC003, SC004
+
+**On the page:** SC003 "Got the letters on his shoulder."; SC004 "The shirt under it is blue."
+
+**Effect:** SC004 confirms where it could shock.
+
+**Suggested correction:** Show the mud coming away and not the letters.
+
+- V001. Point of View, Tone and Emotional Fidelity Director, raised: Raised on V001.
+- V002. Point of View, Tone and Emotional Fidelity Director, still stands: Still stands in V002. Unchanged, and small enough to leave on record.
+### A006  "I'm late" is close to clever
+
+**Status:** Note. Open. Raised by Dialogue, Character Voice and Subtext Editor on V002
+
+**Problem:** It answers the watch a little neatly.
+
+**Scenes:** SC010
+
+**On the page:** SC010 "I'm late."
+
+**Effect:** Some viewers will hear the writer.
+
+**Suggested correction:** Try it on the day with and without.
+
+- V002. Dialogue, Character Voice and Subtext Editor, raised: Raised on V002.
 ## Reviews
 
 ## V002. Round 2, after corrections
@@ -40,6 +149,8 @@ All five agents reviewed V002 separately and approve it. The app withdraws an ap
 ### Core Story and Adaptation Strategist: Approved
 
 The silence on the road helps the spine. He no longer pleads for us to be on his side, so we choose it. My one reservation about the uniform stays.
+
+**Judged again:** SC003, SC009. The judgment of SC001, SC002, SC004, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
 - Source interpretation and fidelity: works. Unchanged, and sound.
 - Character motivation: works. He is still going home, and now it can only be seen.
@@ -55,6 +166,8 @@ The silence on the road helps the spine. He no longer pleads for us to be on his
 
 The road now does it alone: a collar that will not close, boots without sound, stars in the wrong places. I would shoot this.
 
+**Judged again:** SC009. The judgment of SC001, SC002, SC003, SC004, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
+
 - Source interpretation and fidelity: works. The images are the book's.
 - Character motivation: works. His hope is one smile.
 - Cause and effect: works. The clues follow each other without comment.
@@ -68,6 +181,8 @@ The road now does it alone: a collar that will not close, boots without sound, s
 ### Structure, Pacing and Continuity Architect: Approved
 
 The change is contained. The homecoming does not refer to the lost speech, the watch still leads from the bridge to the road to the gate, and the length is unaffected.
+
+**Judged again:** SC005, SC009. The judgment of SC001, SC002, SC003, SC004, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
 - Source interpretation and fidelity: works. No event was lost with the speech.
 - Character motivation: works. His goal is still clear at the start of SC010.
@@ -83,6 +198,8 @@ The change is contained. The homecoming does not refer to the lost speech, the w
 
 He says nothing on the road, which is the best line he has. "I'm late" is a little neat, and I would let the actor decide on the day.
 
+**Judged again:** SC009. The judgment of SC001, SC002, SC003, SC004, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
+
 - Source interpretation and fidelity: works. The book's lines survive.
 - Character motivation: works. He keeps his fear to himself, as he would.
 - Cause and effect: works. Isom's warning still lands and still fails.
@@ -93,21 +210,13 @@ He says nothing on the road, which is the best line he has. "I'm late" is a litt
 - Viewpoint and tone: works. The manners stay cold.
 - Filmability: works. Speakable.
 - Completeness and formatting: works. In order.
-**A006, note:** "I'm late" is close to clever. It answers the watch a little neatly.
-
-**Scenes:** SC010
-
-**On the page:** SC010 "I'm late."
-
-**Effect:** Some viewers will hear the writer.
-
-**Suggested correction:** Try it on the day with and without.
-
-**What happened:** Raised on V002.
+**Raised:** A006 "I'm late" is close to clever
 
 ### Point of View, Tone and Emotional Fidelity Director: Approved
 
 The unease is back on the road, and nobody on screen notices it. That is the book. My reservation about the brand stays on record and is not a reason to hold the script.
+
+**Judged again:** SC003, SC004, SC009. The judgment of SC001, SC002, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
 - Source interpretation and fidelity: works. Faithful in effect where it departs in event.
 - Character motivation: works. We like him, and we know better.
@@ -135,19 +244,7 @@ The chain from vanity to noose is clear and nobody states it. What is lost is hi
 - Viewpoint and tone: works. We learn who he is after we have begun to care, as in the book.
 - Filmability: works. The one thing I cannot see is why he is not in uniform.
 - Completeness and formatting: works. Eleven scenes, all complete.
-**A001, note:** Why he is not in uniform. The book says that something kept him out of the army and that it galled him. The scene gives only the envy.
-
-**Scenes:** SC003
-
-**On the page:** SC003 "He is looking at the uniform the way another man looks at a horse he could not afford."
-
-**In the book:** c03.p0002 "he chafed under the inglorious restraint"
-
-**Effect:** Some viewers will take him for a shirker.
-
-**Suggested correction:** A half-line about having been refused, begun and dropped.
-
-**What happened:** Raised on V001. Still stands in V002. Unchanged, and small enough to leave on record.
+**Raised:** A001 Why he is not in uniform
 
 ### Cinematic Storytelling and Externalization Specialist: Revision required
 
@@ -163,19 +260,7 @@ It trusts the picture almost everywhere. Then, on the night road, it stops trust
 - Viewpoint and tone: works. We are with him from the first frame under water.
 - Filmability: works. Nearly all of it can be photographed or heard.
 - Completeness and formatting: works. Sound cues are clear on the page.
-**A002, major:** The road is explained as well as shown. The swollen neck, the open eyes and the silent boots already tell us. Then he tells us.
-
-**Scenes:** SC009
-
-**On the page:** SC009 "I must get home to my wife and children."
-
-**In the book:** c04.p0018 "The thought of his wife and children urged him on."
-
-**Effect:** The dread goes out of the scene, and with it the last chance to doubt what we see.
-
-**Suggested correction:** Take the speech out and keep the hand on the watch.
-
-**What happened:** Raised on V001. P001 revised SC009. The speech is gone. He says nothing on the road, and his hand stays on the watch. Confirmed solved in V002. The speech is gone. The collar, the silent boots and the hand on the watch carry the scene.
+**Raised:** A002 The road is explained as well as shown
 
 ### Structure, Pacing and Continuity Architect: Approved
 
@@ -191,17 +276,7 @@ The cut on the plank holds the whole film up, and it holds. Setups are paid in t
 - Viewpoint and tone: works. The past is entered and left cleanly.
 - Filmability: works. The falls and the whirlpool need planning, not rewriting.
 - Completeness and formatting: works. Headings, cues and scene ids are in order.
-**A003, note:** The light jumps from dawn to day. The plank tips at dawn and he falls into daylight.
-
-**Scenes:** SC005
-
-**On the page:** SC005 "FARQUHAR drops out of the light."
-
-**Effect:** It is a fair clue, but a crew may correct it as a mistake.
-
-**Suggested correction:** Say in the production notes that it is meant.
-
-**What happened:** Raised on V001. Still stands in V002. Unchanged, and small enough to leave on record.
+**Raised:** A003 The light jumps from dawn to day
 
 ### Dialogue, Character Voice and Subtext Editor: Revision required
 
@@ -217,17 +292,7 @@ The gate is very good. Farquhar enjoys his own phrases and the Soldier lets him.
 - Viewpoint and tone: works. The soldiers' courtesy is colder than cruelty would be.
 - Filmability: works. All of it can be spoken.
 - Completeness and formatting: works. Parentheticals are few and useful.
-**A004, major:** He explains himself to an empty road. He says where he is going, why, and that he has won. There is no one there and we know all three.
-
-**Scenes:** SC009
-
-**On the page:** SC009 "I must get home to my wife and children."
-
-**Effect:** It asks for sympathy at the moment when we should be uneasy.
-
-**Suggested correction:** Cut it. If he must make a sound, let it be a laugh.
-
-**What happened:** Raised on V001. P001 revised SC009. The speech is gone. He says nothing on the road, and his hand stays on the watch. Confirmed solved in V002. He no longer speaks on the road at all.
+**Raised:** A004 He explains himself to an empty road
 
 ### Point of View, Tone and Emotional Fidelity Director: Approved
 
@@ -243,17 +308,7 @@ We want him to get away, and that is the achievement. The clues are fair. I stil
 - Viewpoint and tone: works. We never leave him once he falls, until the film leaves him for good.
 - Filmability: works. Scale and silence do the work of the prose.
 - Completeness and formatting: works. Complete.
-**A005, minor:** The brand spends SC004 early. By the time he opens the jacket we have been told who he is.
-
-**Scenes:** SC003, SC004
-
-**On the page:** SC003 "Got the letters on his shoulder."; SC004 "The shirt under it is blue."
-
-**Effect:** SC004 confirms where it could shock.
-
-**Suggested correction:** Show the mud coming away and not the letters.
-
-**What happened:** Raised on V001. Still stands in V002. Unchanged, and small enough to leave on record.
+**Raised:** A005 The brand spends SC004 early
 
 ## First findings, made separately
 
@@ -369,9 +424,9 @@ We should believe the escape and be ashamed afterwards that we did. That depends
 
 | Agent | Requests | Tokens in | Tokens out | Cost |
 |---|---|---|---|---|
-| Core Story and Adaptation Strategist | 4 | 51,633 | 1,647 | $0.00 |
-| Cinematic Storytelling and Externalization Specialist | 12 | 96,546 | 8,823 | $0.00 |
-| Structure, Pacing and Continuity Architect | 5 | 54,185 | 1,559 | $0.00 |
-| Dialogue, Character Voice and Subtext Editor | 7 | 67,617 | 2,958 | $0.00 |
-| Point of View, Tone and Emotional Fidelity Director | 5 | 57,095 | 1,994 | $0.00 |
+| Core Story and Adaptation Strategist | 4 | 49,280 | 1,659 | $0.00 |
+| Cinematic Storytelling and Externalization Specialist | 12 | 93,422 | 8,838 | $0.00 |
+| Structure, Pacing and Continuity Architect | 5 | 52,413 | 1,570 | $0.00 |
+| Dialogue, Character Voice and Subtext Editor | 9 | 87,152 | 3,724 | $0.00 |
+| Point of View, Tone and Emotional Fidelity Director | 5 | 55,615 | 2,006 | $0.00 |
 

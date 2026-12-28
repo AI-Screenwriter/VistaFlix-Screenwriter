@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Engine, Reply, Shell } from '../shared/api';
-import type { Job, JobKind, ProjectSnapshot } from '../shared/types';
+import type { AiRequest, Job, JobKind, ProjectSnapshot } from '../shared/types';
 
 interface Bridge {
   call(method: string, args: unknown[]): Promise<Reply>;
@@ -21,7 +21,7 @@ const open = (r: Reply) => {
 };
 /** Calls that change nothing. After any other call the open project is read again before the call returns,
  *  so the next click always works on what was just saved. */
-const READS = new Set(['snapshot', 'chapter', 'paragraphs', 'search', 'getSettings', 'library', 'backups', 'estimate', 'lastExport', 'testConnection']);
+const READS = new Set(['snapshot', 'chapter', 'paragraphs', 'search', 'getSettings', 'library', 'backups', 'estimate', 'lastExport', 'testConnection', 'unfinished']);
 const proxy = <T extends object>(via: 'call' | 'shell') => new Proxy({} as T, {
   get: (_t, m: string) => async (...a: unknown[]) => {
     const v = open(await window.desktop[via](m, a));
@@ -33,7 +33,7 @@ const proxy = <T extends object>(via: 'call' | 'shell') => new Proxy({} as T, {
 export const engine = proxy<Engine>('call');
 export const shell = proxy<Pick<Shell, 'chooseBook' | 'chooseProjectFile' | 'chooseFolder' | 'openFolder' | 'openExportedFile' | 'trashProject' | 'openLink' | 'info'>>('shell');
 
-export type View = 'library' | 'settings' | 'overview' | 'import' | 'reader' | 'readings' | 'bible' | 'plan' | 'script' | 'review' | 'agents' | 'export';
+export type View = 'library' | 'settings' | 'overview' | 'recovery' | 'import' | 'reader' | 'readings' | 'bible' | 'plan' | 'script' | 'review' | 'agents' | 'export';
 /** What the next view should have selected when it opens. */
 export interface Focus { pid?: string; interpretation?: string; entry?: string; item?: string; scene?: string; finding?: string; tab?: string }
 export type Settings = Awaited<ReturnType<Engine['getSettings']>>;
@@ -151,6 +151,7 @@ export const busyWhy = (s: ProjectSnapshot | null) => (isBusy(s) ? `"${s!.job!.t
 
 const SENDS: Partial<Record<JobKind, [string, string]>> = {
   read: ['Read the whole book', 'The full story text, in order, a section at a time. Later requests send the notes made so far and the passages they rest on.'],
+  crosscheck: ['Check the readings', 'The readings to test, their passages, and the notes made about the whole book.'],
   study: ['First findings by the five agents', 'The reading records and the story text, once for each agent. A book too long for one request is sent as selected passages.'],
   agents: ['Run the five editorial agents', 'For each agent and each round: the full screenplay, the story bible, the approved plan, your decisions and the book text behind the scenes. Corrections send the scenes concerned and their passages.'],
   agentReview: ['Review by one agent', 'The full screenplay, the story bible, the approved plan, your decisions and the book text behind the scenes.'],
@@ -165,9 +166,32 @@ const SENDS: Partial<Record<JobKind, [string, string]>> = {
   continuity: ['Update continuity notes', 'The scene as it now stands and the notes from earlier scenes.'],
 };
 
+export const canResume = (s: ProjectSnapshot | null) => !!s?.job && ['paused', 'stopped', 'failed', 'interrupted'].includes(s.job.status);
+
+/** What is known about a request that was cut off, in plain words. */
+export function uncertainText(r: AiRequest) {
+  const had = r.accepted ? `The service had started on it${r.chars ? ` and ${r.chars.toLocaleString('en-US')} characters had arrived` : ''}, so it was probably charged for.` : 'It is not known whether the service had started on it, so it may have been charged for.';
+  return `${had} ${r.cost == null ? 'No price is set, so the app cannot estimate the cost.' : `The app has counted $${r.cost < 0.01 ? r.cost.toFixed(4) : r.cost.toFixed(2)} for it as an estimate.`}`;
+}
+/** Nothing that may already be paid for is asked a second time before the user has been told. */
+export async function askAgain(): Promise<boolean> {
+  const list = state.snap?.recovery.uncertain ?? [];
+  if (!list.length) return true;
+  const a = await question({
+    title: list.length === 1 ? `Ask "${list[0].label}" again?` : `Ask ${list.length} requests again?`,
+    body: `${list.map((r) => `${list.length > 1 ? `${r.label}: ` : ''}${uncertainText(r)}`).join(' ')} A request like this cannot be looked up afterwards, so check your account page with the service if you want to be sure. Asking again starts the answer over and is a new charge. Finished steps are not asked again.`,
+    confirm: 'Ask again',
+  });
+  return a !== null && !!(await act(() => engine.acceptRetry(state.snap!.meta.id)));
+}
+export async function resume() {
+  if (await askAgain()) await act(() => engine.resumeJob(state.snap!.meta.id));
+}
+
 /** AI work always goes through a dialog that shows what is sent, to whom, and the likely cost. */
 export async function launch(kind: JobKind, args: Record<string, unknown> = {}, title?: string) {
   if (!(await mayLeave())) return;
+  if (!(await askAgain())) return;
   const [t, sends] = SENDS[kind]!;
   set({ launch: { kind, args, title: title ?? t, sends } });
 }

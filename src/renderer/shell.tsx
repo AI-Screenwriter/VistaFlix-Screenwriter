@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { Estimate } from '../engine/estimate';
 import type { Paragraph, StageKey } from '../shared/types';
-import { act, busyWhy, engine, get, go, set, use, useSnap, type View } from './store';
+import { act, busyWhy, engine, get, go, resume, set, use, useSnap, type View } from './store';
 import { Btn, Check, clock, count, Dialog, money, Notices, QuestionDialog, usePlace } from './ui';
 import { AgentsView } from './views/agents';
 import { BibleView } from './views/bible';
@@ -11,16 +11,17 @@ import { Library } from './views/library';
 import { Overview } from './views/overview';
 import { PlanView } from './views/plan';
 import { Reader } from './views/reader';
+import { RecoveryView } from './views/recovery';
 import { Readings } from './views/readings';
 import { ReviewView } from './views/review';
 import { ScriptView } from './views/script';
 import { SettingsView } from './views/settings';
 
 const VIEWS: Record<View, () => React.ReactNode> = {
-  library: Library, settings: SettingsView, overview: Overview, import: ImportView, reader: Reader, readings: Readings, bible: BibleView, plan: PlanView, script: ScriptView, review: ReviewView, agents: AgentsView, export: ExportView,
+  library: Library, settings: SettingsView, overview: Overview, recovery: RecoveryView, import: ImportView, reader: Reader, readings: Readings, bible: BibleView, plan: PlanView, script: ScriptView, review: ReviewView, agents: AgentsView, export: ExportView,
 };
 const NAV: { key: View; label: string; stage?: StageKey }[] = [
-  { key: 'overview', label: 'Overview' }, { key: 'import', label: 'Book import', stage: 'source' }, { key: 'reader', label: 'Source reader' }, { key: 'readings', label: 'Interpretation', stage: 'reading' },
+  { key: 'overview', label: 'Overview' }, { key: 'recovery', label: 'Progress and recovery' }, { key: 'import', label: 'Book import', stage: 'source' }, { key: 'reader', label: 'Source reader' }, { key: 'readings', label: 'Interpretation', stage: 'reading' },
   { key: 'bible', label: 'Story bible', stage: 'bible' }, { key: 'plan', label: 'Adaptation plan', stage: 'plan' }, { key: 'script', label: 'Screenplay', stage: 'draft' }, { key: 'review', label: 'Continuity and review', stage: 'review' }, { key: 'agents', label: 'Editorial agents', stage: 'agents' }, { key: 'export', label: 'Export' },
 ];
 const STATE = { locked: 'not available yet', ready: 'ready to start', partial: 'partly done', attention: 'needs you', done: 'done' } as const;
@@ -95,12 +96,13 @@ function JobBar() {
         <div className="job-nums">
           {job.total ? <span>{count(job.done)} of {count(job.total)} steps</span> : on ? <span title="The number of steps is not known yet">Length not known yet</span> : null}
           {on && job.received > 0 && <span>{count(job.received)} characters received</span>}
+          {(job.sent ?? 0) + (job.reused ?? 0) > 0 && <span title="Answers already saved are used again and cost nothing">{count(job.sent ?? 0)} sent, {count(job.reused ?? 0)} reused</span>}
           <span>{clock(elapsed)}</span>
         </div>
         <div className="row">
           {on && <Btn small why={job.status === 'pausing' ? 'It pauses once the request in progress has finished and been saved. An AI answer cannot be held halfway.' : undefined} title="Finishes the request in progress, saves it, then waits" onClick={() => act(() => engine.pauseJob(id))}>Pause</Btn>}
           {on && <Btn small title="Stops now. The request in progress is dropped and may still be billed. Finished steps are kept." onClick={() => act(() => engine.stopJob(id))}>Stop now</Btn>}
-          {['paused', 'stopped', 'failed', 'interrupted'].includes(job.status) && <Btn small kind="primary" testid="resume" onClick={() => act(() => engine.resumeJob(id))}>Resume</Btn>}
+          {['paused', 'stopped', 'failed', 'interrupted'].includes(job.status) && <Btn small kind="primary" testid="resume" onClick={() => resume()}>Resume</Btn>}
           <Btn small kind="quiet" pressed={open} onClick={() => setOpen(!open)}>Messages{job.log.length ? ` (${job.log.length})` : ''}</Btn>
           {!on && <Btn small kind="quiet" onClick={() => act(() => engine.dismissJob(id))}>Close</Btn>}
         </div>

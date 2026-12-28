@@ -1,14 +1,16 @@
 import type { AgentKey, AgentProposal, Alternative, Basis, SourceRef } from '../../shared/types';
 import { AGENTS, agentName, agentShort } from '../../shared/agents';
 import { ask, inputBudget, type Ctx } from '../ai/ask';
-import { block, bookText, EDITOR } from '../ai/prompts';
+import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { BASES, bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
+import { finish } from '../checkpoints';
 import { recordsText } from '../pipeline/bible';
 import { around } from '../pipeline/crosscheck';
 import { honest, unreadParagraphs } from '../pipeline/read';
 import { scopeNote, type Project } from '../project';
 import { now, tokens, uniq, UserError } from '../util';
 import { PANEL, roleText } from './roles';
+import { decisionsText } from './state';
 
 type R = { pid: string; quote: string }[];
 
@@ -53,34 +55,40 @@ function material(ctx: Ctx): { text: string; saw: 'whole' | 'passages' } {
   return { text: `${block('records', rec)}\n\nSelected original passages. The whole text does not fit in one request:\n${bookText(some)}`, saw: 'passages' };
 }
 
+const STUDY = () => `${EDITOR}\n\n${PANEL}\n\nThe book has been read in full and nothing has been planned yet. Study it from your own specialty. Report what you find, propose the adaptation choices your specialty calls for, and say what stays open. Give at least one proposal, and real alternatives for every significant one. A proposal is an idea for the film and never a fact about the book.`;
+learn('study', () => [STUDY(), studySchema]);
+
+const CHALLENGE = () => `${EDITOR}\n\nYou are one of five specialist editors working on the same adaptation. Each of you studied the book alone. You are now shown what the other four propose. Test every proposal against the original passages and against your own specialty. Object where the film would be worse or the reading is wrong. Do not object for form's sake, and do not agree to keep the peace. There is no vote: one well-supported objection is enough to stop a proposal.`;
+learn('challenge', () => [CHALLENGE(), replySchema]);
+
 /**
  * Step one of the panel. Each agent studies the book alone and its answer is saved before the next is asked,
  * and no request carries another agent's view. Only when all five are in does each see the others' proposals.
  */
-export async function studyBook(ctx: Ctx, fresh = false): Promise<void> {
+export async function studyBook(ctx: Ctx): Promise<void> {
   const { project, progress } = ctx;
   if (unreadParagraphs(project).length || !project.records.crossCheckedAt) throw new UserError('The book has not been fully read and cross-checked yet.', 'Finish reading the book first.');
   const st = project.agents;
-  if (fresh && (st.studiedAt || !st.studies.length)) {
-    st.studies = [];
-    st.challenged = [];
-    st.proposals = [];
-    st.questions = st.questions.filter((q) => q.stage !== 'study' || q.answer);
-    delete st.studiedAt;
-    await project.save('agents');
-  }
+  const redo = (id: string) => !!st.redo?.includes(id);
+  const did = (id: string) => {
+    if (st.redo) st.redo = st.redo.filter((x) => x !== id);
+    finish(ctx, id);
+  };
+  // What the user has already settled is shown to an agent that studies the book again. A first study has none.
+  const settled = st.questions.some((q) => q.answer) ? `\n\n${decisionsText(project)}\nThese are settled. Do not propose the opposite unless you can quote a passage that nobody has considered.` : '';
   const total = AGENTS.length * 2;
   const m = material(ctx);
   if (m.saw === 'passages') progress.log('The whole text does not fit in one request, so the agents work from the records and selected passages.', 'warn');
   for (const [i, a] of AGENTS.entries()) {
-    if (st.studies.some((s) => s.agent === a.key)) continue;
+    const id = `study:${a.key}`;
+    if (st.studies.some((s) => s.agent === a.key) && !redo(id)) continue;
     progress.step('Independent first findings', a.name, i, total);
     const v = await ask<StudyAnswer>(ctx, {
-      stage: 'study', agent: a.key, label: `First findings: ${a.short}`, schema: studySchema, maxTokens: 24_000,
-      system: `${EDITOR}\n\n${PANEL}\n\nThe book has been read in full and nothing has been planned yet. Study it from your own specialty. Report what you find, propose the adaptation choices your specialty calls for, and say what stays open. Give at least one proposal, and real alternatives for every significant one. A proposal is an idea for the film and never a fact about the book.`,
+      stage: 'study', step: id, agent: a.key, label: `First findings: ${a.short}`, schema: studySchema, maxTokens: 24_000,
+      system: STUDY(),
       parts: [
         { text: m.text, cache: true },
-        { text: `${roleText(a.key)}\n\n${scopeNote(project) ? 'Only part of the book is supplied. Judge this part. For anything that depends on chapters you have not been given, such as the whole structure, the arc or the ending, do not guess: list it under questions with needs_later_source true.' : 'The whole book is supplied, so needs_later_source is false throughout.'}\n\nGive your findings now.` },
+        { text: `${roleText(a.key)}\n\n${scopeNote(project) ? 'Only part of the book is supplied. Judge this part. For anything that depends on chapters you have not been given, such as the whole structure, the arc or the ending, do not guess: list it under questions with needs_later_source true.' : 'The whole book is supplied, so needs_later_source is false throughout.'}${settled}\n\nGive your findings now.` },
       ],
       check: (x) => [
         ...(x.findings.length ? [] : ['There are no findings.']), ...(x.proposals.length ? [] : ['There are no proposals.']),
@@ -89,6 +97,12 @@ export async function studyBook(ctx: Ctx, fresh = false): Promise<void> {
         ...x.questions.flatMap((q) => badRefs(project, `"${q.question.slice(0, 60)}"`, q.refs)),
       ],
     });
+    // Only now do the agent's earlier findings give way, together with its proposals that nobody has decided on.
+    const kept = new Set(st.questions.filter((q) => q.answer && q.proposal).map((q) => q.proposal));
+    const gone = st.proposals.filter((x) => x.agent === a.key && !kept.has(x.id)).map((x) => x.id);
+    st.proposals = st.proposals.filter((x) => !gone.includes(x.id));
+    st.questions = st.questions.filter((q) => q.answer || !q.proposal || !gone.includes(q.proposal));
+    st.studies = st.studies.filter((x) => x.agent !== a.key);
     st.studies.push({
       agent: a.key, at: now(), summary: v.summary, saw: m.saw,
       findings: v.findings.map((f) => { const r = check(project, f.refs); return { point: f.point, basis: honest(f.basis, r), refs: r, matters: f.matters }; }),
@@ -98,17 +112,26 @@ export async function studyBook(ctx: Ctx, fresh = false): Promise<void> {
       id: project.nextId('AP'), agent: a.key, topic: q.topic, choice: q.choice, reason: q.reason, refs: check(project, q.refs), gained: q.gained, lost: q.lost, preservedBy: q.preserved_by,
       bookScenes: uniq(q.book_scenes), significant: q.significant, alternatives: q.alternatives, replies: [], status: 'open',
     });
-    await project.save('agents');
+    st.studies.sort((x, y) => AGENTS.findIndex((k) => k.key === x.agent) - AGENTS.findIndex((k) => k.key === y.agent));
+    did(id);
+    await project.save('agents', 'checkpoints', 'requests');
   }
 
   // Now, and only now, each agent is shown what the other four propose.
   for (const [i, a] of AGENTS.entries()) {
-    if (st.challenged.includes(a.key)) continue;
+    const id = `challenge:${a.key}`;
+    const decided = new Set(st.questions.filter((q) => q.answer && q.proposal).map((q) => q.proposal));
+    // Only proposals this agent has not answered yet, unless the user asked for all of its replies again.
+    const others = st.proposals.filter((x) => x.agent !== a.key && !decided.has(x.id) && (redo(id) ? x.status !== 'withdrawn' : x.status === 'open' && !x.replies.some((r) => r.agent === a.key)));
+    if (!others.length) {
+      if (!st.challenged.includes(a.key)) st.challenged.push(a.key);
+      if (redo(id)) did(id);
+      continue;
+    }
     progress.step('Challenging each other\'s proposals', a.name, AGENTS.length + i, total);
-    const others = st.proposals.filter((x) => x.agent !== a.key);
     const v = await ask<ReplyAnswer>(ctx, {
-      stage: 'study', agent: a.key, label: `Challenge: ${a.short}`, schema: replySchema, maxTokens: 16_000,
-      system: `${EDITOR}\n\nYou are one of five specialist editors working on the same adaptation. Each of you studied the book alone. You are now shown what the other four propose. Test every proposal against the original passages and against your own specialty. Object where the film would be worse or the reading is wrong. Do not object for form's sake, and do not agree to keep the peace. There is no vote: one well-supported objection is enough to stop a proposal.`,
+      stage: 'study', step: id, agent: a.key, label: `Challenge: ${a.short}`, schema: replySchema, maxTokens: 16_000,
+      system: CHALLENGE(),
       parts: [
         { text: m.text, cache: true },
         { text: `${roleText(a.key)}\n\n${block('proposals', others.map((x) => `${x.id} by ${agentName(x.agent)}, on ${x.topic}: ${x.choice} Because: ${x.reason} (${x.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ')}) Gained: ${x.gained} Lost: ${x.lost} Preserved by: ${x.preservedBy}`).join('\n'))}\n\nReply to every proposal once.` },
@@ -120,15 +143,27 @@ export async function studyBook(ctx: Ctx, fresh = false): Promise<void> {
         ...x.replies.flatMap((r) => badRefs(project, r.proposal, r.refs)),
       ],
     });
-    for (const r of v.replies) st.proposals.find((x) => x.id === r.proposal)!.replies.push({ agent: a.key, stance: r.stance, kind: r.kind, reason: r.reason, refs: check(project, r.refs), alternative: r.alternative });
-    st.challenged.push(a.key);
-    await project.save('agents');
+    for (const r of v.replies) {
+      const x = st.proposals.find((y) => y.id === r.proposal)!;
+      const before = x.replies.find((y) => y.agent === a.key);
+      x.replies = [...x.replies.filter((y) => y !== before), { agent: a.key, stance: r.stance, kind: r.kind, reason: r.reason, refs: check(project, r.refs), alternative: r.alternative }];
+      // A changed mind reopens the matter. An answer that stays the same does not.
+      if (x.status !== 'open' && before?.stance !== r.stance) {
+        x.status = 'open';
+        delete x.outcome;
+        st.questions = st.questions.filter((q) => q.answer || q.proposal !== x.id);
+      }
+    }
+    if (!st.challenged.includes(a.key)) st.challenged.push(a.key);
+    did(id);
+    await project.save('agents', 'checkpoints', 'requests');
   }
   for (const x of st.proposals.filter((y) => y.status === 'open')) {
     await settleProposal(ctx, x);
     await project.save('agents');
   }
   st.studiedAt = now();
+  delete st.redo;
   await project.save('agents');
   progress.step('Independent first findings', 'Finished', total, total);
 }
@@ -171,7 +206,7 @@ export async function sourceCheck(ctx: Ctx, d: { owner: AgentKey; claim: string;
   const cited = uniq(d.refs.map((r) => r.pid));
   const passages = uniq([...around(project, cited, 3), ...project.search(`${d.claim} ${d.objection}`, 8)]).sort((a, b) => project.position(a.id) - project.position(b.id));
   const a = await ask<{ ruling: Ruling['ruling']; reason: string; refs: R; confidence: number }>(ctx, {
-    stage: 'agents', agent: d.owner, label: `Source check: ${agentShort(d.owner)}`, schema: rulingSchema, maxTokens: 8000,
+    stage: 'agents', step: 'source-check', agent: d.owner, label: `Source check: ${agentShort(d.owner)}`, schema: rulingSchema, maxTokens: 8000,
     system: `${EDITOR}\n\nYou made a claim about this book and a colleague disputes it. Read the original passages again and decide only on what they say. Withdraw the claim if they do not support it. Keep it if they do, however many people disagree. If the text honestly supports both, say it is unsettled.`,
     parts: [{ text: `${roleText(d.owner)}\n\nThe original passages:\n${bookText(passages)}\n\n${block('your_claim', d.claim)}\n${block('the_objection', d.objection)}` }],
     check: (v) => [...badRefs(project, 'The ruling', v.refs), ...(v.ruling !== 'unsettled' && !v.refs.length ? ['Quote the passage that decides it.'] : [])],

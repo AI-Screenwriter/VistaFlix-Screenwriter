@@ -1,7 +1,8 @@
 import type { Alternative, Brief, Plan, PlanItem, Treatment } from '../../shared/types';
 import { AnswerRejected, ask, type Ctx } from '../ai/ask';
-import { block, EDITOR } from '../ai/prompts';
+import { block, EDITOR, learn } from '../ai/prompts';
 import { bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
+import { finish } from '../checkpoints';
 import type { Project } from '../project';
 import { now, sha, stable, uniq, UserError, words } from '../util';
 import { decisionsText, openQuestions, studiesText } from '../agents/state';
@@ -26,13 +27,16 @@ const bookFacts = (p: Project) => {
   return `The book is "${p.book!.title}"${p.book!.author ? ` by ${p.book!.author}` : ''}, ${n.toLocaleString('en-US')} words, ${p.records.scenes.length} scenes and connecting passages.`;
 };
 
+const BRIEF = () => `${EDITOR}\n\nRecommend an adaptation brief. Judge the runtime from the dramatic material, not from a standard length. A short story may not sustain a feature; if so, say what length it does sustain and what stretching it would cost. A long novel may need more than two hours or real cuts; say which. The user will make the final choices.`;
+learn('brief', () => [BRIEF(), briefSchema]);
+
 export async function recommendBrief(ctx: Ctx): Promise<void> {
   const { project, progress } = ctx;
   if (!project.bible) throw new UserError('Build the story bible first.');
   progress.step('Recommending an adaptation brief', project.book!.title, 0, 1);
   const a = await ask<BriefAnswer>(ctx, {
     stage: 'brief', label: 'Adaptation brief', schema: briefSchema, maxTokens: 12_000,
-    system: `${EDITOR}\n\nRecommend an adaptation brief. Judge the runtime from the dramatic material, not from a standard length. A short story may not sustain a feature; if so, say what length it does sustain and what stretching it would cost. A long novel may need more than two hours or real cuts; say which. The user will make the final choices.`,
+    system: BRIEF(),
     parts: [{ text: `${bookFacts(project)}\n${block('bible', bibleText(project.bible))}${studiesText(project, true)}` }],
     check: (v) => (v.runtime < v.runtime_min || v.runtime > v.runtime_max || v.runtime_min < 1 ? ['The recommended runtime must lie within its own range.'] : []),
   });
@@ -41,7 +45,8 @@ export async function recommendBrief(ctx: Ctx): Promise<void> {
   project.brief = old?.confirmedAt ? { ...old, recommendation } : {
     runtime: Math.round(a.runtime), audience: a.audience, genre: a.genre, tone: a.tone, fidelity: a.fidelity, boundaries: a.boundaries, scope: a.scope, essentials: a.essentials, recommendation,
   };
-  await project.save('brief');
+  finish(ctx, 'brief');
+  await project.save('brief', 'checkpoints', 'requests');
   progress.step('Recommending an adaptation brief', 'Finished', 1, 1);
 }
 
@@ -108,6 +113,9 @@ const omissionItem = (p: Project, x: OmissionAnswer, sequence: string, id: strin
   id, sequence, treatment: 'omitted', heading: x.title, whatHappens: x.what_is_left_out, dramaticPurpose: '', emotionalPurpose: '', innerToOuter: '', characters: [], minutes: 0, decision: 'pending', note: '', ...toItem(p, x),
 });
 
+const STRUCTURE = () => `${EDITOR}\n\n${PLAN_RULES}\n\nFirst decide the shape of the film as an ordered list of sequences. Place every book scene in the sequence that will use it, or under left_out. The minutes should add up to about the target runtime.`;
+learn('plan', () => [STRUCTURE(), structureSchema]);
+
 export async function buildPlan(ctx: Ctx): Promise<void> {
   const { project, progress } = ctx;
   if (!project.bible?.confirmedAt) throw new UserError('Review and confirm the story bible first.');
@@ -121,7 +129,7 @@ export async function buildPlan(ctx: Ctx): Promise<void> {
   progress.step('Planning the adaptation', 'Overall structure', 0, null);
   const st = await ask<StructureAnswer>(ctx, {
     stage: 'plan', label: 'Overall structure', schema: structureSchema, maxTokens: 24_000,
-    system: `${EDITOR}\n\n${PLAN_RULES}\n\nFirst decide the shape of the film as an ordered list of sequences. Place every book scene in the sequence that will use it, or under left_out. The minutes should add up to about the target runtime.`,
+    system: STRUCTURE(),
     parts: [{ text: shared, cache: true }, { text: block('scenes_of_the_book', serialScenes(project)) }],
     check: (v) => {
       const used = new Set([...v.sequences.flatMap((s) => s.book_scenes), ...v.left_out]);
@@ -185,7 +193,8 @@ export async function buildPlan(ctx: Ctx): Promise<void> {
   for (const x of plan.omissions) x.id = project.nextId('OM');
   if (project.plan) await project.backup('before new plan');
   project.plan = plan;
-  await project.save('plan');
+  finish(ctx, 'plan');
+  await project.save('plan', 'checkpoints', 'requests');
   progress.step('Planning scenes', 'Finished', total, total);
 }
 
@@ -199,7 +208,7 @@ export async function reworkItem(ctx: Ctx, id: string, instruction: string): Pro
   const omission = old.treatment === 'omitted';
   const outline = plan.scenes.map((s) => `${s.id}${s.id === id ? ' (THIS ONE)' : ''} ${s.heading}: ${s.whatHappens}`).join('\n');
   const run = (check: (v: SceneAnswer | OmissionAnswer) => string[]) => ask<SceneAnswer | OmissionAnswer>(ctx, {
-    stage: 'plan', label: `Rework ${id}`, schema: omission ? omissionSchema : sceneSchema, check, maxTokens: 12_000,
+    stage: 'plan', step: `rework:${id}`, label: `Rework ${id}`, schema: omission ? omissionSchema : sceneSchema, check, maxTokens: 12_000,
     system: `${EDITOR}\n\n${PLAN_RULES}\n\nRework one item of the plan as the user asks. Follow the instruction even where you would have chosen otherwise, and state its real cost. Under consequences, name other scenes that will have to change.`,
     parts: [
       { text: `${bookFacts(project)}\n${block('brief', briefText(project.brief!))}\n${block('bible', bibleText(project.bible!))}\n${decisionsText(project)}`, cache: true },

@@ -4,7 +4,9 @@ import type { AddressInfo } from 'node:net';
 /** What the app sent, reduced to what tests need. */
 export interface Seen { system: string; text: string; schema: Record<string, any>; key: string }
 export type Responder = (r: Seen, n: number) => unknown | Promise<unknown>;
-export class Fail { constructor(readonly status: number, readonly message = 'test failure') {} }
+export class Fail { constructor(readonly status: number, readonly message = 'test failure', readonly retry = false) {} }
+/** Sends the beginning of an answer, then breaks the connection, or leaves it hanging. */
+export class Cut { constructor(readonly text: string, readonly how: 'drop' | 'hang' = 'drop') {} }
 /** Sends this exact text and stop reason instead of a JSON answer. */
 export class Raw { constructor(readonly text: string, readonly stop = 'end_turn') {} }
 
@@ -35,11 +37,12 @@ export async function fakeService(respond: Responder) {
         if (a instanceof Fail) {
           res.statusCode = a.status;
           res.setHeader('content-type', 'application/json');
-          res.setHeader('x-should-retry', 'false');
+          if (!a.retry) res.setHeader('x-should-retry', 'false');
+          else res.setHeader('retry-after', '0.01');
           res.end(JSON.stringify({ type: 'error', error: { type: 'test', message: a.message } }));
           return;
         }
-        const text = a instanceof Raw ? a.text : JSON.stringify(a);
+        const text = a instanceof Raw || a instanceof Cut ? a.text : JSON.stringify(a);
         const stop = a instanceof Raw ? a.stop : 'end_turn';
         res.setHeader('content-type', 'text/event-stream');
         const usage = { input_tokens: Math.ceil((s.system.length + s.text.length) / 4), output_tokens: Math.ceil(text.length / 4) };
@@ -54,6 +57,10 @@ export async function fakeService(respond: Responder) {
         ev('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: b.model, content: [], stop_reason: null, stop_sequence: null, usage: { ...usage, output_tokens: 1 } } });
         ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
         for (let i = 0; i < text.length; i += 4000) ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: text.slice(i, i + 4000) } });
+        if (a instanceof Cut) {
+          if (a.how === 'drop') setTimeout(() => res.destroy(), 60);
+          return;
+        }
         ev('content_block_stop', { index: 0 });
         ev('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: usage.output_tokens } });
         ev('message_stop', {});
@@ -64,6 +71,8 @@ export async function fakeService(respond: Responder) {
       }
     });
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }) };
+  await new Promise<void>((r) => server.listen(0, '0.0.0.0', r));
+  const { port } = server.address() as AddressInfo;
+  // The second address reaches the same server, but the app takes only 127.0.0.1 for a model on this computer.
+  return { url: `http://127.0.0.1:${port}`, remote: `http://127.0.0.2:${port}`, seen, close: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }) };
 }

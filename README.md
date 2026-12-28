@@ -6,7 +6,7 @@ The app never calls a draft complete because it is long or well formatted. "Comp
 
 ## Install
 
-1. Get `VistaFlix-Screenwriter-Setup-1.1.0.exe`. Each run of the **Windows installer** workflow, under Actions, keeps one as an artifact.
+1. Get `VistaFlix-Screenwriter-Setup-1.2.0.exe`. Each run of the **Windows installer** workflow, under Actions, keeps one as an artifact.
 2. Run it and choose a folder. It installs for your Windows account and needs no administrator rights.
 3. The installer is not signed with a publisher certificate, so Windows SmartScreen may say it protected your PC. Select **More info**, then **Run anyway**, if you got the file from this repository.
 4. Open the app, go to **Settings**, choose the AI service and save your key.
@@ -44,7 +44,7 @@ They are five roles, not five subscriptions. One service and one model answer fo
 2. A dispute about a fact goes back to the original passages. A dispute of taste goes to you. Nothing is settled by a vote.
 3. Each scene is written by the agent it suits best, by a fixed rule.
 4. All five review one numbered revision separately, through the same ten-area checklist. A serious objection has to quote the script or the book, and the app looks the quotation up.
-5. Corrections are kept small. Any change to the script, plan, brief, bible or a decision ends every earlier approval, and all five read again.
+5. Corrections are kept small. A change to the script, plan, brief, bible or a decision ends the five approvals. All five then read the new revision and judge the scenes the change touches. Their judgment of the other scenes is kept.
 6. The run ends when all five approve the same revision, when something needs you, or at your limit on rounds, spending or requests. Then the app names the open issues and the decision to take first.
 
 An agent cannot approve while its own serious issue is open. Agreement is an editorial check, not proof that a script is perfect: the five share a model, so they can share a blind spot.
@@ -52,6 +52,21 @@ An agent cannot approve while its own serious issue is open. Agreement is an edi
 Each round is at least five requests that carry the whole script and, where it fits, the book. The limits at first are 3 rounds, $15 and 60 requests for each run, and you can change them.
 
 If you supply only part of a book, the agents judge that part. Anything that depends on the rest is marked "Needs later source material".
+
+## Checkpoints and the shared review ledger
+
+Every finished step is saved when it finishes: each passage read, each agent's study, replies and reviews, each scene, correction and decision. Files that belong together are written through a journal, so a crash leaves all of a save or none of it. **Progress and recovery** lists the steps as done, interrupted, failed, outdated or next, with the reason.
+
+- **Nothing is asked twice by accident.** An answer is saved under the exact question it answers. Resuming uses saved answers and sends only what is missing.
+- **A change marks what depends on it.** Editing a passage has that passage read again, and only the readings that rest on it tested again. Later steps are marked outdated, and you choose to do them again or keep them. A new model or effort level is noted but does not discard finished work.
+- **A request that was cut off is not repeated silently.** Each request is recorded before it leaves. If the line drops or the app dies, the service may already have charged for it, and requests of this kind cannot be looked up afterwards. The app says what it knows, counts an estimate against your limit, and waits for your agreement. It retries by itself only after a clear refusal.
+- **Unfinished text is kept apart.** You can read what had arrived. The app never uses it as an answer.
+
+The agents share one ledger. Each issue has an id, the passages and scenes it concerns, who raised it, what was proposed and answered, how it was settled and why, and the revisions involved. Every agent is given it before objecting or revising, except for what the others have just said about the revision it is reading, so that five reviews stay five opinions.
+
+- Two agents with the same concern share one issue, and each has to confirm that it is solved.
+- A settled issue is reopened only for a passage not considered before, a change to the scenes, a contradiction or a new decision by you. The app checks that the ground is real. Earlier agreement never outranks the book.
+- A correction that would bring back an earlier version or undo a settled issue goes to you. So does an issue after two failed corrections, a third reopening or the last round.
 
 ## Build it yourself
 
@@ -63,7 +78,7 @@ npm run dev         # run from source
 npm test            # engine tests
 npm run build       # build the app
 npm run test:app    # drive the real window from import to export
-npm run dist        # write dist\VistaFlix-Screenwriter-Setup-1.1.0.exe
+npm run dist        # write dist\VistaFlix-Screenwriter-Setup-1.2.0.exe
 ```
 
 `npm run example` rebuilds the bundled example by running the real engine over prepared answers. `npm run licenses` refreshes [THIRD-PARTY.md](THIRD-PARTY.md). Exact versions of every dependency are in `package-lock.json`.
@@ -78,15 +93,16 @@ Electron, TypeScript and React. The hard parts of this app are document formats 
 | --- | --- |
 | `src/engine/ingest` | EPUB, DOCX, TXT and PDF readers, OCR, chapter detection, coverage checks |
 | `src/engine/ai` | The service interface, prompts, answer checking, retries, saved answers |
+| `src/engine/checkpoints.ts`, `requests.ts` | What is finished, outdated or next, and the record of every request |
 | `src/engine/pipeline` | Reading, cross-check, story bible, plan, drafting, continuity, review and revision |
-| `src/engine/agents` | The five roles, their separate studies, disputes, reviews, corrections and the agreement check |
+| `src/engine/agents` | The five roles, their separate studies, disputes, reviews, corrections, the shared ledger and the agreement check |
 | `src/engine/screenplay`, `exports` | Page layout and the PDF, DOCX, Fountain and FDX writers with their read-back checks |
 | `src/engine/status.ts` | The single place that decides how finished a project is |
 | `src/main`, `src/preload` | The window, Windows dialogs, key encryption, and the short list of calls the window may make |
 | `src/renderer` | The interface |
 | `test`, `example` | Tests with a local stand-in for the AI service, and the example's source and prepared answers |
 
-A project is a folder of JSON files written atomically, plus the original book, versions, backups and exports. To support another AI service, add a class beside the two in `src/engine/ai/provider.ts`.
+A project is a folder of JSON files written atomically through a journal, plus the original book, versions, backups and exports. To support another AI service, add a class beside the two in `src/engine/ai/provider.ts`.
 
 ## The example
 
@@ -94,13 +110,13 @@ A project is a folder of JSON files written atomically, plus the original book, 
 
 ## Test results
 
-Version 1.1.0, on GitHub's Windows Server machines, for every push:
+Version 1.2.0, on GitHub's Windows Server machines, for every push:
 
 | Checked | How |
 | --- | --- |
-| Engine | 58 tests, 17 of them for the agents: separate requests, quotations looked up, disputes, renewed review after any change, no approval over an open serious issue, limits, recovery after an interruption, and an export that matches the approved revision |
+| Engine | 77 tests. 17 cover the agents: separate requests, quotations looked up, disputes, no approval over an open serious issue, limits, and an export that matches the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, linked and reopened issues, circular corrections, escalation, and approvals after a change and after its undoing |
 | Installer | The real `.exe` installs, starts from its Start menu shortcut in its own window without a terminal, and uninstalls without touching projects |
-| Installed program | 19 steps in the real window, from import to export: key encryption, text recognition on a scanned page, the five agents, a decision, a correction, agreement, a forced shutdown and resume, dark mode and a small window |
+| Installed program | 20 steps in the real window, from import to export: key encryption, text recognition on a scanned page, a forced shutdown, the warning before a second charge, one chosen step done again, the five agents, a decision, a correction, agreement, the ledger, dark mode and a small window |
 | Exports | Each PDF, DOCX, Fountain and FDX file is read back and compared with the script |
 
 In all of these a local stand-in answers for the AI service. The **test-results** artifact of each run holds the screenshots.
@@ -109,6 +125,8 @@ In all of these a local stand-in answers for the AI service. The **test-results*
 
 - **No live AI run yet.** The connection code has been tested against a local server that speaks the same protocol, not against a paid service. The quality of what a live model writes, real costs and real timing are unproven.
 - **The Final Draft file has not been opened in Final Draft.** The app checks its structure and reads it back. Open one there before you rely on it.
+- The app cannot ask the service whether an interrupted request was charged. It estimates, and says so.
+- Whether two concerns are the same is judged by the agents and by matching words and quotations. Two wordings of one problem can still be listed twice.
 - The five agents share one model. Separate roles and requests reduce shared mistakes and do not remove them.
 - The installer is unsigned, so SmartScreen warns about it.
 - Text recognition reads printed English. Handwriting and other languages are not supported.

@@ -1,8 +1,9 @@
 import type { Basis, Bible, BibleEntry, BibleSection, Records } from '../../shared/types';
 import { BIBLE_SECTIONS } from '../../shared/labels';
 import { ask, inputBudget, type Ctx } from '../ai/ask';
-import { block, bookText, EDITOR } from '../ai/prompts';
+import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { BASES, list, obj, oneOf, refs, str } from '../ai/schema';
+import { finish } from '../checkpoints';
 import type { Project } from '../project';
 import { now, tokens, uniq, UserError } from '../util';
 import { studiesText } from '../agents/state';
@@ -27,6 +28,7 @@ const schemaFor = (sections: BibleSection[]) => obj({
     importance: oneOf(['essential', 'important', 'supporting']),
   })),
 });
+learn('bible', () => [RULES, GROUPS.map((g) => g.task)]);
 const SCHEMAS = new Map(GROUPS.map((g) => [g, schemaFor(g.sections)]));
 
 const RULES = `You are building the story bible from the records of a complete reading. The bible describes the book only. Do not suggest changes for the film.
@@ -99,7 +101,8 @@ export async function buildBible(ctx: Ctx): Promise<void> {
     }
   }
   mergeBible(project, made);
-  await project.save('bible', 'flags');
+  finish(ctx, 'bible');
+  await project.save('bible', 'flags', 'checkpoints', 'requests');
   progress.step('Building the story bible', 'Finished', GROUPS.length, GROUPS.length);
 }
 

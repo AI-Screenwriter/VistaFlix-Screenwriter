@@ -1,4 +1,5 @@
 import type { Paragraph } from '../../shared/types';
+import { sha, stable } from '../util';
 
 /** Shared by every stage. */
 export const EDITOR = `You are a book-to-screen adaptation writer and a critical story editor working inside a desktop application. You are careful, specific and candid. You work from the text in front of you.
@@ -21,3 +22,13 @@ export function bookText(paragraphs: Paragraph[], tag = 'book_text'): string {
 }
 
 export const block = (tag: string, body: string) => `<${tag}>\n${body.trim() || '(none)'}\n</${tag}>`;
+
+/** The fixed instructions of each kind of step, so the app can tell when an update has changed them. */
+const lessons = new Map<string, () => unknown>();
+const hashes = new Map<string, string>();
+export const learn = (kind: string, what: () => unknown) => { lessons.set(kind, what); };
+export function promptHash(kind: string): string {
+  let h = hashes.get(kind);
+  if (h === undefined) hashes.set(kind, (h = lessons.has(kind) ? sha(stable(lessons.get(kind)!()), 16) : ''));
+  return h;
+}

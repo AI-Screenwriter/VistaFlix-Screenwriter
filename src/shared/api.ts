@@ -5,7 +5,7 @@ export const CALLABLE = [
   'getSettings', 'saveSettings', 'setKey', 'clearKey', 'testConnection', 'library', 'createProject', 'openExample', 'openProjectFile', 'snapshot', 'renameProject', 'setSpendLimit',
   'chapter', 'paragraphs', 'search', 'editParagraph', 'setIncluded', 'setBookDetails', 'renameChapter', 'resolveIssue', 'decideInterpretation', 'saveEntry', 'deleteEntry', 'confirmBible',
   'saveBrief', 'savePlanItem', 'decide', 'moveScene', 'addScene', 'removeScene', 'waive', 'approvePlan', 'saveScene', 'restoreVersion', 'confirmScene', 'setFinding', 'acceptRevision', 'rejectRevision', 'answerQuestion', 'setIssueAside', 'setAgentLimits',
-  'backup', 'backups', 'restoreBackup', 'estimate', 'consent', 'startJob', 'lastExport', 'pauseJob', 'stopJob', 'resumeJob', 'dismissJob',
+  'backup', 'backups', 'restoreBackup', 'estimate', 'consent', 'startJob', 'lastExport', 'pauseJob', 'stopJob', 'resumeJob', 'dismissJob', 'acceptRetry', 'unfinished', 'keepStep',
 ] as const satisfies readonly (keyof App)[];
 
 type Name = (typeof CALLABLE)[number];

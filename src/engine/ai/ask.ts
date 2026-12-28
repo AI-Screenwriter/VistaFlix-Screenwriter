@@ -1,11 +1,11 @@
 import { Ajv, type ValidateFunction } from 'ajv';
-import path from 'node:path';
-import type { AgentKey, ProviderSettings } from '../../shared/types';
-import { readJson, writeJson } from '../files';
+import type { AgentKey, ProviderSettings, UsageEntry } from '../../shared/types';
+import { readJson } from '../files';
+import { answerFile, finishRequest, partialWriter, dropRequest, openRequest } from '../requests';
 import { scopeNote, type Project } from '../project';
 import { now, sha, stable, tokens, UserError } from '../util';
 import type { Progress } from '../ingest';
-import type { Provider, Request } from './provider';
+import { isLocal, providerHost, type Provider, type Request } from './provider';
 
 const ajv = new Ajv({ allErrors: true });
 const compiled = new WeakMap<object, ValidateFunction>();
@@ -37,6 +37,8 @@ export interface Ask<T> {
   maxTokens?: number;
   /** The editorial agent this question is put to. */
   agent?: AgentKey;
+  /** The checkpoint this answer belongs to. The stage itself when it is a single step. */
+  step?: string;
 }
 
 export const inputBudget = (s: ProviderSettings) => Math.max(4000, Math.floor((s.contextTokens - Math.min(s.maxOutputTokens, s.contextTokens / 3)) * 0.92));
@@ -56,11 +58,20 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
   const gen = project.meta.generations[q.stage] ?? 0;
   const part = scopeNote(project);
   const system = part ? `${q.system}\n\nThe user is adapting only part of this book, by choice. Treat the text you are given as all there is. Do not use what you may know about the rest of the book, do not invent what the missing chapters settle, and call a question that this part leaves open exactly that.` : q.system;
-  const key = sha(stable({ gen, system, parts: q.parts.map((p) => p.text), schema: q.schema }), 32);
-  const file = path.join(project.dir, 'calls', q.stage, `${key}.json`);
-  const saved = await readJson<{ answer: T }>(file).catch(() => null);
-  if (saved) return saved.answer;
-  progress.agent?.(q.agent ?? null);
+  const step = q.step ?? q.stage;
+  // Asking one step again must not touch the saved answers of the others.
+  const again = step === q.stage ? 0 : project.meta.generations[step] ?? 0;
+  const key = sha(stable({ gen, ...(again ? { again } : {}), system, parts: q.parts.map((p) => p.text), schema: q.schema }), 32);
+  const file = answerFile(project, q.stage, key);
+  const saved = await readJson<{ answer: T }>(file).catch(() => {
+    progress.log(`The saved answer for "${q.label}" is damaged, so it is asked for again.`, 'warn');
+    return null;
+  });
+  if (saved && 'answer' in saved) {
+    progress.reused?.(q.label);
+    return saved.answer;
+  }
+  progress.agent?.(q.agent ?? null, step);
 
   const size = tokens(system) + q.parts.reduce((n, p) => n + tokens(p.text), 0);
   if (size > inputBudget(settings)) {
@@ -82,17 +93,39 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
     if (limit > 0 && project.spent() >= limit) {
       throw new UserError(`This project has reached its spending limit of $${limit.toFixed(2)}.`, 'Raise the limit in the project settings, then resume. Finished work is saved.');
     }
-    const r = await ctx.provider.complete({
-      system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal, onOutput: (n) => progress.pulse?.(n),
+    const rec = await openRequest(project, {
+      key, stage: q.stage, step, label: q.label, ...(q.agent ? { agent: q.agent } : {}), host: providerHost(settings), model: settings.model, local: isLocal(settings),
+      input: size, rates: settings.priceInput === null || settings.priceOutput === null ? null : [settings.priceInput, settings.priceOutput],
     });
-    await project.addUsage({
+    progress.sent?.();
+    const partial = partialWriter(project, rec);
+    let out = false;
+    let r: Awaited<ReturnType<Provider['complete']>>;
+    try {
+      r = await ctx.provider.complete({
+        system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal,
+        onOutput: (t) => { partial.add(t); progress.pulse?.(rec.chars); },
+        onState: (state, about) => {
+          out = state !== 'refused';
+          if (state === 'accepted') Object.assign(rec, { accepted: true, ...(about?.requestId ? { requestId: about.requestId } : {}), ...(about?.input ? { input: about.input } : {}) });
+        },
+      });
+    } catch (e) {
+      await partial.end();
+      await dropRequest(project, rec, out, signal.aborted ? 'You stopped it.' : (e as Error).message);
+      throw e;
+    }
+    await partial.end();
+    const used: UsageEntry = {
       at: now(), stage: q.stage, label: q.label, ...(q.agent ? { agent: q.agent } : {}), provider: settings.kind, model: r.model,
-      input: r.input, cachedInput: r.cachedInput, cacheWrite: r.cacheWrite, output: r.output, cost: costOf(settings, r),
-    });
+      input: r.input, cachedInput: r.cachedInput, cacheWrite: r.cacheWrite, output: r.output, cost: costOf(settings, r), request: rec.id,
+    };
     if (r.stop === 'refused') {
+      await finishRequest(project, rec, used);
       throw new UserError(`The AI service declined to work on "${q.label}".`, 'This can happen with violent or explicit passages. Try another model in Settings, or adjust the content boundaries, then resume.');
     }
     if (r.stop === 'too-long') {
+      await finishRequest(project, rec, used);
       if (max < settings.maxOutputTokens) {
         max = settings.maxOutputTokens;
         progress.log(`The answer for "${q.label}" was cut off. Asking again with more room.`, 'warn');
@@ -113,9 +146,10 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
     }
     if (v) problems = q.check?.(v) ?? [];
     if (v && !problems.length) {
-      await writeJson(file, { at: now(), model: r.model, label: q.label, answer: v });
+      await finishRequest(project, rec, used, { at: now(), model: r.model, effort: settings.effort, label: q.label, answer: v });
       return v;
     }
+    await finishRequest(project, rec, used);
     if (v) fallback = v;
     last = problems;
     progress.log(`Checking "${q.label}" found ${problems.length === 1 ? 'a problem' : `${problems.length} problems`}. ${attempt < 2 ? 'Asking for a correction.' : ''}`, 'warn');

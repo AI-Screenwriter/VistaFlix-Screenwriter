@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import type {
   AgentKey, AgentState, Bible, Book, Brief, Chapter, ImpactFlag, Job, LibraryItem, Paragraph, Plan, ProjectMeta, ProjectSnapshot, Records,
-  ReviewState, SceneDraft, SourceIssue, SourceRef, UsageEntry,
+  Checkpoint, ProviderSettings, RequestLog, ReviewState, SceneDraft, SourceIssue, SourceRef, UsageEntry,
 } from '../shared/types';
-import { exists, readJson, writeAtomic, writeJson } from './files';
+import { exists, readJson, removeFile, writeAtomic } from './files';
+import { recovery } from './checkpoints';
+import { reconcile } from './requests';
 import { REVIEWS } from '../shared/labels';
 import { needsDraft } from './pipeline/draft';
 import { planBlockers, unpreserved } from './pipeline/plan';
@@ -36,11 +38,16 @@ const FILES = {
   flags: 'screenplay/flags.json',
   agents: 'agents/state.json',
   job: 'jobs/latest.json',
+  requests: 'jobs/requests.json',
+  checkpoints: 'jobs/checkpoints.json',
 } as const;
+/** Several files that belong together are written here first. If the app dies between them, opening finishes the job. */
+const JOURNAL = 'jobs/journal.json';
 
 type Parts = {
   meta: ProjectMeta; book: Book | null; issues: SourceIssue[]; records: Records; bible: Bible | null; brief: Brief | null;
   plan: Plan | null; approvedPlan: Plan | null; drafts: SceneDraft[]; review: ReviewState; flags: ImpactFlag[]; agents: AgentState; job: Job | null;
+  requests: RequestLog; checkpoints: Record<string, Checkpoint>;
 };
 export type Part = keyof Parts;
 
@@ -71,10 +78,15 @@ export class Project implements Parts {
   flags: ImpactFlag[] = [];
   agents: AgentState = emptyAgents();
   job: Job | null = null;
+  requests: RequestLog = { open: [], saved: {} };
+  checkpoints: Record<string, Checkpoint> = {};
   usage: UsageEntry[] = [];
   onChange: () => void = () => undefined;
   private index: Map<string, { p: Paragraph; ch: Chapter; at: number }> | null = null;
   private order: Paragraph[] = [];
+  private writing: Promise<void> = Promise.resolve();
+  /** File contents not known to be safely on disk yet. */
+  private pending: Record<string, string> = {};
 
   private constructor(readonly dir: string) {}
 
@@ -93,6 +105,7 @@ export class Project implements Parts {
 
   static async open(dir: string): Promise<Project> {
     const p = new Project(dir);
+    await p.replay();
     const read = async <K extends Part>(k: K) => {
       try {
         return (await readJson<Parts[K]>(path.join(dir, FILES[k]))) as Parts[K] | null;
@@ -119,6 +132,8 @@ export class Project implements Parts {
     const ag = await read('agents');
     p.agents = { ...emptyAgents(), ...ag, limits: { ...LIMITS, ...ag?.limits } };
     p.job = await read('job');
+    p.requests = (await read('requests')) ?? p.requests;
+    p.checkpoints = (await read('checkpoints')) ?? {};
     const log = await fs.readFile(path.join(dir, 'usage.jsonl'), 'utf8').catch(() => '');
     for (const line of log.split('\n')) {
       try {
@@ -130,16 +145,42 @@ export class Project implements Parts {
       p.job.status = 'interrupted';
       p.job.activeSince = null;
       p.job.log.push({ at: now(), level: 'warn', text: 'The app closed while this was running. Finished steps are saved.' });
+      p.job.step = null;
       await p.save('job');
     }
+    await reconcile(p);
     return p;
   }
 
   async save(...parts: Part[]): Promise<void> {
     if (parts.includes('book')) this.index = null;
     this.meta.updatedAt = now();
-    for (const k of new Set<Part>([...parts, 'meta'])) await writeJson(path.join(this.dir, FILES[k]), this[k]);
+    // The contents are fixed here, in one go, so a later change cannot slip into half of the files.
+    const batch = Object.fromEntries([...new Set<Part>([...parts, 'meta'])].map((k) => [FILES[k], JSON.stringify(this[k], null, 1)]));
+    const next = this.writing.catch(() => undefined).then(() => this.write(batch));
+    this.writing = next;
+    await next;
     this.onChange();
+  }
+
+  /** All of these files change, or none does. */
+  private async write(batch: Record<string, string>) {
+    const all = (this.pending = { ...this.pending, ...batch });
+    const names = Object.keys(all);
+    const together = names.some((n) => n !== FILES.meta && n !== FILES.job);
+    if (together) await writeAtomic(path.join(this.dir, JOURNAL), JSON.stringify({ at: now(), files: all }));
+    for (const n of names) await writeAtomic(path.join(this.dir, n), all[n]);
+    if (together) await removeFile(path.join(this.dir, JOURNAL));
+    this.pending = {};
+  }
+
+  private async replay() {
+    const file = path.join(this.dir, JOURNAL);
+    const j = await readJson<{ files: Record<string, string> }>(file).catch(() => null);
+    if (!j?.files) return;
+    const known = new Set<string>(Object.values(FILES));
+    for (const [n, text] of Object.entries(j.files)) if (known.has(n)) await writeAtomic(path.join(this.dir, n), text);
+    await removeFile(file);
   }
 
   async addUsage(u: UsageEntry) {
@@ -249,6 +290,7 @@ export class Project implements Parts {
   // ----- Backups -----
 
   async backup(label: string, keep = 10): Promise<string> {
+    await this.writing.catch(() => undefined);
     const zip = new JSZip();
     const add = async (rel: string) => {
       for (const e of await fs.readdir(path.join(this.dir, rel), { withFileTypes: true }).catch(() => [])) {
@@ -302,7 +344,7 @@ export class Project implements Parts {
 
   // ----- Views -----
 
-  snapshot(): ProjectSnapshot {
+  snapshot(settings?: ProviderSettings): ProjectSnapshot {
     const b = this.book;
     const u = this.usage;
     return {
@@ -332,9 +374,10 @@ export class Project implements Parts {
         input: u.reduce((s, x) => s + x.input + x.cachedInput + x.cacheWrite, 0),
         cachedInput: u.reduce((s, x) => s + x.cachedInput, 0),
         output: u.reduce((s, x) => s + x.output, 0),
-        cost: this.spent(), unknownCost: u.some((x) => x.cost === null), calls: u.length,
+        cost: this.spent(), unknownCost: u.some((x) => x.cost === null), calls: u.length, estimated: u.reduce((n, x) => n + (x.estimated ? x.cost ?? 0 : 0), 0),
       },
       job: this.job,
+      recovery: recovery(this, settings),
     };
   }
 

@@ -2,13 +2,15 @@ import type { Finding, ReviewKind, RevisionProposal, ScriptElement } from '../..
 import { REVIEWS } from '../../shared/labels';
 import { applyFix } from '../agents/consensus';
 import { ask, inputBudget, type Ctx } from '../ai/ask';
-import { block, bookText, EDITOR } from '../ai/prompts';
+import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { list, obj, oneOf, str } from '../ai/schema';
+import { finish } from '../checkpoints';
 import type { Project } from '../project';
 import { currentScript, currentVersion, sceneText, scriptHash, scriptStats, type ScriptScene } from '../screenplay/script';
 import { elementProblems, scriptProblems } from '../screenplay/validate';
 import { fold, now, tokens, uniq, UserError } from '../util';
-import { addVersion, clearFlags, continuitySchema, CRAFT, elementSchema, filmContext, ledger, needsDraft, sourceFor, toContinuity, type ContinuityAnswer } from './draft';
+import { addVersion, clearFlags, filmContext, ledger, needsDraft, sourceFor, toContinuity, type ContinuityAnswer } from './draft';
+import { continuitySchema, CRAFT, elementSchema } from '../screenplay/schema';
 
 const LENS: Record<Exclude<ReviewKind, 'formatting'>, string> = {
   fidelity: 'Compare the screenplay with the book, the story bible and the approved plan. Look for contradicted facts, missing must-preserve elements, invented behavior nobody approved, lost voice, and interpretations stated more firmly than the book allows. Departures the user approved are not faults.',
@@ -41,6 +43,9 @@ export function assertFullDraft(p: Project) {
   if (missing.length) throw new UserError(`${missing.length === 1 ? 'One scene has' : `${missing.length} scenes have`} not been written yet.`, 'Finish the draft, then review it as a whole.');
 }
 
+const CRITIC = () => `${EDITOR}\n\nYou are the critical reader of this screenplay, not its author and not its advocate. Find what is wrong, where, and what it costs the film. Be specific enough that a writer could act on it. Do not invent problems to fill the list, and do not soften real ones. If this aspect works, say so briefly and report few or no findings.`;
+learn('check', () => [CRITIC(), schema]);
+
 export async function reviewScreenplay(ctx: Ctx, kinds: ReviewKind[]): Promise<void> {
   const { project, progress } = ctx;
   assertFullDraft(project);
@@ -71,8 +76,8 @@ export async function reviewScreenplay(ctx: Ctx, kinds: ReviewKind[]): Promise<v
       let left = Math.min(150_000, room - tokens(scriptText(part)));
       const passages = refs.filter((p) => (left -= tokens(p.text) + 8) > 0);
       const a = await ask<Answer>(ctx, {
-        stage: 'review', label: REVIEWS.find((r) => r.key === kind)!.label, schema, maxTokens: 24_000,
-        system: `${EDITOR}\n\nYou are the critical reader of this screenplay, not its author and not its advocate. Find what is wrong, where, and what it costs the film. Be specific enough that a writer could act on it. Do not invent problems to fill the list, and do not soften real ones. If this aspect works, say so briefly and report few or no findings.`,
+        stage: 'review', step: `check:${kind}`, label: REVIEWS.find((r) => r.key === kind)!.label, schema, maxTokens: 24_000,
+        system: CRITIC(),
         parts: [
           { text: shared, cache: true },
           ...(passages.length ? [{ text: `Original passages:\n${bookText(passages)}` }] : []),
@@ -92,7 +97,8 @@ export async function reviewScreenplay(ctx: Ctx, kinds: ReviewKind[]): Promise<v
       affected: uniq(f.affected).filter((s) => !f.scenes.includes(s)),
       evidence: f.evidence.map((e) => ({ sceneId: e.scene, quote: e.quote, verified: quoted(script, e.scene, e.quote) })),
     })));
-    await project.save('review');
+    finish(ctx, `check:${kind}`);
+    await project.save('review', 'checkpoints', 'requests');
   }
   progress.step('Reviewing the screenplay', 'Finished', kinds.length, kinds.length);
 }
@@ -245,13 +251,14 @@ export async function refreshContinuity(ctx: Ctx, sceneIds: string[]): Promise<v
     if (!d) continue;
     progress.step('Updating continuity notes', d.sceneId, i, sceneIds.length);
     const c = await ask<ContinuityAnswer>(ctx, {
-      stage: 'continuity', label: `Continuity of ${d.sceneId}`, schema: continuitySchema, maxTokens: 8000,
+      stage: 'continuity', step: `continuity:${d.sceneId}`, label: `Continuity of ${d.sceneId}`, schema: continuitySchema, maxTokens: 8000,
       system: `${EDITOR}\n\nRecord what this screenplay scene establishes for continuity. Record only what the scene shows or says.`,
       parts: [{ text: `${block('continuity_before', ledger(project, d.sceneId))}\n${block('screenplay', sceneText(currentVersion(d).elements))}` }],
     });
     d.continuity = toContinuity(c);
     d.notesFromVersion = d.current;
-    await project.save('drafts');
+    finish(ctx, `continuity:${d.sceneId}`);
+    await project.save('drafts', 'checkpoints', 'requests');
   }
   progress.step('Updating continuity notes', 'Finished', sceneIds.length, sceneIds.length);
 }

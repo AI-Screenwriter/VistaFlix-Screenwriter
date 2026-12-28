@@ -2,60 +2,16 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/engine/app';
-import { AGENTS } from '../src/shared/agents';
 import { readFdx } from '../src/engine/exports/fdx';
 import { scriptHash, currentScript } from '../src/engine/screenplay/script';
-import type { AgentKey } from '../src/shared/types';
 import { approval, earlier, kindOf, mechanical, roleOf } from './support/answers';
-import { fakeService, type Responder, type Seen } from './support/fakeService';
+import { asked, close, closeAll, drafted, firstScene, issue, KEYS, objects, revisionIn } from './support/drafted';
+import { fakeService, type Seen } from './support/fakeService';
 import { CHAPTERS, txt } from './support/books';
 import { makeApp, run, tmp } from './support/harness';
 import { readFileSync } from 'node:fs';
 
-let close: (() => Promise<void>)[] = [];
-afterEach(async () => { for (const c of close) await c(); close = []; });
-
-const KEYS = AGENTS.map((a) => a.key);
-const asked = (seen: Seen[], kind: string) => seen.filter((x) => kindOf(x) === kind);
-const revisionIn = (s: Seen) => s.text.match(/Review revision (V\d+) now/)![1];
-
-/** A project with every scene written, ready for the agents. */
-async function drafted(r: Responder, opts: { only?: string; agentsStudy?: boolean } = {}) {
-  const s = await fakeService(r);
-  close.push(s.close);
-  const { app, dir } = await makeApp(s.url);
-  const id = await app.createProject('Harbor');
-  const f = path.join(tmp(), 'Harbor.txt');
-  writeFileSync(f, txt());
-  await run(app, id, 'ingest', { file: f });
-  if (opts.only) for (const c of app.snapshot(id).book!.chapters) if (c.title !== opts.only) await app.setIncluded(id, c.id, false);
-  await app.consent(id);
-  await run(app, id, 'read');
-  await run(app, id, 'study');
-  for (const q of app.snapshot(id).agents.questions.filter((x) => !x.answer)) await app.answerQuestion(id, q.id, q.options[0].label);
-  await run(app, id, 'bible');
-  await app.confirmBible(id);
-  await run(app, id, 'brief');
-  await app.saveBrief(id, { ...app.snapshot(id).brief!, runtime: 12 });
-  await run(app, id, 'plan');
-  const pl = app.snapshot(id).plan!;
-  await app.decide(id, [...pl.scenes, ...pl.omissions].map((x) => x.id), 'approved');
-  await app.approvePlan(id);
-  await run(app, id, 'draft');
-  return { app, id, s, dir, scene: pl.scenes[0].id, other: pl.scenes[1]?.id };
-}
-const issue = (scene: string, over: Record<string, unknown> = {}) => ({
-  area: 'dialogue', severity: 'major', title: 'The line explains itself', scenes: [scene], quotes: [{ scene, quote: 'THE NARRATOR, 40, sits by a window' }], source: [], problem: 'UNIQUE-OBJECTION', effect: 'The audience stops listening.', correction: 'Cut it.', affected: [], needs_later_source: false, ...over,
-});
-/** The named agent objects the first time it reads the script and is satisfied once its issue is dealt with. */
-const objects = (who: AgentKey, make: (s: Seen) => object, first: { done: boolean } = { done: false }): Responder => (r) => {
-  if (kindOf(r) === 'agentReview' && roleOf(r) === who && !first.done) {
-    first.done = true;
-    return { ...approval(r), decision: 'revision', issues: [make(r)] };
-  }
-  return mechanical(r);
-};
-const firstScene = (s: Seen) => s.text.match(/\[(SC\d+)\]\n/)![1];
+afterEach(closeAll);
 
 describe('the five agents before planning', () => {
   it('asks all five separately, and shows none of them another\'s view until all five have answered', async () => {
@@ -163,8 +119,9 @@ describe('agreement on one exact revision', () => {
     const x = await run(app, id, 'agents');
     const reviews = asked(s.seen, 'agentReview');
     expect(reviews.map((r) => `${roleOf(r)} ${revisionIn(r)}`)).toEqual([...KEYS.map((k) => `${k} V001`), ...KEYS.map((k) => `${k} V002`)]);
-    // Only the agent that raised it is reminded of it. The rest must not learn who objected to what.
-    for (const r of reviews) if (roleOf(r) !== 'dialogue') expect(r.text).not.toContain('UNIQUE-OBJECTION');
+    // On the revision where it is raised nobody else hears of it. Afterwards it is in the ledger that all five read.
+    for (const r of reviews.slice(0, 5)) expect(r.text).not.toContain('UNIQUE-OBJECTION');
+    for (const r of reviews.slice(5)) expect(r.text.split('<review_ledger>')[1]).toContain('UNIQUE-OBJECTION');
     expect(earlier(reviews[8])).toEqual(['A001']);
     expect(roleOf(asked(s.seen, 'fix')[0])).toBe('dialogue');
     expect(x.agents.issues[0]).toMatchObject({ status: 'resolved', agent: 'dialogue', scenes: [scene] });

@@ -52,4 +52,7 @@ export async function readJson<T>(file: string): Promise<T | null> {
   return JSON.parse(text) as T;
 }
 
+/** Windows can briefly hold a file, so removing one is retried as well. */
+export const removeFile = (file: string) => fs.rm(file, { force: true, recursive: true, maxRetries: 8, retryDelay: 40 });
+
 export const exists = (p: string) => fs.access(p).then(() => true, () => false);

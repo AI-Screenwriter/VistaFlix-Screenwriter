@@ -5,6 +5,9 @@ import type {
   AgentKey, AgentLimits, AppSettings, Basis, BibleEntry, Brief, Job, JobKind, LibraryItem, Paragraph, PlanItem, ProjectSnapshot, ReviewKind, ScriptElement,
 } from '../shared/types';
 import { BIBLE_SECTIONS, REVIEWS } from '../shared/labels';
+import { keep as keepStep } from './checkpoints';
+import { settle } from './agents/ledger';
+import { readPartial, uncertain } from './requests';
 import { reviewByOne, reviseByAgent, runPanel } from './agents/consensus';
 import { openQuestions } from './agents/state';
 import { studyBook } from './agents/study';
@@ -23,6 +26,7 @@ import { readBook, reviseInterpretation } from './pipeline/read';
 import { acceptRevision, proposeRevision, refreshContinuity, reviewScreenplay } from './pipeline/review';
 import { LEFT_OUT, Project } from './project';
 import { elementProblems } from './screenplay/validate';
+import { AGENTS } from '../shared/agents';
 import { now, UserError } from './util';
 
 export interface KeyStore { get(): Promise<string | null>; set(k: string): Promise<void>; clear(): Promise<void>; available(): boolean }
@@ -40,7 +44,7 @@ class Halt extends Error {
   constructor(readonly how: 'paused' | 'stopped') { super(how); }
 }
 
-const AI_JOBS: JobKind[] = ['read', 'study', 'agents', 'agentReview', 'agentRevise', 'bible', 'brief', 'plan', 'rework', 'draft', 'review', 'revise', 'continuity'];
+const AI_JOBS: JobKind[] = ['read', 'crosscheck', 'study', 'agents', 'agentReview', 'agentRevise', 'bible', 'brief', 'plan', 'rework', 'draft', 'review', 'revise', 'continuity'];
 const TITLES: Record<JobKind, string> = {
   ingest: 'Importing the book', ocr: 'Recognizing scanned pages', read: 'Reading the book', crosscheck: 'Checking interpretations', bible: 'Building the story bible',
   brief: 'Recommending a brief', plan: 'Planning the adaptation', rework: 'Reworking the plan', draft: 'Writing the screenplay', review: 'Reviewing the screenplay',
@@ -153,7 +157,8 @@ export class App {
     // Whoever opens it decides afresh whether its text may be sent anywhere.
     delete p.meta.consent;
     if (p.job) p.job = null;
-    await p.save('meta', 'job');
+    p.requests.open = [];
+    await p.save('meta', 'job', 'requests');
     this.attach(p);
     return p.meta.id;
   }
@@ -171,7 +176,7 @@ export class App {
     return p;
   }
 
-  snapshot(id: string): ProjectSnapshot { return this.project(id).snapshot(); }
+  snapshot(id: string): ProjectSnapshot { return this.project(id).snapshot(this.settings.provider); }
 
   async renameProject(id: string, name: string) {
     const p = this.edit(id);
@@ -440,9 +445,12 @@ export class App {
   // ---------- The five editorial agents ----------
 
   private settleIssues(p: Project, issues: string[], text: string, status: 'set-aside' | 'decided' = 'set-aside') {
+    const revision = p.agents.revisions.at(-1)?.id ?? '';
     for (const i of p.agents.issues.filter((x) => issues.includes(x.id))) {
-      i.status = status;
-      i.history.push({ at: now(), by: 'user', revision: p.agents.revisions.at(-1)?.id ?? '', text });
+      if (status === 'set-aside') settle(i, status, 'user', revision, text);
+      else { i.status = status; i.failed = 0; }
+      i.confirmed = [];
+      i.history.push({ at: now(), by: 'user', revision, kind: 'decision', text });
     }
   }
   /** Records the user's choice. It binds every agent from then on, and approvals given without it stop counting. */
@@ -457,7 +465,7 @@ export class App {
       const x = p.agents.proposals.find((y) => y.id === q.proposal);
       if (x) x.outcome = `You decided: ${q.answer.text}`;
     }
-    if (q.issues.length) this.settleIssues(p, q.issues, `${q.id}: ${q.answer.text}${q.answer.note ? ` ${q.answer.note}` : ''}`, 'decided');
+    if (q.issues.length) this.settleIssues(p, q.issues, `${q.id}: ${q.answer.text}${q.answer.note ? ` ${q.answer.note}` : ''}`, q.leave !== undefined && q.answer.text === q.options[q.leave].label ? 'set-aside' : 'decided');
     await p.save('agents');
   }
   /** Leaves a problem as it is, on the user's authority. It stays on record and all five are asked again with that known. */
@@ -509,18 +517,53 @@ export class App {
     if (ai && !isLocal(this.settings.provider) && p.meta.consent?.host !== providerHost(this.settings.provider)) {
       throw new UserError(`You have not yet agreed to send this book to ${providerHost(this.settings.provider)}.`, 'Start the job from its button and confirm what will be sent.');
     }
+    const unsure = ai ? uncertain(p) : [];
+    if (unsure.length) {
+      throw new UserError(`"${unsure[0].label}" was cut off after it had been sent${unsure.length > 1 ? `, and so ${unsure.length === 2 ? 'was 1 other request' : `were ${unsure.length - 1} other requests`}` : ''}. It may already have been billed.`, 'Open Progress and recovery to see what is known, then choose Ask again. Nothing is sent a second time without your agreement.');
+    }
     const resuming = p.job && p.job.kind === kind && ['paused', 'stopped', 'failed', 'interrupted'].includes(p.job.status) && JSON.stringify(p.job.args) === JSON.stringify(args);
-    if (args.fresh && !resuming) redo(p, String(kind === 'rework' ? 'plan' : kind === 'agentRevise' ? 'agents' : kind));
+    if (args.fresh && !resuming) this.askAfresh(p, kind, args);
     const job: Job = {
       id: randomUUID(), kind, title: TITLES[kind], status: 'running', operation: 'Starting', item: '', received: 0, done: 0, total: null, startedAt: resuming ? p.job!.startedAt : now(),
-      elapsedMs: resuming ? p.job!.elapsedMs : 0, activeSince: Date.now(), log: resuming ? [...p.job!.log.slice(-60), { at: now(), level: 'info', text: 'Resumed. Finished steps are not repeated.' }] : [], args,
+      elapsedMs: resuming ? p.job!.elapsedMs : 0, activeSince: Date.now(), log: resuming ? [...p.job!.log.slice(-60), { at: now(), level: 'info', text: 'Resumed. Finished steps are not repeated.' }] : [], args, sent: resuming ? p.job!.sent ?? 0 : 0, reused: resuming ? p.job!.reused ?? 0 : 0,
     };
     const abort = new AbortController();
     const run: Running = { job, abort, pause: false, done: Promise.resolve() };
     this.running.set(id, run);
     p.job = job;
-    await p.save('job');
+    await p.save('job', 'agents');
     run.done = this.execute(p, run, provider);
+  }
+
+  /** Has the chosen steps, and no others, ask new questions instead of using their saved answers. */
+  private askAfresh(p: Project, kind: JobKind, args: Record<string, unknown>) {
+    const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+    const steps = {
+      read: args.unit ? [`read:${args.unit}`] : [], study: list(args.steps).length ? list(args.steps) : AGENTS.map((a) => `study:${a.key}`), draft: list(args.only).map((x) => `draft:${x}`), rework: [`rework:${args.id}`],
+      review: list(args.kinds).map((k) => `check:${k}`), agentReview: [`review:${args.agent}`], continuity: list(args.scenes).map((x) => `continuity:${x}`), agentRevise: ['agentRevise'],
+    }[kind as string] ?? [];
+    for (const s of steps.length ? steps : [kind]) redo(p, s);
+    if (kind === 'study') {
+      p.agents.redo = [...new Set([...(p.agents.redo ?? []), ...steps])];
+      delete p.agents.studiedAt;
+    }
+    if (kind === 'crosscheck') for (const i of p.records.interpretations) delete i.checked;
+  }
+
+  /** The user has read what an interrupted request may have cost, and agrees to send it again. */
+  async acceptRetry(id: string) {
+    const p = this.edit(id);
+    for (const r of uncertain(p)) r.cleared = now();
+    await p.save('requests');
+  }
+  /** What had arrived of an answer when it was cut off. It is only for reading. */
+  unfinished(id: string, request: string) { return readPartial(this.project(id), request); }
+  /** Keeps an outdated result, on the user's word. */
+  async keepStep(id: string, step: string) {
+    const p = this.edit(id);
+    if (!p.checkpoints[step]) throw new UserError('That step has no saved checkpoint.');
+    keepStep(p, step);
+    await p.save('checkpoints');
   }
 
   private async execute(p: Project, run: Running, provider: Ctx['provider'] | null) {
@@ -530,12 +573,15 @@ export class App {
       step: (operation, item, done, total) => {
         Object.assign(job, { operation, item, done, total, received: 0 });
         tell();
-        void p.save('job');
+        void p.save('job').catch(() => undefined);
       },
-      agent: (key) => {
+      agent: (key, step) => {
         job.agent = key;
+        job.step = step ?? null;
         tell();
       },
+      sent: () => { job.sent = (job.sent ?? 0) + 1; },
+      reused: () => { job.reused = (job.reused ?? 0) + 1; },
       check: () => {
         if (abort.signal.aborted) throw new Halt('stopped');
         if (run.pause) throw new Halt('paused');
@@ -554,6 +600,7 @@ export class App {
     try {
       await this.work(p, job, { project: p, provider: provider!, settings: structuredClone(this.settings.provider), signal: abort.signal, progress });
       job.status = 'done';
+      job.step = null;
       job.operation = 'Finished';
     } catch (e) {
       const halted = e instanceof Halt ? e.how : abort.signal.aborted ? 'stopped' : null;
@@ -587,13 +634,14 @@ export class App {
       case 'ingest': return importBook(p, String(a.file), ctx.progress);
       case 'ocr': return ocrBook(p, ctx.progress);
       case 'read':
-        await readBook(ctx);
+        // Once the passage has been read again, a resumed job goes on from there.
+        await readBook(ctx, undefined, a.unit && !((p.checkpoints[`read:${a.unit}`]?.at ?? '') > job.startedAt) ? String(a.unit) : undefined);
         return crossCheck(ctx);
-      case 'crosscheck': return crossCheck(ctx);
+      case 'crosscheck': return crossCheck(ctx, !!a.fresh);
       case 'bible': return buildBible(ctx);
-      case 'study': return studyBook(ctx, !!a.fresh);
+      case 'study': return studyBook(ctx);
       case 'agents': return runPanel(ctx);
-      case 'agentReview': return reviewByOne(ctx, String(a.agent) as AgentKey);
+      case 'agentReview': return reviewByOne(ctx, String(a.agent) as AgentKey, !!a.fresh);
       case 'agentRevise': return reviseByAgent(ctx, { ...(a.issueId ? { issueId: String(a.issueId) } : {}), ...(a.agent ? { agent: String(a.agent) as AgentKey } : {}), scenes: strs(a.scenes), instruction: String(a.instruction ?? '') });
       case 'brief': return recommendBrief(ctx);
       case 'plan': return buildPlan(ctx);

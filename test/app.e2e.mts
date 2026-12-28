@@ -30,6 +30,7 @@ const faults: string[] = [];
 let slow = 0;
 let objected = false;
 let contested = false;
+let studied = 0;
 const service = await fakeService(async (r) => {
   const kind = kindOf(r);
   if (['draft', 'agentReview'].includes(kind) && slow) await new Promise((ok) => setTimeout(ok, slow));
@@ -37,13 +38,16 @@ const service = await fakeService(async (r) => {
   if (kind === 'agentReview' && roleOf(r) === 'dialogue' && !objected) {
     objected = true;
     const scene = r.text.match(/\[(SC\d+)\]\n/)![1];
-    return { ...approval(r), decision: 'revision', summary: 'One line does the work of the scene for it.', issues: [{ area: 'dialogue', severity: 'major', title: 'The narrator explains the scene', scenes: [scene], quotes: [{ scene, quote: `INT. ROOM ${scene} - DAY` }], source: [], problem: 'He says aloud what we can already see.', effect: 'The audience stops looking.', correction: 'Cut the line.', affected: [], needs_later_source: false }] };
+    return { ...approval(r), decision: 'revision', summary: 'One line does the work of the scene for it.', issues: [{ area: 'dialogue', severity: 'major', title: 'The narrator explains the scene', scenes: [scene], quotes: [{ scene, quote: `INT. ROOM ${scene} - DAY` }], source: [], problem: 'He says aloud what we can already see.', effect: 'The audience stops looking.', correction: 'Cut the line.', affected: [], needs_later_source: false, same_as: '', ground: 'none', what_changed: '' }] };
   }
   if (kind === 'fix' && !contested) {
     contested = true;
-    return { scenes: [], addressed: [], contested: [{ issues: ['A001'], kind: 'creative', decision: 'Keep the narrator\'s line, or let the picture carry it?', why: 'The line is close to the book. The silence is stronger on screen.', source: [], options: [{ label: 'Keep the line', consequence: 'Closer to the book, and plainer.' }, { label: 'Let the picture carry it', consequence: 'Stronger, and a little less clear.' }], recommended: 1 }], changes_approved: [], affected: [] };
+    return { scenes: [], addressed: [], contested: [{ issues: ['A001'], kind: 'creative', decision: 'Keep the narrator\'s line, or let the picture carry it?', why: 'The line is close to the book. The silence is stronger on screen.', source: [], options: [{ label: 'Keep the line', consequence: 'Closer to the book, and plainer.' }, { label: 'Let the picture carry it', consequence: 'Stronger, and a little less clear.' }], recommended: 1 }], changes_approved: [], undoes: [], affected: [] };
   }
-  return mechanical(r);
+  const a = mechanical(r) as any;
+  // Asked a second time, this agent notices something else.
+  if (kind === 'study' && roleOf(r) === 'cinema' && ++studied === 2) a.findings[0].point = 'The harbor wall is the place to begin.';
+  return a;
 });
 
 const results: { name: string; ok: boolean; ms: number }[] = [];
@@ -126,7 +130,7 @@ try {
   await step('opens the built-in example and shows every screen', async () => {
     await click('example');
     await w.waitForSelector('.stage-list');
-    for (const v of ['overview', 'import', 'reader', 'readings', 'bible', 'plan', 'script', 'review', 'agents', 'export', 'settings']) {
+    for (const v of ['overview', 'recovery', 'import', 'reader', 'readings', 'bible', 'plan', 'script', 'review', 'agents', 'export', 'settings']) {
       await nav(v);
       await w.waitForTimeout(160);
       await shot(`02-example-${v}`);
@@ -246,10 +250,21 @@ try {
     assert.ok((await snap()).approvedPlan);
   });
 
-  await step('keeps finished scenes when the program is killed, and resumes', async () => {
+  await step('keeps finished scenes when the program is killed, and asks before paying twice', async () => {
+    const harbor = () => w.locator('.card').filter({ has: w.getByText('Harbor', { exact: true }) }).first().click();
+    const paid = (await call<{ hasKey: boolean }>('getSettings')).hasKey;
+    if (paid) {
+      // The same stand-in at an address that the app does not take for this computer, so its billing rules apply.
+      await app.close();
+      const f = path.join(work, 'data', 'settings.json');
+      writeFileSync(f, readFileSync(f, 'utf8').replace(`${service.url}/v1`, `${service.remote}/v1`));
+      await open();
+      await harbor();
+    } else console.log('      no key can be stored on this system, so the warning about a second charge is not tested');
     await nav('script');
     slow = 700;
     await click('write');
+    if (paid) await at('consent').check();
     await click('launch');
     for (let i = 0; i < 300 && !(await snap()).drafts.length; i++) await w.waitForTimeout(100);
     await shot('09-writing');
@@ -264,16 +279,46 @@ try {
     await new Promise((r) => setTimeout(r, process.platform === 'win32' ? 4000 : 1000));
     slow = 0;
     await open();
-    await w.locator('.card').filter({ has: w.getByText('Harbor', { exact: true }) }).first().click();
+    await harbor();
     await at('resume').waitFor();
+    await nav('recovery');
     await shot('10-interrupted');
     assert.ok((await snap()).drafts.length >= before);
     const since = (await snap()).job.startedAt;
-    await click('resume');
+    const cut = (await snap()).recovery.uncertain;
+    if (paid && cut.length) {
+      await at('uncertain').waitFor();
+      assert.equal(cut.length, 1);
+      const n = service.seen.length;
+      await assert.rejects(call('resumeJob', project), /may already have been billed/);
+      await click('resume');
+      await at('question-ok').waitFor();
+      await shot('10-ask-again');
+      assert.equal(service.seen.length, n, 'asked again before the person agreed');
+      await click('question-ok');
+    } else await click('resume');
     await finished('draft', since);
     const s = await snap();
     assert.equal(s.drafts.length, s.approvedPlan.scenes.length);
     assert.ok(service.seen.filter((r) => kindOf(r) === 'draft').length <= asked + s.approvedPlan.scenes.length - before + 1, 'finished scenes were asked for again');
+  });
+
+  await step('shows every checkpoint, and does one chosen step again', async () => {
+    await nav('recovery');
+    await w.getByRole('button', { name: 'Show every step' }).click();
+    const states = Object.fromEntries((await snap()).recovery.steps.map((x: any) => [x.id, x.state]));
+    assert.equal(states['study:cinema'], 'done');
+    assert.equal(states['draft:SC001'], 'done');
+    const before = service.seen.length;
+    await sent('study', 'again-study:cinema');
+    const kinds = service.seen.slice(before).map((r) => `${kindOf(r)} ${roleOf(r)}`);
+    assert.deepEqual(kinds, ['study cinema', 'challenge story', 'challenge structure', 'challenge dialogue', 'challenge tone']);
+    // What was made from the earlier findings is marked, not thrown away.
+    await w.locator('[data-testid="step-bible"][data-state=outdated]').waitFor();
+    await shot('10-recovery');
+    await click('keep-bible');
+    await click('question-ok');
+    await w.locator('[data-testid="step-bible"][data-state=done]').waitFor();
   });
 
   await step('saves an edit as a new version and asks before losing one', async () => {
@@ -317,7 +362,7 @@ try {
     await shot('12-agents-waiting');
     await press('run-agents');
     assert.equal(await at('launch').isVisible(), false);
-    await w.getByRole('tab', { name: /Issues/ }).click();
+    await w.getByRole('tab', { name: /Review ledger/ }).click();
     await shot('12-agents-issue');
     await w.getByRole('tab', { name: /Decisions/ }).click();
     await click('option-1');
@@ -335,6 +380,10 @@ try {
     await w.locator('[data-testid=agent-dialogue] .agent').click();
     await w.locator('[data-testid=consensus][data-approved=true]').waitFor();
     await shot('12-agents-agreed');
+    await w.getByRole('tab', { name: /Review ledger/ }).click();
+    await w.getByLabel('Status').selectOption('all');
+    await at('resolution').waitFor();
+    await shot('12-agents-ledger');
   });
 
   await step('withdraws all five approvals after an edit, and earns the word complete again', async () => {
@@ -346,10 +395,15 @@ try {
     let s = await snap();
     assert.equal(s.consensus.approvals.length, 0);
     assert.equal(s.status.complete, false);
+    assert.deepEqual(s.consensus.affected, [id]);
+    await nav('recovery');
+    await w.locator('[data-testid="step-review:tone"][data-state=outdated]').waitFor();
+    await shot('12-outdated-approvals');
     await nav('agents');
     await sent('agents', 'run-agents');
     s = await snap();
     assert.equal(s.consensus.approved, true);
+    assert.deepEqual(s.agents.reviews.at(-1).scope.scenes, [id]);
     assert.equal(s.status.complete, true, s.status.outstanding.join(' '));
     await nav('overview');
     await w.getByText(/^Complete/).first().waitFor();
@@ -387,7 +441,7 @@ try {
     await w.getByLabel('Appearance').selectOption('dark');
     await click('save-settings');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1080, 680));
-    for (const v of ['script', 'plan', 'review', 'agents', 'bible', 'settings']) {
+    for (const v of ['recovery', 'script', 'plan', 'review', 'agents', 'bible', 'settings']) {
       await nav(v);
       await w.waitForTimeout(160);
       await shot(`14-dark-${v}`);

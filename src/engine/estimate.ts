@@ -10,7 +10,7 @@ import { tokens } from './util';
 export interface Estimate { calls: number; input: number; output: number; costLow: number | null; costHigh: number | null; note: string }
 
 /** A rough forecast from the size of the work. Actual use is recorded from the service's own counts. */
-export function estimate(p: Project, s: ProviderSettings, kind: JobKind, args: { kinds?: string[]; only?: string[] } = {}): Estimate {
+export function estimate(p: Project, s: ProviderSettings, kind: JobKind, args: { kinds?: string[]; only?: string[]; unit?: string; steps?: string[]; fresh?: boolean; scenes?: string[] } = {}): Estimate {
   const text = p.storyParagraphs().reduce((n, x) => n + tokens(x.p.text) + 8, 0);
   const bible = p.bible ? tokens(bibleText(p.bible)) : 12_000;
   const plan = tokens(JSON.stringify((p.approvedPlan ?? p.plan)?.scenes.map((x) => x.whatHappens) ?? ''));
@@ -22,7 +22,21 @@ export function estimate(p: Project, s: ProviderSettings, kind: JobKind, args: {
   let output = 0;
   let note = '';
   switch (kind) {
+    case 'crosscheck': {
+      const left = p.records.interpretations.filter((i) => !i.userDecision && (args.fresh || !i.checked)).length;
+      calls = Math.max(1, Math.ceil(left / 24));
+      fresh = calls * 12_000;
+      cached = calls * p.records.units.length * 1500;
+      output = calls * 5000;
+      break;
+    }
     case 'read': {
+      const one = args.unit && p.records.units.find((u) => u.id === args.unit);
+      if (one) {
+        calls = 2; fresh = one.words * 1.5 + 21_000; cached = p.records.units.length * 1500; output = 13_000;
+        note = 'One passage is read again. Then the readings that rest on it, and no others, are tested against the whole book.';
+        break;
+      }
       const share = p.records.units.length ? unreadParagraphs(p).length / Math.max(1, p.storyParagraphs().length) : 1;
       const units = Math.max(share ? 1 : 0, Math.round((p.records.units.length || planUnits(p).length) * share));
       const checks = Math.max(1, Math.ceil(((p.records.interpretations.length || 0) + units * 12) / 24));
@@ -33,12 +47,15 @@ export function estimate(p: Project, s: ProviderSettings, kind: JobKind, args: {
       break;
     }
     case 'study': {
-      const left = 5 - (p.agents.studiedAt ? 0 : p.agents.studies.length);
+      const studies = args.steps ? args.steps.filter((x) => x.startsWith('study:')).length : args.fresh ? 5 : 5 - p.agents.studies.length;
+      const replies = args.steps && !studies ? args.steps.length : studies ? (studies === 1 ? 4 : 5) : 5 - p.agents.challenged.length;
       const seen = Math.min(text, 600_000) + tokens(JSON.stringify(p.records)) * 0.7;
-      calls = left + 5; fresh = seen * 1.25 * 2 + calls * 2500; cached = seen * Math.max(0, calls - 2); output = calls * 4500;
-      note = 'Ten requests: five separate studies, then each agent answers the other four. A dispute about a fact adds one more.';
+      calls = studies + replies; fresh = seen * 1.25 * (studies && replies ? 2 : 1) + calls * 2500; cached = seen * Math.max(0, calls - 2); output = calls * 4500;
+      note = args.steps ? (studies ? 'This agent studies the book again. The other four keep their findings and answer only its new proposals.' : 'This agent answers the others\' proposals again. Nothing else is asked.')
+        : studies === 5 ? 'Ten requests: five separate studies, then each agent answers the other four. A dispute about a fact adds one more.' : 'Finished studies are used as they are. A dispute about a fact adds one more request.';
       break;
     }
+    case 'continuity': calls = Math.max(1, args.scenes?.length ?? 1); fresh = calls * 6000; output = calls * 1200; break;
     case 'agentReview': { const seen = Math.min(text, 400_000) + bible + plan + script; fresh = seen * 1.25 + 2500; output = 5500; break; }
     case 'agentRevise': fresh = 16_000 + bible + plan; output = 6500; break;
     case 'agents': {

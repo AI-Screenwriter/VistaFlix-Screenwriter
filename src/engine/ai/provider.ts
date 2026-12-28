@@ -21,7 +21,10 @@ export interface Request {
   maxTokens: number;
   effort: ProviderSettings['effort'];
   signal: AbortSignal;
-  onOutput?: (chars: number) => void;
+  /** Each new piece of the answer, as it arrives. */
+  onOutput?: (text: string) => void;
+  /** sent: it is on its way. accepted: the service has started on it. refused: it was turned down or never left. */
+  onState?: (state: 'sent' | 'accepted' | 'refused', about?: { requestId?: string; input?: number }) => void;
 }
 
 export interface Provider {
@@ -78,15 +81,56 @@ function serviceError(status: number | undefined, detail: string): ServiceError 
   }
 }
 
+const LOST = () => new ServiceError('The connection to the AI service broke before the answer was complete.', 'Check your internet connection, then resume. The app first tells you what may have been billed.', true);
+
+/** True only when the request certainly never reached the service. */
+function neverSent(e: unknown): boolean {
+  for (let x = e as { code?: string; cause?: unknown } | undefined, i = 0; x && i < 5; x = x.cause as typeof x, i++) {
+    if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(x.code ?? '')) return true;
+  }
+  return false;
+}
+
+/** Waits before another try of a request that the service turned down, and so did not work on. */
+function pause(i: number, retryAfter: string | null | undefined, signal?: AbortSignal) {
+  const wait = Math.min(60, Number(retryAfter) || 2 ** i) * 1000;
+  return new Promise<void>((ok, no) => {
+    const t = setTimeout(ok, wait);
+    signal?.addEventListener('abort', () => { clearTimeout(t); no(signal.reason); }, { once: true });
+  });
+}
+
 class AnthropicProvider implements Provider {
   private client: Anthropic;
   constructor(private s: ProviderSettings, key: string) {
-    this.client = new Anthropic({ apiKey: key, baseURL: s.baseUrl.replace(/\/+$/, ''), maxRetries: 4, timeout: 30 * 60_000 });
+    this.client = new Anthropic({ apiKey: key, baseURL: s.baseUrl.replace(/\/+$/, ''), maxRetries: 0, timeout: 30 * 60_000 });
+  }
+
+  /**
+   * Tries again only after a clear refusal. When the connection breaks, the service may have done the work,
+   * so asking a second time is left to the user.
+   */
+  private async start<T extends { withResponse(): Promise<{ request_id: string | null | undefined }> }>(r: Request, open: () => T): Promise<T> {
+    for (let i = 0; ; i++) {
+      r.onState?.('sent');
+      const stream = open();
+      try {
+        const { request_id } = await stream.withResponse();
+        r.onState?.('accepted', request_id ? { requestId: request_id } : {});
+        return stream;
+      } catch (e) {
+        if (r.signal.aborted || !(e instanceof Anthropic.APIError) || (!e.status && !neverSent(e))) throw e;
+        r.onState?.('refused');
+        const again = (!e.status || e.status === 429 || e.status >= 500) && e.headers?.get('x-should-retry') !== 'false';
+        if (!again || i >= 4) throw e;
+        await pause(i, e.headers?.get('retry-after'), r.signal);
+      }
+    }
   }
 
   private wrap(e: unknown, signal?: AbortSignal): never {
     if (signal?.aborted) throw e;
-    if (e instanceof Anthropic.APIConnectionError) throw serviceError(undefined, '');
+    if (e instanceof Anthropic.AnthropicError && !(e instanceof Anthropic.APIError && e.status)) throw neverSent(e) ? serviceError(undefined, '') : LOST();
     if (e instanceof Anthropic.APIError) {
       const body = e.error as { error?: { message?: string } } | undefined;
       throw serviceError(e.status, body?.error?.message ?? '');
@@ -98,7 +142,7 @@ class AnthropicProvider implements Provider {
     // On a safety refusal, Anthropic's own service may answer with another of its models instead.
     const official = providerHost(this.s) === 'api.anthropic.com' && /^claude-(opus-5|sonnet-5-[56]|fable-5-[12])/.test(this.s.model);
     try {
-      const stream = this.client.beta.messages.stream({
+      const stream = await this.start(r, () => this.client.beta.messages.stream({
         model: this.s.model,
         max_tokens: r.maxTokens,
         system: [{ type: 'text', text: r.system, cache_control: { type: 'ephemeral' } }],
@@ -108,9 +152,13 @@ class AnthropicProvider implements Provider {
         }],
         output_config: { effort: r.effort, format: { type: 'json_schema', schema: r.schema as Record<string, unknown> } },
         ...(official ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
-      }, { signal: r.signal });
-      let chars = 0;
-      stream.on('text', (d) => r.onOutput?.((chars += d.length)));
+      }, { signal: r.signal }));
+      stream.on('streamEvent', (ev) => {
+        if (ev.type !== 'message_start') return;
+        const u = ev.message.usage;
+        r.onState?.('accepted', { input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) });
+      });
+      stream.on('text', (d) => r.onOutput?.(d));
       const m = await stream.finalMessage();
       const reason = m.stop_reason as string;
       return {
@@ -139,9 +187,10 @@ class CompatibleProvider implements Provider {
   private format: 'schema' | 'object' | 'none' = 'schema';
   constructor(private s: ProviderSettings, private key: string) {}
 
-  private async post(body: object, signal?: AbortSignal): Promise<Response> {
+  private async post(body: object, signal?: AbortSignal, tell?: Request['onState']): Promise<Response> {
     for (let i = 0; ; i++) {
       let res: Response | null = null;
+      tell?.('sent');
       try {
         res = await fetch(`${this.s.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
           method: 'POST', signal,
@@ -150,8 +199,13 @@ class CompatibleProvider implements Provider {
         });
       } catch (e) {
         if (signal?.aborted) throw e;
+        if (!neverSent(e)) throw LOST();
       }
-      if (res?.ok) return res;
+      if (res?.ok) {
+        tell?.('accepted', { requestId: res.headers.get('x-request-id') ?? undefined });
+        return res;
+      }
+      tell?.('refused');
       const retry = !res || res.status === 429 || res.status >= 500;
       if (!retry || i >= 4) {
         const t = res ? await res.text().catch(() => '') : '';
@@ -161,11 +215,7 @@ class CompatibleProvider implements Provider {
         } catch { /* plain text */ }
         throw serviceError(res?.status, detail);
       }
-      const wait = Math.min(60, Number(res?.headers.get('retry-after')) || 2 ** i) * 1000;
-      await new Promise<void>((ok, no) => {
-        const t = setTimeout(ok, wait);
-        signal?.addEventListener('abort', () => { clearTimeout(t); no(signal.reason); }, { once: true });
-      });
+      await pause(i, res?.headers.get('retry-after'), signal);
     }
   }
 
@@ -186,7 +236,7 @@ class CompatibleProvider implements Provider {
     let res: Response;
     for (;;) {
       try {
-        res = await this.post(this.body(r), r.signal);
+        res = await this.post(this.body(r), r.signal, r.onState);
         break;
       } catch (e) {
         // Services differ in which answer formats they accept; step down before giving up.
@@ -212,14 +262,17 @@ class CompatibleProvider implements Provider {
           if (j.model) model = j.model;
           if (j.usage) u = j.usage;
           const c = j.choices?.[0];
-          if (c?.delta?.content) r.onOutput?.((text += c.delta.content).length);
+          if (c?.delta?.content) {
+            text += c.delta.content;
+            r.onOutput?.(c.delta.content);
+          }
           if (c?.delta?.refusal) finish = 'refusal';
           if (c?.finish_reason && finish !== 'refusal') finish = c.finish_reason;
         }
       }
     } catch (e) {
       if (r.signal.aborted) throw e;
-      throw serviceError(undefined, '');
+      throw LOST();
     }
     if (!finish) throw new ServiceError('The AI service stopped answering partway through.', 'Resume to try that step again. Finished work is saved.', true);
     const cached = u.prompt_tokens_details?.cached_tokens ?? 0;

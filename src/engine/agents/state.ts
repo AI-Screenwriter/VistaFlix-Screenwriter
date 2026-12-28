@@ -1,41 +1,101 @@
 import type { AgentKey, AgentLimits, AgentQuestion, AgentReview, AgentState, Consensus, SceneContinuity, ScreenplayRevision } from '../../shared/types';
 import { AGENTS, agentShort, serious, unsettled } from '../../shared/agents';
 import { block } from '../ai/prompts';
-import { planHash } from '../pipeline/plan';
+import { sourceFor } from '../pipeline/draft';
+import { itemHash, planHash } from '../pipeline/plan';
 import type { Project } from '../project';
 import { currentScript, scriptHash } from '../screenplay/script';
-import { now, sha, stable } from '../util';
+import { now, sha, stable, uniq } from '../util';
 
 export const LIMITS: AgentLimits = { maxRounds: 3, spend: 15, requests: 60, revisions: 'automatic' };
 export const emptyAgents = (): AgentState => ({ studies: [], challenged: [], proposals: [], revisions: [], reviews: [], issues: [], questions: [], runs: [], limits: { ...LIMITS } });
 
-/** Everything an approval rests on. If any of it changes, so does this, and the approval no longer counts. */
-export function basisHash(p: Project): string {
+const briefParts = (p: Project) => (p.brief ? [p.brief.runtime, p.brief.audience, p.brief.genre, p.brief.tone, p.brief.fidelity, p.brief.boundaries, p.brief.scope, p.brief.essentials] : '');
+const entryParts = (e: NonNullable<Project['bible']>['entries'][number]) => [e.id, e.title, e.summary, e.details, e.basis, e.mustPreserve, e.filmChange?.approved ? e.filmChange.text : ''];
+
+/** How revisions were fingerprinted before 1.2. Kept so that approvals given then still count. */
+function oldHash(p: Project): string {
   return sha(stable([
-    scriptHash(currentScript(p)),
-    p.approvedPlan ? planHash(p.approvedPlan) : '',
-    p.brief ? [p.brief.runtime, p.brief.audience, p.brief.genre, p.brief.tone, p.brief.fidelity, p.brief.boundaries, p.brief.scope, p.brief.essentials] : '',
-    (p.bible?.entries ?? []).map((e) => [e.id, e.title, e.summary, e.details, e.basis, e.mustPreserve, e.filmChange?.approved ? e.filmChange.text : '']),
+    scriptHash(currentScript(p)), p.approvedPlan ? planHash(p.approvedPlan) : '', briefParts(p), (p.bible?.entries ?? []).map(entryParts),
     p.agents.questions.filter((q) => q.answer).map((q) => [q.id, q.answer!.text, q.answer!.note]),
   ]), 24);
 }
 
-/** The reviewed revision that is exactly what the project holds now. */
+/** Everything an approval rests on, one fingerprint for each thing. If any of them changes, the approval no longer counts as it stands. */
+function basisParts(p: Project): Record<string, string> {
+  const h = (v: unknown) => sha(stable(v), 16);
+  const plan = p.approvedPlan;
+  return {
+    film: h([briefParts(p), plan?.structureNote ?? '', plan?.omissions.map(itemHash) ?? []]),
+    order: h(plan?.scenes.map((s) => s.id) ?? []),
+    ...Object.fromEntries(currentScript(p).map((s) => [`scene:${s.sceneId}`, h(s.elements)])),
+    ...Object.fromEntries((plan?.scenes ?? []).flatMap((s) => [[`plan:${s.id}`, itemHash(s)], [`source:${s.id}`, h(sourceFor(p, s).map((x) => [x.id, x.text]))]])),
+    ...Object.fromEntries((p.bible?.entries ?? []).map((e) => [`entry:${e.id}`, h(entryParts(e))])),
+    ...Object.fromEntries(p.agents.questions.filter((q) => q.answer).map((q) => [`decision:${q.id}`, h([q.answer!.text, q.answer!.note])])),
+  };
+}
+const hashOf = (parts: Record<string, string>) => sha(stable(parts), 24);
+
+/** The revision that is exactly what the project holds now. Going back to an earlier text finds its earlier reviews again. */
 export function presentRevision(p: Project): ScreenplayRevision | null {
-  const last = p.agents.revisions.at(-1);
-  return last && last.hash === basisHash(p) ? last : null;
+  if (!p.agents.revisions.length) return null;
+  const now = hashOf(basisParts(p));
+  let old: string | undefined;
+  return p.agents.revisions.findLast((v) => v.hash === (v.parts ? now : (old ??= oldHash(p)))) ?? null;
 }
 
 /** Fixes the present state as a numbered revision, or returns the one that already describes it. */
 export function openRevision(p: Project, why: string): ScreenplayRevision {
   const have = presentRevision(p);
   if (have) return have;
+  const parts = basisParts(p);
   const rev: ScreenplayRevision = {
-    id: p.nextId('V'), at: now(), hash: basisHash(p), scriptHash: scriptHash(currentScript(p)), why,
+    id: p.nextId('V'), at: now(), hash: hashOf(parts), scriptHash: scriptHash(currentScript(p)), why, parts,
     scenes: Object.fromEntries(p.drafts.filter((d) => p.approvedPlan?.scenes.some((s) => s.id === d.sceneId)).map((d) => [d.sceneId, d.current])),
   };
   p.agents.revisions.push(rev);
   return rev;
+}
+
+export interface Changes {
+  /** Scenes that something has changed underneath, and those that nothing has touched. */
+  scenes: string[];
+  kept: string[];
+  why: string[];
+}
+
+/** Traces what has changed since a revision to the scenes it touches. Null when the revision is too old to tell. */
+export function changesSince(p: Project, revision: string): Changes | null {
+  const was = p.agents.revisions.find((v) => v.id === revision)?.parts;
+  if (!was) return null;
+  const is = basisParts(p);
+  const plan = p.approvedPlan?.scenes ?? [];
+  const every = plan.map((s) => s.id);
+  const hit = new Set<string>();
+  const say = new Map<string, string[]>();
+  const all = (why: string) => { every.forEach((s) => hit.add(s)); say.set(`${why} That bears on every scene.`, []); };
+  const some = (why: string, scenes: string[]) => { scenes.forEach((s) => hit.add(s)); say.set(why, uniq([...(say.get(why) ?? []), ...scenes])); };
+  for (const k of uniq([...Object.keys(was), ...Object.keys(is)])) {
+    if (was[k] === is[k]) continue;
+    const [kind, id] = k.split(':');
+    if (kind === 'film') all('the brief or the overall plan changed.');
+    else if (kind === 'order') all('scenes were added, removed or moved.');
+    else if (kind === 'scene') some('the text changed in', [id].filter((s) => every.includes(s)));
+    else if (kind === 'plan') some('the approved plan changed for', [id].filter((s) => every.includes(s)));
+    else if (kind === 'source') some('the book text changed behind', [id].filter((s) => every.includes(s)));
+    else if (kind === 'entry') {
+      const uses = plan.filter((s) => s.serves.includes(id)).map((s) => s.id);
+      if (uses.length) some(`the story bible entry ${id} changed, which is used in`, uses);
+      else all(`the story bible entry ${id} changed, and no single scene carries it.`);
+    } else {
+      const q = p.agents.questions.find((x) => x.id === id);
+      const about = q?.scenes.filter((s) => every.includes(s)) ?? [];
+      if (about.length) some(`you decided ${id}, about`, about);
+      else all(`you decided ${id}.`);
+    }
+  }
+  const scenes = every.filter((s) => hit.has(s));
+  return { scenes, kept: every.filter((s) => !hit.has(s)), why: [...say].filter(([w, x]) => x.length || w.endsWith('.')).map(([w, x]) => (x.length ? `${w} ${x.join(', ')}.` : w)) };
 }
 
 export const reviewOf = (p: Project, agent: AgentKey, revision: string): AgentReview | undefined => p.agents.reviews.find((r) => r.agent === agent && r.revision === revision && !r.superseded);
@@ -48,7 +108,14 @@ export function consensus(p: Project): Consensus {
   const rev = p.drafts.length ? presentRevision(p) : null;
   const why: string[] = [];
   if (!rev) {
-    if (p.agents.reviews.length) why.push('The screenplay, or something it was judged against, changed after the last review. All five agents have to review it again.');
+    const last = p.agents.reviews.at(-1)?.revision;
+    const d = last ? changesSince(p, last) : null;
+    if (d) {
+      why.push(`Since ${last} was reviewed, ${d.why.join(' ')}`);
+      why.push(d.kept.length ? `The five approvals no longer cover ${d.scenes.join(', ')}. What the agents found about ${d.kept.join(', ')} is kept and is not paid for again.` : 'All five agents have to review it again.');
+      return { revision: null, approved: false, approvals: [], reviewed: [], why, affected: d.scenes, kept: d.kept };
+    }
+    if (last) why.push('The screenplay, or something it was judged against, changed after the last review. All five agents have to review it again.');
     else why.push('The agents have not reviewed the screenplay.');
     return { revision: null, approved: false, approvals: [], reviewed: [], why };
   }

@@ -1,7 +1,8 @@
 import type { Basis, Interpretation, InterpretationType } from '../../shared/types';
 import { ask, type Ctx } from '../ai/ask';
-import { block, bookText, EDITOR } from '../ai/prompts';
+import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { BASES, list, obj, oneOf, refs, str } from '../ai/schema';
+import { finish } from '../checkpoints';
 import type { Project } from '../project';
 import { now, uniq, UserError } from '../util';
 import { honest, reviseInterpretation, unreadParagraphs } from './read';
@@ -35,12 +36,15 @@ Also link setups to their payoffs, and add any reading that only becomes visible
 
 If you need to see other passages before deciding, list word searches or paragraph ids under lookups. You will be asked again with those passages included.`;
 
-export async function crossCheck(ctx: Ctx): Promise<void> {
+learn('crosscheck', () => [TASK, schema]);
+
+export async function crossCheck(ctx: Ctx, again = false): Promise<void> {
   const { project, progress } = ctx;
   const missing = unreadParagraphs(project);
   if (missing.length) throw new UserError(`${missing.length} paragraphs have not been read yet.`, 'Finish reading the book first.');
   const rec = project.records;
   const items = rec.interpretations.filter((i) => !i.userDecision && !i.checked);
+  if (!items.length && rec.crossCheckedAt && !again) return;
   const size = 24;
   const batches: Interpretation[][] = [];
   for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
@@ -86,7 +90,8 @@ export async function crossCheck(ctx: Ctx): Promise<void> {
     await project.save('records', 'flags');
   }
   rec.crossCheckedAt = now();
-  await project.save('records');
+  finish(ctx, 'crosscheck');
+  await project.save('records', 'checkpoints', 'requests');
   progress.step('Testing interpretations against the whole book', 'Finished', batches.length, batches.length);
 }
 

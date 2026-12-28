@@ -25,6 +25,8 @@ export const AREAS: { key: AreaKey; label: string; lead: AgentKey }[] = [
 ];
 export const areaLabel = (k: AreaKey) => AREAS.find((a) => a.key === k)!.label;
 
+/** Every agent that raised it: the first, and any that came to the same concern on its own. */
+export const raisedBy = (i: Pick<AgentIssue, 'agent' | 'also'>): AgentKey[] => [i.agent, ...(i.also ?? [])];
 export const serious = (i: Pick<AgentIssue, 'severity'>) => i.severity === 'critical' || i.severity === 'major';
 /** Not yet settled: it still needs a correction, a decision, or its own agent's confirmation. */
 export const unsettled = (i: Pick<AgentIssue, 'status'>) => ['open', 'waiting', 'decided', 'revised'].includes(i.status);
@@ -34,3 +36,5 @@ export const DECISION_LABEL = { approved: 'Approved', revision: 'Revision requir
 export const ISSUE_STATUS_LABEL = {
   open: 'Open', revised: 'Revised, not yet confirmed', resolved: 'Confirmed solved', withdrawn: 'Withdrawn after a source check', waiting: 'Waiting for you', decided: 'Decided by you, to be carried out', 'set-aside': 'Left as it is by your decision', later: 'Needs later source material',
 } as const;
+export const GROUND_LABEL = { 'source-evidence': 'New evidence in the book', revision: 'The scene has changed', contradiction: 'A contradiction', instruction: 'A new decision by you' } as const;
+export const ENTRY_LABEL = { raised: 'Raised', linked: 'Same concern', proposal: 'Proposed solution', challenge: 'Challenge', source: 'Source check', decision: 'Your decision', solved: 'Confirmed solved', stands: 'Still stands', reopened: 'Reopened', escalated: 'Put to you' } as const;

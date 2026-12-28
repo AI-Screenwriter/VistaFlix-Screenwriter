@@ -2,8 +2,9 @@ import type {
   Basis, BookScene, CharacterNote, Fact, Interpretation, InterpretationType, KnowledgeEvent, ReadingUnit, SourceRef, Thread,
 } from '../../shared/types';
 import { AnswerRejected, ask, OutputTooLong, type Ctx } from '../ai/ask';
-import { block, bookText, EDITOR } from '../ai/prompts';
+import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { BASES, list, obj, oneOf, refs, str } from '../ai/schema';
+import { finish } from '../checkpoints';
 import { openBlocking } from '../ingest/coverage';
 import type { Project } from '../project';
 import { now, sha, uniq, UserError, words } from '../util';
@@ -112,7 +113,7 @@ export function assertSourceReady(project: Project) {
   }
 }
 
-export async function readBook(ctx: Ctx, unitSize?: number): Promise<void> {
+export async function readBook(ctx: Ctx, unitSize?: number, again?: string): Promise<void> {
   const { project, progress } = ctx;
   assertSourceReady(project);
   const rec = project.records;
@@ -122,12 +123,21 @@ export async function readBook(ctx: Ctx, unitSize?: number): Promise<void> {
 
   for (let i = 0; i < rec.units.length; i++) {
     const u = rec.units[i];
-    if (u.readAt) continue;
+    const redo = u.id === again;
+    if (u.readAt && !redo) continue;
     progress.step('Reading closely', u.label, i, rec.units.length);
     try {
-      await readUnit(ctx, u);
+      // The present notes on a passage give way only once the new ones have arrived.
+      const before = redo ? structuredClone([rec, project.flags] as const) : null;
+      if (redo) dropUnit(project, u, 'is being read again, as you asked');
+      try {
+        await readUnit(ctx, u);
+      } catch (e) {
+        if (before) { Object.assign(rec, { crossCheckedAt: undefined }, before[0]); project.flags = before[1]; }
+        throw e;
+      }
     } catch (e) {
-      if (!(e instanceof OutputTooLong) || u.pids.length < 2) throw e;
+      if (!(e instanceof OutputTooLong) || u.pids.length < 2 || redo) throw e;
       // Dense passages can need a longer answer than the model allows; read them in two halves.
       const half = Math.ceil(u.pids.length / 2);
       const mk = (pids: string[], suffix: string): ReadingUnit => {
@@ -175,7 +185,7 @@ function refreshUnits(project: Project) {
   rec.units.sort((a, b) => project.position(a.pids[0]) - project.position(b.pids[0]));
 }
 
-function dropUnit(project: Project, u: ReadingUnit) {
+function dropUnit(project: Project, u: ReadingUnit, why = 'was corrected and is being read again') {
   const rec = project.records;
   const gone = rec.scenes.filter((s) => s.unit === u.id).map((s) => s.id);
   const inUnit = (r: { refs: SourceRef[] }) => r.refs.length > 0 && r.refs.every((x) => u.pids.includes(x.pid));
@@ -188,10 +198,14 @@ function dropUnit(project: Project, u: ReadingUnit) {
   rec.summaries = rec.summaries.filter((s) => s.unit !== u.id);
   rec.unclear = rec.unclear.filter((x) => !u.pids.includes(x.pid));
   delete u.readAt;
-  for (const i of rec.interpretations) delete i.checked;
+  // Readings that rest on this passage are tested again. The rest keep the check they have passed.
+  for (const i of rec.interpretations) if (i.unit === u.id || i.refs.some((r) => u.pids.includes(r.pid))) delete i.checked;
   delete rec.crossCheckedAt;
-  if (gone.length) project.flagImpact({ pids: u.pids }, `The source text of "${u.label}" was corrected and is being read again.`);
+  if (gone.length) project.flagImpact({ pids: u.pids }, `The source text of "${u.label}" ${why}.`);
 }
+
+const READ = () => `${EDITOR}\n\n${TASK}`;
+learn('read', () => [READ(), schema]);
 
 async function readUnit(ctx: Ctx, u: ReadingUnit) {
   const { project } = ctx;
@@ -230,7 +244,7 @@ async function readUnit(ctx: Ctx, u: ReadingUnit) {
   let a: ReadingAnswer;
   try {
     a = await ask<ReadingAnswer>(ctx, {
-      stage: 'read', label: u.label, system: `${EDITOR}\n\n${TASK}`, schema, check, maxTokens: 48_000,
+      stage: 'read', step: `read:${u.id}`, label: u.label, system: READ(), schema, check, maxTokens: 48_000,
       parts: [
         { text: `${block('story_so_far', summary)}\n${block('known_characters', known)}\n${block('earlier_threads', threads)}\n${block('earlier_interpretations', open)}` },
         ...(tail.length ? [{ text: `The end of the previous passage, for continuity only. It has already been read:\n${bookText(tail, 'previous_text')}` }] : []),
@@ -245,7 +259,8 @@ async function readUnit(ctx: Ctx, u: ReadingUnit) {
   }
   storeReading(project, u, a);
   u.readAt = now();
-  await project.save('records', 'flags');
+  finish(ctx, `read:${u.id}`);
+  await project.save('records', 'flags', 'checkpoints', 'requests');
 }
 
 /** An unmatched quotation cannot support an "explicit" claim. */
