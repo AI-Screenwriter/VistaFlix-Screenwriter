@@ -6,6 +6,7 @@
  *   set VFS_APP to an installed .exe           tests the installed program
  */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -232,8 +233,12 @@ try {
     const before = (await snap()).drafts.length;
     assert.ok(before > 0 && before < (await snap()).approvedPlan.scenes.length, 'the test has to stop halfway');
     const asked = service.seen.filter((r) => kindOf(r) === 'draft').length;
-    app.process().kill('SIGKILL');
-    await new Promise((r) => setTimeout(r, 1500));
+    const gone = new Promise((r) => app.process().once('exit', r));
+    // As Task Manager ends it on Windows: the program and its helper processes together.
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(app.process().pid), '/T', '/F']);
+    else app.process().kill('SIGKILL');
+    await gone;
+    await new Promise((r) => setTimeout(r, process.platform === 'win32' ? 4000 : 1000));
     slow = 0;
     await open();
     await w.locator('.card').filter({ has: w.getByText('Harbor', { exact: true }) }).first().click();
