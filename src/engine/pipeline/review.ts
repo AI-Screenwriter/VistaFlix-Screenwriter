@@ -1,6 +1,8 @@
-import type { Finding, ReviewKind, RevisionProposal, ScriptElement } from '../../shared/types';
+import type { AgentKey, AreaKey, Finding, ReviewKind, RevisionProposal, ScriptElement } from '../../shared/types';
 import { REVIEWS } from '../../shared/labels';
 import { applyFix } from '../agents/consensus';
+import { roleText } from '../agents/roles';
+import { designItems } from './design';
 import { ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { list, obj, oneOf, str } from '../ai/schema';
@@ -13,7 +15,7 @@ import { addVersion, clearFlags, filmContext, ledger, needsDraft, sourceFor, toC
 import { continuitySchema, CRAFT, elementSchema } from '../screenplay/schema';
 
 const LENS: Record<Exclude<ReviewKind, 'formatting'>, string> = {
-  fidelity: 'Compare the screenplay with the book, the story bible and the approved plan. Look for contradicted facts, missing must-preserve elements, invented behavior nobody approved, lost voice, and interpretations stated more firmly than the book allows. Departures the user approved are not faults.',
+  fidelity: 'Compare the screenplay with the book, the story bible and the approved plan. Look for contradicted facts, missing must-preserve elements, invented behavior nobody approved, lost voice, and interpretations stated more firmly than the book allows. Departures that were approved are not faults.',
   character: 'Follow each character through the script. Does every important action have a motive the audience can find? Do people act against what is established without cause? Could you tell who is speaking with the names covered?',
   logic: 'Trace cause and effect. Where does something happen only because the plot needs it? What question would an attentive viewer ask that the film neither answers nor deliberately leaves open?',
   continuity: 'Check time of day, elapsed time, geography, injuries, costume, props, who is present, and who knows what when. Read across scene boundaries.',
@@ -22,7 +24,11 @@ const LENS: Record<Exclude<ReviewKind, 'formatting'>, string> = {
   pacing: 'Judge length, rhythm and repetition against the target runtime. Which scenes start early, end late, or repeat a beat? Where is there no room to breathe?',
   filmability: 'Find anything that cannot be seen or heard: thoughts, backstory, abstractions in action lines. Find voice-over that explains what the image already shows, and demands outside the agreed production scope.',
   dialogue: 'Find exposition, on-the-nose lines, interchangeable voices, speeches that are hard to say aloud, anachronisms, and places where silence would be stronger.',
+  appearance: 'Follow each person through the script beside the character designs and the wardrobe records. Find clothes, hair, dirt, damage, injuries and carried things that reset or change without a reason, anything on the page that contradicts the records, and a look that gives something away too early. The page carries only what matters dramatically, so a detail that is only in the records is not a fault.',
 };
+/** The agent whose field a check falls in. It answers for what the check finds. */
+export const CHECK_AGENT: Record<ReviewKind, AgentKey> = { fidelity: 'story', character: 'dialogue', logic: 'structure', continuity: 'structure', payoffs: 'structure', emotion: 'tone', pacing: 'structure', filmability: 'cinema', dialogue: 'dialogue', appearance: 'design', formatting: 'structure' };
+export const CHECK_AREA: Record<ReviewKind, AreaKey> = { fidelity: 'fidelity', character: 'motivation', logic: 'causality', continuity: 'continuity', payoffs: 'continuity', emotion: 'emotion', pacing: 'pacing', filmability: 'filmability', dialogue: 'dialogue', appearance: 'appearance', formatting: 'completeness' };
 
 const schema = obj({
   summary: str('Two or three candid sentences on how the screenplay does in this respect, weaknesses first'),
@@ -76,13 +82,14 @@ export async function reviewScreenplay(ctx: Ctx, kinds: ReviewKind[]): Promise<v
       let left = Math.min(150_000, room - tokens(scriptText(part)));
       const passages = refs.filter((p) => (left -= tokens(p.text) + 8) > 0);
       const a = await ask<Answer>(ctx, {
-        stage: 'review', step: `check:${kind}`, label: REVIEWS.find((r) => r.key === kind)!.label, schema, maxTokens: 24_000,
+        stage: 'review', step: `check:${kind}`, agent: CHECK_AGENT[kind], label: REVIEWS.find((r) => r.key === kind)!.label, schema, maxTokens: 24_000,
         system: CRITIC(),
         parts: [
           { text: shared, cache: true },
           ...(passages.length ? [{ text: `Original passages:\n${bookText(passages)}` }] : []),
           { text: `In the screenplay, # marks a scene heading, @ a character cue, ( a parenthetical, " dialogue, and > a transition. It runs about ${stats.pages} pages against a target of ${project.brief!.runtime} minutes.\n${block('screenplay', scriptText(part))}` },
-          { text: `Review this one aspect only.\n${LENS[kind]}` },
+          ...(project.design?.looks.length && (kind === 'appearance' || kind === 'continuity') ? [{ text: block('character_design_and_wardrobe', designItems(project.design)) }] : []),
+          { text: `${roleText(CHECK_AGENT[kind])}\n\nReview this one aspect only.\n${LENS[kind]}` },
         ],
         check: (v) => v.findings.flatMap((f) => [
           ...(f.scenes.length ? [] : [`"${f.title}" names no scene.`]),
@@ -129,17 +136,19 @@ type NewFinding = Pick<Finding, 'severity' | 'title' | 'problem' | 'impact' | 'c
 function store(p: Project, kind: ReviewKind, hash: string, summary: string, found: NewFinding[]) {
   const key = (f: { title: string; scenes: string[] }) => `${f.title.toLowerCase()}|${[...f.scenes].sort().join()}`;
   const again = new Set(found.map(key));
+  const was = new Map(p.review.findings.filter((f) => f.review === kind && f.issue).map((f) => [key(f), f.issue!]));
   // A revised finding that does not come back stays on record as solved.
   const kept = p.review.findings.filter((f) => f.review !== kind || f.status === 'dismissed' || (f.status === 'revised' && !again.has(key(f))));
   for (const f of kept) if (f.review === kind && f.status === 'revised') f.statusNote = 'Revised. The review was run again afterwards and did not report it.';
   const known = new Set(kept.filter((f) => f.review === kind).map(key));
   const fresh = found.filter((f) => !known.has(key(f)))
-    .map((f): Finding => ({ id: p.nextId('R'), review: kind, status: 'open', at: now(), ...f }));
+    .map((f): Finding => ({ id: p.nextId('R'), review: kind, status: 'open', at: now(), ...f, ...(was.has(key(f)) ? { issue: was.get(key(f))! } : {}) }));
   p.review.findings = [...kept, ...fresh];
   p.review.runs = [...p.review.runs.filter((r) => r.review !== kind), { review: kind, at: now(), scriptHash: hash, summary }];
 }
 
 /** Format, completeness and length, checked by rules rather than by a model. */
+export const LENGTH = 'The length is far from the target runtime';
 export function formatReview(p: Project, script: ScriptScene[], hash: string) {
   const found: NewFinding[] = [];
   const byProblem = new Map<string, { scenes: string[]; evidence: NewFinding['evidence']; severity: 'major' | 'minor' }>();
@@ -151,7 +160,7 @@ export function formatReview(p: Project, script: ScriptScene[], hash: string) {
   }
   for (const [problem, g] of byProblem) found.push({ severity: g.severity, title: problem.length > 70 ? `${problem.slice(0, 67)}…` : problem, problem, impact: 'Readers expect standard format, and other screenwriting programs rely on it.', correction: 'Correct the scene in the editor.', scenes: g.scenes, affected: [], evidence: g.evidence });
   for (const s of p.approvedPlan!.scenes) {
-    if (needsDraft(p, s)) found.push({ severity: 'major', title: `${s.id} does not match the approved plan`, problem: 'The plan for this scene changed after the scene was written.', impact: 'The script no longer tells the story you approved.', correction: 'Write the scene again, or check it and confirm it still fits.', scenes: [s.id], affected: [], evidence: [] });
+    if (needsDraft(p, s)) found.push({ severity: 'major', title: `${s.id} does not match the approved plan`, problem: 'The plan for this scene changed after the scene was written.', impact: 'The script no longer tells the story that was approved.', correction: 'Write the scene again, or check it and confirm it still fits.', scenes: [s.id], affected: [], evidence: [] });
   }
   for (const d of p.drafts) for (const x of d.departures) {
     if (!p.approvedPlan!.scenes.some((s) => s.id === d.sceneId)) continue;
@@ -160,7 +169,10 @@ export function formatReview(p: Project, script: ScriptScene[], hash: string) {
   const st = scriptStats(script);
   const target = p.brief!.runtime;
   if (st.minutesHigh < target * 0.85 || st.minutesLow > target * 1.15) {
-    found.push({ severity: 'major', title: 'The length is far from the target runtime', problem: `The script is ${st.pages} pages, roughly ${st.minutesLow} to ${st.minutesHigh} minutes. The target is ${target}.`, impact: 'Runtime affects budget, scheduling and pace.', correction: 'Change the target in the brief, or revise the longest or thinnest scenes.', scenes: script.slice(0, 1).map((s) => s.sceneId), affected: [], evidence: [] });
+    // The scenes that are furthest from their planned length in that direction.
+    const long = st.minutesLow > target * 1.15;
+    const off = st.scenePages.map((x) => ({ id: x.sceneId, by: (x.eighths / 8 - (p.approvedPlan!.scenes.find((s) => s.id === x.sceneId)?.minutes ?? 0)) * (long ? 1 : -1) })).sort((a, b) => b.by - a.by).slice(0, 3).map((x) => x.id);
+    found.push({ severity: 'major', title: LENGTH, problem: `The script is ${st.pages} pages, roughly ${st.minutesLow} to ${st.minutesHigh} minutes. The target is ${target}.`, impact: 'Runtime affects budget, scheduling and pace.', correction: 'Change the target in the brief, or revise the scenes that are furthest from their planned length.', scenes: off, affected: [], evidence: [] });
   }
   store(p, 'formatting', hash, `${st.scenes} scenes, ${st.pages} pages, estimated ${st.minutesLow} to ${st.minutesHigh} minutes. ${found.length ? `${found.length} ${found.length === 1 ? 'point' : 'points'} to look at.` : 'No format problems found.'}`, found);
 }

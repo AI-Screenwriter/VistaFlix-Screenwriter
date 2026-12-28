@@ -5,7 +5,8 @@ import { answerFile, finishRequest, partialWriter, dropRequest, openRequest } fr
 import { scopeNote, type Project } from '../project';
 import { now, sha, stable, tokens, UserError } from '../util';
 import type { Progress } from '../ingest';
-import { isLocal, providerHost, type Provider, type Request } from './provider';
+import type { Library } from '../skills/library';
+import { isLocal, providerHost, SEARCH_PRICE, type Completion, type Provider, type Request } from './provider';
 
 const ajv = new Ajv({ allErrors: true });
 const compiled = new WeakMap<object, ValidateFunction>();
@@ -17,7 +18,12 @@ export interface Ctx {
   settings: ProviderSettings;
   signal: AbortSignal;
   progress: Progress;
+  /** Skills and research shared by all projects on this computer. Nothing from a book is ever in it. */
+  library: Library;
+  /** When this job began to work, for a limit on time. */
+  since: number;
 }
+export type Web = NonNullable<Completion['web']>;
 
 export class OutputTooLong extends UserError {
   constructor(label: string) {
@@ -33,12 +39,17 @@ export interface Ask<T> {
   parts: Request['parts'];
   schema: object;
   /** Extra checks the schema cannot express. Each problem is sent back for correction. */
-  check?: (v: T) => string[];
+  check?: (v: T, web: Web) => string[];
   maxTokens?: number;
   /** The editorial agent this question is put to. */
   agent?: AgentKey;
   /** The checkpoint this answer belongs to. The stage itself when it is a single step. */
   step?: string;
+  web?: Request['web'];
+  /** A request that has nothing to do with the book. Nothing about the project is added to it. */
+  plain?: boolean;
+  /** Receives what was looked up, also when a saved answer is used again. */
+  onWeb?: (w: Web) => void;
 }
 
 export const inputBudget = (s: ProviderSettings) => Math.max(4000, Math.floor((s.contextTokens - Math.min(s.maxOutputTokens, s.contextTokens / 3)) * 0.92));
@@ -56,19 +67,20 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
   const { project, settings, signal, progress } = ctx;
   progress.check();
   const gen = project.meta.generations[q.stage] ?? 0;
-  const part = scopeNote(project);
+  const part = !q.plain && scopeNote(project);
   const system = part ? `${q.system}\n\nThe user is adapting only part of this book, by choice. Treat the text you are given as all there is. Do not use what you may know about the rest of the book, do not invent what the missing chapters settle, and call a question that this part leaves open exactly that.` : q.system;
   const step = q.step ?? q.stage;
   // Asking one step again must not touch the saved answers of the others.
   const again = step === q.stage ? 0 : project.meta.generations[step] ?? 0;
   const key = sha(stable({ gen, ...(again ? { again } : {}), system, parts: q.parts.map((p) => p.text), schema: q.schema }), 32);
   const file = answerFile(project, q.stage, key);
-  const saved = await readJson<{ answer: T }>(file).catch(() => {
+  const saved = await readJson<{ answer: T; web?: Web }>(file).catch(() => {
     progress.log(`The saved answer for "${q.label}" is damaged, so it is asked for again.`, 'warn');
     return null;
   });
   if (saved && 'answer' in saved) {
     progress.reused?.(q.label);
+    q.onWeb?.(saved.web ?? { searches: 0, pages: [] });
     return saved.answer;
   }
   progress.agent?.(q.agent ?? null, step);
@@ -87,6 +99,7 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
   let fix: { text: string } | null = null;
   let last: string[] = [];
   let fallback: T | null = null;
+  const web: Web = { searches: 0, pages: [] };
   for (let attempt = 0; attempt < 3; attempt++) {
     progress.check();
     const limit = project.meta.spendLimit;
@@ -103,7 +116,7 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
     let r: Awaited<ReturnType<Provider['complete']>>;
     try {
       r = await ctx.provider.complete({
-        system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal,
+        system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal, ...(q.web ? { web: q.web } : {}),
         onOutput: (t) => { partial.add(t); progress.pulse?.(rec.chars); },
         onState: (state, about) => {
           out = state !== 'refused';
@@ -120,6 +133,14 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
       at: now(), stage: q.stage, label: q.label, ...(q.agent ? { agent: q.agent } : {}), provider: settings.kind, model: r.model,
       input: r.input, cachedInput: r.cachedInput, cacheWrite: r.cacheWrite, output: r.output, cost: costOf(settings, r), request: rec.id,
     };
+    if (r.web) {
+      web.searches += r.web.searches;
+      web.pages.push(...r.web.pages);
+      if (r.web.searches) {
+        used.searches = r.web.searches;
+        if (used.cost !== null) used.cost += r.web.searches * SEARCH_PRICE;
+      }
+    }
     if (r.stop === 'refused') {
       await finishRequest(project, rec, used);
       throw new UserError(`The AI service declined to work on "${q.label}".`, 'This can happen with violent or explicit passages. Try another model in Settings, or adjust the content boundaries, then resume.');
@@ -144,9 +165,10 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
     } catch {
       problems = ['The answer was not complete, valid JSON.'];
     }
-    if (v) problems = q.check?.(v) ?? [];
+    if (v) problems = q.check?.(v, web) ?? [];
     if (v && !problems.length) {
-      await finishRequest(project, rec, used, { at: now(), model: r.model, effort: settings.effort, label: q.label, answer: v });
+      await finishRequest(project, rec, used, { at: now(), model: r.model, effort: settings.effort, label: q.label, answer: v, ...(q.web ? { web } : {}) });
+      q.onWeb?.(web);
       return v;
     }
     await finishRequest(project, rec, used);
@@ -157,6 +179,7 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
       text: `Your previous answer had these problems:\n${problems.slice(0, 20).map((p) => `- ${p}`).join('\n')}\n\n${v ? `Previous answer:\n${r.text}\n\n` : ''}Give the full answer again with the problems corrected. Keep everything that was already right.`,
     };
   }
+  q.onWeb?.(web);
   // A well-formed answer whose content still fails a check is the caller's to judge, never silently accepted.
   throw new AnswerRejected(q.label, last, fallback);
 }

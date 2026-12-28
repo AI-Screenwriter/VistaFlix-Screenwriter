@@ -3,13 +3,14 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import type {
-  AgentKey, AgentState, Bible, Book, Brief, Chapter, ImpactFlag, Job, LibraryItem, Paragraph, Plan, ProjectMeta, ProjectSnapshot, Records,
+  AgentKey, AgentState, ArtifactKey, Council, Design, Guide, PinnedSkill, ResearchRecord, Bible, Book, Brief, Chapter, ImpactFlag, Job, LibraryItem, Paragraph, Plan, ProjectMeta, ProjectSnapshot, Records,
   Checkpoint, ProviderSettings, RequestLog, ReviewState, SceneDraft, SourceIssue, SourceRef, UsageEntry,
 } from '../shared/types';
 import { exists, readJson, removeFile, writeAtomic } from './files';
 import { recovery } from './checkpoints';
 import { reconcile } from './requests';
-import { REVIEWS } from '../shared/labels';
+import { AGENTS } from '../shared/agents';
+import { BRIEF_FIELDS, REVIEWS } from '../shared/labels';
 import { needsDraft } from './pipeline/draft';
 import { planBlockers, unpreserved } from './pipeline/plan';
 import { unreadParagraphs } from './pipeline/read';
@@ -17,6 +18,13 @@ import { reviewIsCurrent } from './pipeline/review';
 import { projectStatus } from './status';
 import { consensus, emptyAgents, LIMITS } from './agents/state';
 import { currentScript, scriptStats } from './screenplay/script';
+import { ADAPTERS } from './agents/artifacts';
+import { councilOf } from './agents/council';
+import { staleEntries } from './pipeline/bible';
+import { lookFaults, staleLooks } from './pipeline/design';
+import { guideGrade, hardSentences, staleGuide } from './pipeline/guide';
+import { techniqueScenes } from './pipeline/techniques';
+import { skillChanges, type Library } from './skills/library';
 import { fold, now, pad, UserError, words } from './util';
 
 export const emptyRecords = (): Records => ({
@@ -32,7 +40,11 @@ const FILES = {
   bible: 'story/bible.json',
   brief: 'story/brief.json',
   plan: 'story/plan.json',
+  design: 'story/design.json',
+  skills: 'story/skills.json',
+  research: 'research/records.json',
   approvedPlan: 'story/plan.approved.json',
+  guide: 'screenplay/guide.json',
   drafts: 'screenplay/scenes.json',
   review: 'screenplay/review.json',
   flags: 'screenplay/flags.json',
@@ -47,7 +59,7 @@ const JOURNAL = 'jobs/journal.json';
 type Parts = {
   meta: ProjectMeta; book: Book | null; issues: SourceIssue[]; records: Records; bible: Bible | null; brief: Brief | null;
   plan: Plan | null; approvedPlan: Plan | null; drafts: SceneDraft[]; review: ReviewState; flags: ImpactFlag[]; agents: AgentState; job: Job | null;
-  requests: RequestLog; checkpoints: Record<string, Checkpoint>;
+  requests: RequestLog; checkpoints: Record<string, Checkpoint>; design: Design | null; guide: Guide | null; skills: PinnedSkill[]; research: ResearchRecord[];
 };
 export type Part = keyof Parts;
 
@@ -62,6 +74,24 @@ export function scopeNote(p: { book: Book | null }): string | undefined {
   const used = all.filter((c) => !c.excluded);
   const names = used.length <= 4 ? used.map((c) => `"${c.title}"`).join(', ') : `${used.length} sections`;
   return `This project covers only part of the book: ${names}. You left out ${out.length} other section${out.length === 1 ? '' : 's'}.`;
+}
+
+/**
+ * Brings a project made by an earlier version up to the present records. Nothing is re-dated or re-attributed:
+ * what the user confirmed stays theirs, and an approval by five stays an approval by five.
+ */
+function bringUp(p: Project) {
+  for (const i of p.records.interpretations) if (i.question && !i.userDecision) { i.toSettle ??= i.question; delete i.question; }
+  if (p.bible?.confirmedAt && !p.bible.confirmedBy) p.bible.confirmedBy = 'user';
+  // A specialist that joined later has not studied the book yet. What the others found stays.
+  if (p.agents.studiedAt && AGENTS.some((a) => !p.agents.studies.some((s) => s.agent === a.key))) delete p.agents.studiedAt;
+  // Differences of judgment used to be put to the user. The plan now answers them, unless the user already has.
+  for (const q of p.agents.questions.filter((x) => x.stage === 'study' && !x.answer)) {
+    const x = p.agents.proposals.find((y) => y.id === q.proposal);
+    if (x) x.status = 'contested';
+  }
+  p.agents.questions = p.agents.questions.filter((x) => x.stage !== 'study' || x.answer);
+  if (p.brief?.confirmedAt && !p.brief.locked) p.brief.locked = BRIEF_FIELDS.map((f) => f.key).filter((k) => k !== 'look');
 }
 
 export class Project implements Parts {
@@ -80,6 +110,10 @@ export class Project implements Parts {
   job: Job | null = null;
   requests: RequestLog = { open: [], saved: {} };
   checkpoints: Record<string, Checkpoint> = {};
+  design: Design | null = null;
+  guide: Guide | null = null;
+  skills: PinnedSkill[] = [];
+  research: ResearchRecord[] = [];
   usage: UsageEntry[] = [];
   onChange: () => void = () => undefined;
   private index: Map<string, { p: Paragraph; ch: Chapter; at: number }> | null = null;
@@ -134,6 +168,11 @@ export class Project implements Parts {
     p.job = await read('job');
     p.requests = (await read('requests')) ?? p.requests;
     p.checkpoints = (await read('checkpoints')) ?? {};
+    p.design = await read('design');
+    p.guide = await read('guide');
+    p.skills = (await read('skills')) ?? [];
+    p.research = (await read('research')) ?? [];
+    bringUp(p);
     const log = await fs.readFile(path.join(dir, 'usage.jsonl'), 'utf8').catch(() => '');
     for (const line of log.split('\n')) {
       try {
@@ -245,7 +284,8 @@ export class Project implements Parts {
   checkRef(r: { pid: string; quote: string }): SourceRef {
     const hit = this.paragraph(r.pid);
     const q = fold(r.quote).replace(/^["'.\s]+|["'.,;\s]+$/g, '');
-    return { pid: r.pid, quote: r.quote, verified: !!hit && q.length > 0 && fold(hit.p.text).includes(q) };
+    // Front matter and anything left out is not evidence about the story.
+    return { pid: r.pid, quote: r.quote, verified: !!hit && !hit.p.excluded && !hit.ch.excluded && q.length > 0 && fold(hit.p.text).includes(q) };
   }
 
   /** Word search over the original text, ranked by how rare the matching words are. */
@@ -344,7 +384,7 @@ export class Project implements Parts {
 
   // ----- Views -----
 
-  snapshot(settings?: ProviderSettings): ProjectSnapshot {
+  snapshot(settings?: ProviderSettings, library?: Library, noResearch?: string): ProjectSnapshot {
     const b = this.book;
     const u = this.usage;
     return {
@@ -359,7 +399,7 @@ export class Project implements Parts {
         words: this.storyParagraphs().reduce((n, x) => n + words(x.p.text), 0),
       },
       issues: this.issues, records: this.records, bible: this.bible, brief: this.brief, plan: this.plan, drafts: this.drafts,
-      review: this.review, flags: this.flags, agents: this.agents, consensus: consensus(this), agentUse: this.agentUse(),
+      review: this.review, flags: this.flags, agents: this.agents, consensus: consensus(this), councils: this.councils(), design: this.design, guide: this.guide, skills: this.skills, research: this.research, agentUse: this.agentUse(),
       status: projectStatus(this),
       approvedPlan: this.approvedPlan,
       derived: {
@@ -368,17 +408,24 @@ export class Project implements Parts {
         behindPlan: (this.approvedPlan?.scenes ?? []).filter((s) => this.drafts.some((d) => d.sceneId === s.id) && needsDraft(this, s)).map((s) => s.id),
         currentReviews: this.drafts.length ? REVIEWS.filter((r) => reviewIsCurrent(this, r.key)).map((r) => r.key) : [],
         readChapters: this.readChapters(),
+        staleEntries: staleEntries(this), staleLooks: staleLooks(this).map((l) => l.id), staleGuide: staleGuide(this), guideHard: Object.fromEntries((this.guide?.sections ?? []).map((s) => [s.scene, hardSentences(s)])), guideGrade: guideGrade(this), techniqueScenes: Object.fromEntries((this.plan?.techniques ?? []).map((t) => [t.id, techniqueScenes(this.plan, t)])),
+        lookFaults: lookFaults(this), skillChanges: library ? skillChanges(this, library) : [], ...(noResearch ? { noResearch } : {}),
+        scenesFor: Object.fromEntries((this.bible?.entries ?? []).map((e) => [e.id, (this.plan?.scenes ?? []).filter((s) => s.serves.includes(e.id)).map((s) => s.id)])),
       },
       stats: this.drafts.length ? scriptStats(currentScript(this)) : null,
       usage: {
         input: u.reduce((s, x) => s + x.input + x.cachedInput + x.cacheWrite, 0),
         cachedInput: u.reduce((s, x) => s + x.cachedInput, 0),
         output: u.reduce((s, x) => s + x.output, 0),
-        cost: this.spent(), unknownCost: u.some((x) => x.cost === null), calls: u.length, estimated: u.reduce((n, x) => n + (x.estimated ? x.cost ?? 0 : 0), 0),
+        cost: this.spent(), unknownCost: u.some((x) => x.cost === null), calls: u.length, estimated: u.reduce((n, x) => n + (x.estimated ? x.cost ?? 0 : 0), 0), searches: u.reduce((n, x) => n + (x.searches ?? 0), 0),
       },
       job: this.job,
       recovery: recovery(this, settings),
     };
+  }
+
+  councils(): Record<ArtifactKey, Council> {
+    return Object.fromEntries(Object.values(ADAPTERS).map((A) => [A.key, councilOf(this, A)])) as Record<ArtifactKey, Council>;
   }
 
   private agentUse(): ProjectSnapshot['agentUse'] {

@@ -66,6 +66,9 @@ export async function fakeService(respond: Responder) {
         ev('message_stop', {});
         res.end();
       } catch (e) {
+        // A fault in a test's own answers, not something the app did.
+        console.error('The stand-in service has no answer:', e);
+        res.setHeader('x-should-retry', 'false');
         res.statusCode = 500;
         res.end(String(e));
       }

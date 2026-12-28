@@ -16,6 +16,15 @@ Standards that apply to everything you write:
 - Rely on the text supplied here, not on memory of the book, its reputation or its other adaptations.
 - Write plain, concrete sentences. No praise, no filler.`;
 
+/** How a statement about the book is classed, wherever one is made. */
+export const KIND_RULES = `Say what kind of thing each one is:
+- fact: the text states it outright, in the narrator's own reliable report of what happens or in plain action. Its basis is explicit.
+- statement: someone says or believes it, a narrator with an interest included. Name who.
+- secondhand: someone reports what they were told or heard. Name who.
+- interpretation: a careful reader infers it, and the passages support it.
+- ambiguity: the text leaves it open. Its basis is uncertain or conflicting. Keeping it open is a finished answer, not a failure.
+A belief is never a fact. Unclear feelings, motives and events stay unclear unless a passage settles them.`;
+
 export function bookText(paragraphs: Paragraph[], tag = 'book_text'): string {
   const body = paragraphs.map((p) => `[${p.id}] ${p.text.replace(/<(\/?)(book_text|records|bible|plan|screenplay)/gi, '‹$1$2')}`).join('\n\n');
   return `<${tag}>\n${body}\n</${tag}>`;

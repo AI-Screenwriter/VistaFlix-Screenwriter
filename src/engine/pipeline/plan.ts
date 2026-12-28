@@ -1,13 +1,21 @@
-import type { Alternative, Brief, Plan, PlanItem, Treatment } from '../../shared/types';
+import type { AgentKey, Alternative, AreaKey, Brief, BriefField, Plan, PlanItem, Settled, Treatment } from '../../shared/types';
+import { BRIEF_FIELDS } from '../../shared/labels';
+import { ADAPTERS } from '../agents/artifacts';
+import { isSettled, mend, presentOf, type MendTask } from '../agents/council';
+import { leadFor, roleText } from '../agents/roles';
 import { AnswerRejected, ask, type Ctx } from '../ai/ask';
 import { block, EDITOR, learn } from '../ai/prompts';
 import { bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
 import { finish } from '../checkpoints';
 import type { Project } from '../project';
 import { now, sha, stable, uniq, UserError, words } from '../util';
-import { decisionsText, openQuestions, studiesText } from '../agents/state';
+import { decisionsText, studiesText } from '../agents/state';
+import { researchText } from '../skills/research';
+import { methods, usedSkills } from '../skills/library';
 import { bibleText } from './bible';
+import { castText } from './design';
 import { unreadParagraphs } from './read';
+import { mergerFaults, staleTechniques, techniquesText, weighTechniques } from './techniques';
 
 // ---------- Brief ----------
 
@@ -18,39 +26,57 @@ const briefSchema = obj({
   boundaries: str('Violence, language, sexuality and other content, and how the film should handle them'),
   scope: str('Locations, period, cast size and effects the story really needs'),
   essentials: str('Characters, scenes and elements the film cannot do without'),
+  look: str('What the film\'s look has to respect: palette, period detail, realism, anything about how people are presented'),
   risks: str('The hardest problems in adapting this book, stated plainly'),
 });
-interface BriefAnswer { runtime_min: number; runtime_max: number; runtime: number; runtime_reason: string; audience: string; genre: string; tone: string; fidelity: Brief['fidelity']; fidelity_reason: string; boundaries: string; scope: string; essentials: string; risks: string }
+interface BriefAnswer { runtime_min: number; runtime_max: number; runtime: number; runtime_reason: string; audience: string; genre: string; tone: string; fidelity: Brief['fidelity']; fidelity_reason: string; boundaries: string; scope: string; essentials: string; look: string; risks: string }
 
 const bookFacts = (p: Project) => {
   const n = p.storyParagraphs().reduce((s, x) => s + words(x.p.text), 0);
   return `The book is "${p.book!.title}"${p.book!.author ? ` by ${p.book!.author}` : ''}, ${n.toLocaleString('en-US')} words, ${p.records.scenes.length} scenes and connecting passages.`;
 };
 
-const BRIEF = () => `${EDITOR}\n\nRecommend an adaptation brief. Judge the runtime from the dramatic material, not from a standard length. A short story may not sustain a feature; if so, say what length it does sustain and what stretching it would cost. A long novel may need more than two hours or real cuts; say which. The user will make the final choices.`;
+const BRIEF = () => `${EDITOR}\n\nRecommend an adaptation brief. Judge the runtime from the dramatic material, not from a standard length. A short story may not sustain a feature; if so, say what length it does sustain and what stretching it would cost. A long novel may need more than two hours or real cuts; say which.
+
+Fields under set_by_the_user are fixed. Repeat them as they are, and recommend the rest so that it works with them.`;
 learn('brief', () => [BRIEF(), briefSchema]);
 
 export async function recommendBrief(ctx: Ctx): Promise<void> {
   const { project, progress } = ctx;
   if (!project.bible) throw new UserError('Build the story bible first.');
+  const old = project.brief;
+  const fixed = old ? lockedFields(old) : [];
   progress.step('Recommending an adaptation brief', project.book!.title, 0, 1);
   const a = await ask<BriefAnswer>(ctx, {
-    stage: 'brief', label: 'Adaptation brief', schema: briefSchema, maxTokens: 12_000,
+    stage: 'brief', agent: 'story', label: 'Adaptation brief', schema: briefSchema, maxTokens: 12_000,
     system: BRIEF(),
-    parts: [{ text: `${bookFacts(project)}\n${block('bible', bibleText(project.bible))}${studiesText(project, true)}` }],
+    parts: [{ text: `${bookFacts(project)}\n${block('bible', bibleText(project.bible))}${studiesText(project, true)}\n${decisionsText(project)}` }, { text: `${roleText('story')}${methods(project, 'story')}\n\n${block('set_by_the_user', fixed.map((k) => `${BRIEF_FIELDS.find((x) => x.key === k)!.label}: ${old![k] ?? ''}`).join('\n'))}` }],
     check: (v) => (v.runtime < v.runtime_min || v.runtime > v.runtime_max || v.runtime_min < 1 ? ['The recommended runtime must lie within its own range.'] : []),
   });
-  const old = project.brief;
   const recommendation = { runtimeMin: a.runtime_min, runtimeMax: a.runtime_max, runtime: a.runtime, runtimeReason: a.runtime_reason, fidelityReason: a.fidelity_reason, risks: a.risks };
-  project.brief = old?.confirmedAt ? { ...old, recommendation } : {
-    runtime: Math.round(a.runtime), audience: a.audience, genre: a.genre, tone: a.tone, fidelity: a.fidelity, boundaries: a.boundaries, scope: a.scope, essentials: a.essentials, recommendation,
-  };
+  const next: Brief = { runtime: Math.round(a.runtime), audience: a.audience, genre: a.genre, tone: a.tone, fidelity: a.fidelity, boundaries: a.boundaries, scope: a.scope, essentials: a.essentials, look: a.look, recommendation, ...(fixed.length ? { locked: fixed } : {}), ...(old?.confirmedAt ? { confirmedAt: old.confirmedAt } : {}) };
+  // What the user set stays exactly as they set it.
+  for (const k of fixed) Object.assign(next, { [k]: old![k] });
+  project.brief = next;
   finish(ctx, 'brief');
   await project.save('brief', 'checkpoints', 'requests');
   progress.step('Recommending an adaptation brief', 'Finished', 1, 1);
 }
 
-export const briefText = (b: Brief) => `Target runtime: ${b.runtime} minutes\nAudience: ${b.audience}\nGenre: ${b.genre}\nTone: ${b.tone}\nFidelity: ${{ close: 'close to the book', balanced: 'balanced', free: 'free' }[b.fidelity]}\nContent boundaries: ${b.boundaries}\nProduction scope: ${b.scope}\nEssential elements: ${b.essentials}`;
+/** Fields the user has set and the agents may not change. */
+export const lockedFields = (b: Brief): BriefField[] => b.locked ?? [];
+/** Whether there is still something to recommend before planning can begin. */
+export const needsBrief = (p: Project) => !p.brief || (!p.brief.recommendation && BRIEF_FIELDS.some((f) => f.key !== 'look' && !String(p.brief![f.key] ?? '').trim())) || !(p.brief.runtime > 0);
+
+export function briefText(b: Brief): string {
+  const mine = new Set(lockedFields(b));
+  const line = (k: BriefField, label: string, v: string | number) => `${label}${mine.has(k) ? ' (set by the user, not to be changed)' : ''}: ${v}`;
+  return [
+    line('runtime', 'Target runtime', `${b.runtime} minutes`), line('audience', 'Audience', b.audience), line('genre', 'Genre', b.genre), line('tone', 'Tone', b.tone),
+    line('fidelity', 'Fidelity', { close: 'close to the book', balanced: 'balanced', free: 'free' }[b.fidelity]), line('boundaries', 'Content boundaries', b.boundaries), line('scope', 'Production scope', b.scope),
+    line('essentials', 'Essential elements', b.essentials), ...(b.look?.trim() ? [line('look', 'Look of the film', b.look)] : []),
+  ].join('\n');
+}
 
 // ---------- Plan ----------
 
@@ -63,54 +89,65 @@ interface StructureAnswer { structure_note: string; sequences: { title: string; 
 
 const itemFields = {
   book_scenes: list(str(), 'Ids such as B004. Empty only for new material'), refs,
-  explanation: str('Why this treatment, in two or three sentences'), cost: str('What is lost emotionally or narratively. Say "Nothing significant" only if true'),
+  explanation: str('Why this treatment, in two or three sentences'), gained: str('What the film gains by it'), cost: str('What is lost emotionally or narratively. Say "Nothing significant" only if true'),
   consequences: obj({ continuity: str(), pacing: str(), character: str(), payoffs: str() }),
   major: bool('True if it changes a character, event, order, theme or ending that a reader of the book would notice'),
   alternatives: list(obj({ title: str(), approach: str(), gain: str(), loss: str() })),
 };
-const sceneSchema = obj({
+export const sceneFields = {
   heading: str('INT. or EXT., place, time of day'), treatment: oneOf(['retained', 'condensed', 'combined', 'reordered', 'new']),
-  what_happens: str('What we see and hear, in order'), dramatic_purpose: str(), emotional_purpose: str(),
+  what_happens: str('What we see and hear, in order'), dramatic_purpose: str(), emotional_purpose: str(), experience: str('What the audience sees, understands and feels by the end of it'),
   inner_to_outer: str('How thought, narration or literary technique becomes something visible or audible. Empty if there is none'),
+  design: str('What it asks of appearance, wardrobe, make-up or carried objects. Empty if nothing in particular'),
   characters: list(str()), serves: list(str(), 'Bible entry ids this scene carries, such as E012'), minutes: num(), ...itemFields,
-});
-const omissionSchema = obj({ title: str(), what_is_left_out: str(), serves: list(str(), 'Bible entry ids weakened by leaving this out'), ...itemFields });
+};
+export const omissionFields = {
+  title: str(), what_is_left_out: str(), function: str('What it does in the book, narratively and emotionally'), survives: str('Whether that survives elsewhere in the film, and where. Say plainly if it does not'),
+  risks: str('What could go wrong for motives, relationships, themes and payoffs'), substitute: str('The smaller cinematic substitute you considered, and why it is or is not better'),
+  serves: list(str(), 'Bible entry ids weakened by leaving this out'), ...itemFields,
+};
+const omissionSchema = obj(omissionFields);
+const sceneSchema = obj(sceneFields);
 const sequenceSchema = obj({ scenes: list(sceneSchema), omissions: list(omissionSchema) });
 
-interface ItemAnswer { book_scenes: string[]; refs: { pid: string; quote: string }[]; explanation: string; cost: string; consequences: PlanItem['consequences']; major: boolean; alternatives: Alternative[]; serves: string[] }
-interface SceneAnswer extends ItemAnswer { heading: string; treatment: Treatment; what_happens: string; dramatic_purpose: string; emotional_purpose: string; inner_to_outer: string; characters: string[]; minutes: number }
-interface OmissionAnswer extends ItemAnswer { title: string; what_is_left_out: string }
+interface ItemAnswer { book_scenes: string[]; refs: { pid: string; quote: string }[]; explanation: string; gained: string; cost: string; consequences: PlanItem['consequences']; major: boolean; alternatives: Alternative[]; serves: string[] }
+export interface SceneAnswer extends ItemAnswer { heading: string; treatment: Treatment; what_happens: string; dramatic_purpose: string; emotional_purpose: string; experience: string; inner_to_outer: string; design: string; characters: string[]; minutes: number }
+export interface OmissionAnswer extends ItemAnswer { title: string; what_is_left_out: string; function: string; survives: string; risks: string; substitute: string }
 interface SequenceAnswer { scenes: SceneAnswer[]; omissions: OmissionAnswer[] }
 
-const PLAN_RULES = `You are planning a film adaptation, scene by scene, for a user who will approve or change every consequential decision before anything is written.
+export const PLAN_RULES = `You are planning a film adaptation, scene by scene. The six specialists will challenge the plan before anything is written from it.
 
 - Fidelity means keeping the book's emotional experience, motives, themes, tension and voice. It does not mean copying every scene.
 - Translate interior material into behavior, image, sound, silence or subtext. Reach for voice-over only when the narrating voice is itself what the book is made of, and then say so.
-- Protect setups that later payoffs need, and the distance between what a character knows and what the audience knows.
+- Protect setups that later payoffs need, and the distance between what a character knows and what the audience knows. Keep open what the book leaves open.
 - For a major change, give at least two real alternatives. Each needs its own gain and its own loss; do not pad with weak options.
-- State costs candidly. The user is relying on you to say what a cut will hurt.
-- Bible entries marked MUST PRESERVE have to be carried by a scene.`;
+- State costs candidly, and what is gained as plainly as what is lost.
+- Leave something out only when the film is better or clearer without it, never merely to save time or effort. Say what it did in the book, whether that survives elsewhere, what is at risk, and whether something smaller would do better. Do not say that it has no later significance unless the supplied text shows that.
+- Bible entries marked MUST PRESERVE are the user's requirement and have to be carried by a scene. What the bible says has to survive needs a scene, or an omission that says honestly what is lost.
+- What the user has set in the brief, decided or locked is fixed.`;
 
-const serialScenes = (p: Project, ids?: Set<string>) => p.records.scenes.filter((s) => !ids || ids.has(s.id)).map((s) => `${s.id} ${s.from}-${s.to} [${s.kind}, ${s.mode}; ${s.storyTime}; ${s.place}] ${s.title}. ${s.whatHappens} Function: ${s.dramaticFunction} Emotion: ${s.emotionalMovement} On screen: ${s.screenNote}`).join('\n');
+export const serialScenes = (p: Project, ids?: Set<string>) => p.records.scenes.filter((s) => !ids || ids.has(s.id)).map((s) => `${s.id} ${s.from}-${s.to} [${s.kind}, ${s.mode}; ${s.storyTime}; ${s.place}] ${s.title}. ${s.whatHappens} Function: ${s.dramaticFunction} Emotion: ${s.emotionalMovement} On screen: ${s.screenNote}`).join('\n');
 
-function itemProblems(p: Project, x: ItemAnswer, name: string): string[] {
+export function itemProblems(p: Project, x: ItemAnswer, name: string): string[] {
   const bad: string[] = [];
   for (const b of x.book_scenes) if (!p.records.scenes.some((s) => s.id === b)) bad.push(`${name}: there is no book scene ${b}.`);
   for (const e of x.serves) if (!p.bible!.entries.some((y) => y.id === e)) bad.push(`${name}: there is no bible entry ${e}.`);
+  if (!x.book_scenes.length && !('heading' in x)) bad.push(`${name} names no book scene.`);
   if (x.major && x.alternatives.length < 2) bad.push(`${name} is a major change and needs at least two alternatives.`);
   for (const r of x.refs) if (!p.checkRef(r).verified) bad.push(`${name}: the words "${r.quote.slice(0, 80)}" are not in ${r.pid}.`);
   return bad;
 }
 
 const toItem = (p: Project, x: ItemAnswer) => ({
-  bookScenes: uniq(x.book_scenes), refs: x.refs.map((r) => p.checkRef(r)), explanation: x.explanation, cost: x.cost, consequences: x.consequences, serves: uniq(x.serves), major: x.major, alternatives: x.alternatives,
+  bookScenes: uniq(x.book_scenes), refs: x.refs.map((r) => p.checkRef(r)), explanation: x.explanation, cost: x.cost, consequences: x.consequences, serves: uniq(x.serves), major: x.major, alternatives: x.alternatives, gained: x.gained,
 });
-const sceneItem = (p: Project, x: SceneAnswer, sequence: string, id: string): PlanItem => ({
+const withLead = (x: PlanItem): PlanItem => ({ ...x, lead: x.treatment === 'omitted' ? 'story' : leadFor(x) });
+export const sceneItem = (p: Project, x: SceneAnswer, sequence: string, id: string): PlanItem => withLead({
   id, sequence, treatment: x.treatment, heading: x.heading.toUpperCase(), whatHappens: x.what_happens, dramaticPurpose: x.dramatic_purpose, emotionalPurpose: x.emotional_purpose,
-  innerToOuter: x.inner_to_outer, characters: x.characters, minutes: x.minutes, decision: 'pending', note: '', ...toItem(p, x),
+  innerToOuter: x.inner_to_outer, characters: x.characters, minutes: x.minutes, experience: x.experience, design: x.design, decision: 'pending', note: '', ...toItem(p, x),
 });
-const omissionItem = (p: Project, x: OmissionAnswer, sequence: string, id: string): PlanItem => ({
-  id, sequence, treatment: 'omitted', heading: x.title, whatHappens: x.what_is_left_out, dramaticPurpose: '', emotionalPurpose: '', innerToOuter: '', characters: [], minutes: 0, decision: 'pending', note: '', ...toItem(p, x),
+export const omissionItem = (p: Project, x: OmissionAnswer, sequence: string, id: string): PlanItem => withLead({
+  id, sequence, treatment: 'omitted', heading: x.title, whatHappens: x.what_is_left_out, dramaticPurpose: '', emotionalPurpose: '', innerToOuter: '', characters: [], minutes: 0, decision: 'pending', note: '', omission: { function: x.function, survives: x.survives, risks: x.risks, substitute: x.substitute }, ...toItem(p, x),
 });
 
 const STRUCTURE = () => `${EDITOR}\n\n${PLAN_RULES}\n\nFirst decide the shape of the film as an ordered list of sequences. Place every book scene in the sequence that will use it, or under left_out. The minutes should add up to about the target runtime.`;
@@ -118,19 +155,24 @@ learn('plan', () => [STRUCTURE(), structureSchema]);
 
 export async function buildPlan(ctx: Ctx): Promise<void> {
   const { project, progress } = ctx;
-  if (!project.bible?.confirmedAt) throw new UserError('Review and confirm the story bible first.');
-  if (!project.brief?.confirmedAt) throw new UserError('Confirm the adaptation brief first.');
+  if (!project.bible || !isSettled(project, ADAPTERS.bible)) throw new UserError('The story bible is not approved yet.', 'Let the agents finish it, or accept it as it stands, under Story Bible.');
+  if (!project.brief || needsBrief(project)) throw new UserError('There is no adaptation brief yet.', 'Have one recommended, or fill it in yourself.');
   if (unreadParagraphs(project).length) throw new UserError('Part of the book has not been read yet.', 'Finish reading the book first.');
-  const undecided = openQuestions(project, 'study').length;
-  if (undecided) throw new UserError(`The agents disagree about ${undecided === 1 ? 'a choice' : `${undecided} choices`} that only you can settle.`, 'Open Editorial agents, then Decisions. The plan is made from what you choose.');
-  const shared = `${bookFacts(project)}\n${block('brief', briefText(project.brief))}\n${block('bible', bibleText(project.bible))}${studiesText(project, true)}`;
+  // What the user wrote, chose or locked is planned around. It is put back unchanged and never planned again.
+  const fixed = project.plan ? [...project.plan.scenes, ...project.plan.omissions].filter(settledItem) : [];
+  const taken = new Set(fixed.flatMap((x) => x.bookScenes));
+  const placed = new Set<string>();
+  const settledText = fixed.length ? `\n${block('settled_by_the_user', fixed.map((x) => `${itemText(x)}`).join('\n'))}\nThese stay exactly as they are and are put in by the app. Do not plan them again.` : '';
+  // Weighed before anything is planned, so the plan can follow it. Answers that still hold are used again.
+  const techniques = await weighTechniques(ctx, project.plan?.techniques ?? []);
+  const shared = `${bookFacts(project)}\n${block('brief', briefText(project.brief))}\n${block('bible', bibleText(project.bible))}${studiesText(project, true)}\n${researchText(project)}\n${decisionsText(project)}\n${castText(project)}\n${techniquesText(techniques)}${settledText}`;
   const ids = project.records.scenes.map((s) => s.id);
 
   progress.step('Planning the adaptation', 'Overall structure', 0, null);
   const st = await ask<StructureAnswer>(ctx, {
-    stage: 'plan', label: 'Overall structure', schema: structureSchema, maxTokens: 24_000,
+    stage: 'plan', agent: 'structure', label: 'Overall structure', schema: structureSchema, maxTokens: 24_000,
     system: STRUCTURE(),
-    parts: [{ text: shared, cache: true }, { text: block('scenes_of_the_book', serialScenes(project)) }],
+    parts: [{ text: shared, cache: true }, { text: `${roleText('structure')}${methods(project, 'structure')}\n\n${block('scenes_of_the_book', serialScenes(project))}` }],
     check: (v) => {
       const used = new Set([...v.sequences.flatMap((s) => s.book_scenes), ...v.left_out]);
       const bad = ids.filter((i) => !used.has(i)).map((i) => `Book scene ${i} is not placed anywhere.`);
@@ -141,27 +183,28 @@ export async function buildPlan(ctx: Ctx): Promise<void> {
       return bad;
     },
   });
-  const plan: Plan = { sequences: [], scenes: [], omissions: [], structureNote: st.structure_note, waivers: project.plan?.waivers ?? [], builtAt: now() };
+  const plan: Plan = { techniques, sequences: [], scenes: [], omissions: [], structureNote: st.structure_note, waivers: project.plan?.waivers ?? [], builtAt: now() };
   const outline = st.sequences.map((s, i) => `Q${i + 1} ${s.title} (${s.minutes} min): ${s.purpose} Turning point: ${s.turning_point} Uses: ${s.book_scenes.join(', ')}`).join('\n');
-  const total = st.sequences.length + (st.left_out.length ? 1 : 0);
+  const total = st.sequences.length + (st.left_out.some((b) => !taken.has(b)) ? 1 : 0);
 
   for (let i = 0; i < st.sequences.length; i++) {
     const s = st.sequences[i];
     progress.step('Planning scenes', s.title, i, total);
     const seqId = `Q${i + 1}`;
-    const want = new Set(s.book_scenes);
+    const want = new Set(s.book_scenes.filter((b) => !taken.has(b)));
+    const mine = fixed.filter((x) => x.treatment !== 'omitted' && !placed.has(x.id) && (x.bookScenes.length ? x.bookScenes.some((b) => s.book_scenes.includes(b)) : i === Math.min(st.sequences.length, Math.max(1, Number(x.sequence.slice(1)) || 1)) - 1));
     const soFar = plan.scenes.map((x) => `${x.heading}: ${x.whatHappens}`).join('\n');
-    const a = await ask<SequenceAnswer>(ctx, {
-      stage: 'plan', label: s.title, schema: sequenceSchema, maxTokens: 48_000,
+    const a = !want.size && mine.length ? { scenes: [], omissions: [] } : await ask<SequenceAnswer>(ctx, {
+      stage: 'plan', agent: 'story', label: s.title, schema: sequenceSchema, maxTokens: 48_000,
       system: `${EDITOR}\n\n${PLAN_RULES}\n\nPlan the scenes of one sequence. Every book scene assigned to it must be used by a scene or explained as an omission. Scenes should run at the length the material earns.`,
       parts: [
         { text: shared, cache: true },
-        { text: `${block('structure', `${st.structure_note}\n${outline}`)}\n${block('scenes_planned_so_far', soFar)}\n\nPlan sequence ${seqId}, "${s.title}", about ${s.minutes} minutes.\n${block('book_scenes_for_this_sequence', serialScenes(project, want))}` },
+        { text: `${roleText('story')}${methods(project, 'story')}\n\n${block('structure', `${st.structure_note}\n${outline}`)}\n${block('scenes_planned_so_far', soFar)}\n\nPlan sequence ${seqId}, "${s.title}", about ${s.minutes} minutes.\n${block('book_scenes_for_this_sequence', serialScenes(project, want))}` },
       ],
       check: (v) => {
         const used = new Set([...v.scenes, ...v.omissions].flatMap((x) => x.book_scenes));
         const bad = [...want].filter((b) => !used.has(b)).map((b) => `Book scene ${b} is neither used nor explained as an omission.`);
-        if (!v.scenes.length) bad.push('The sequence has no scenes.');
+        if (!v.scenes.length && !mine.length) bad.push('The sequence has no scenes.');
         for (const x of v.scenes) {
           bad.push(...itemProblems(project, x, `"${x.heading}"`));
           if (x.treatment !== 'new' && !x.book_scenes.length) bad.push(`"${x.heading}" comes from the book but names no book scene.`);
@@ -171,14 +214,20 @@ export async function buildPlan(ctx: Ctx): Promise<void> {
       },
     });
     plan.sequences.push({ id: seqId, title: s.title, purpose: s.purpose, turningPoint: s.turning_point, minutes: s.minutes });
-    for (const x of a.scenes) plan.scenes.push(sceneItem(project, x, seqId, ''));
+    const made = a.scenes.map((x) => sceneItem(project, x, seqId, ''));
+    const first = (x: PlanItem) => Math.min(...x.bookScenes.map((b) => ids.indexOf(b)), ids.length);
+    for (const x of mine) { const at = made.findIndex((y) => first(y) > first(x)); made.splice(at < 0 ? made.length : at, 0, { ...x, sequence: seqId }); placed.add(x.id); }
+    plan.scenes.push(...made);
     for (const x of a.omissions) plan.omissions.push(omissionItem(project, x, seqId, ''));
   }
-  if (st.left_out.length) {
+  plan.omissions.push(...fixed.filter((x) => x.treatment === 'omitted'));
+  plan.scenes.push(...fixed.filter((x) => x.treatment !== 'omitted' && !placed.has(x.id)).map((x) => ({ ...x, sequence: plan.sequences.at(-1)!.id })));
+  const gone = st.left_out.filter((b) => !taken.has(b));
+  if (gone.length) {
     progress.step('Planning scenes', 'What is left out', total - 1, total);
-    const want = new Set(st.left_out);
+    const want = new Set(gone);
     const a = await ask<{ omissions: OmissionAnswer[] }>(ctx, {
-      stage: 'plan', label: 'What is left out', schema: obj({ omissions: list(omissionSchema) }), maxTokens: 24_000,
+      stage: 'plan', agent: 'story', label: 'What is left out', schema: obj({ omissions: list(omissionSchema) }), maxTokens: 24_000,
       system: `${EDITOR}\n\n${PLAN_RULES}\n\nExplain each part of the book that the film leaves out. Group scenes that are cut for the same reason.`,
       parts: [{ text: shared, cache: true }, { text: `${block('structure', `${st.structure_note}\n${outline}`)}\n${block('scenes_left_out', serialScenes(project, want))}` }],
       check: (v) => {
@@ -189,8 +238,14 @@ export async function buildPlan(ctx: Ctx): Promise<void> {
     for (const x of a.omissions) plan.omissions.push(omissionItem(project, x, '', ''));
   }
   // Ids are given out once, when the whole plan exists.
-  for (const x of plan.scenes) x.id = project.nextId('SC');
-  for (const x of plan.omissions) x.id = project.nextId('OM');
+  // One that covers the same material as before keeps its id, and with it the scene already written for it.
+  const free = (project.plan ? [...project.plan.scenes, ...project.plan.omissions] : []).filter((x) => !fixed.includes(x) && x.bookScenes.length);
+  const same = (x: PlanItem) => { const i = free.findIndex((y) => (y.treatment === 'omitted') === (x.treatment === 'omitted') && [...y.bookScenes].sort().join() === [...x.bookScenes].sort().join()); return i < 0 ? undefined : free.splice(i, 1)[0].id; };
+  const skills = usedSkills(project, 'story').map((k) => `${k.id} v${k.version}`).join(', ');
+  for (const x of [...plan.scenes, ...plan.omissions]) if (!x.id) {
+    x.id = same(x) ?? project.nextId(x.treatment === 'omitted' ? 'OM' : 'SC');
+    x.history = [{ at: now(), by: 'story', note: `Proposed.${skills ? ` Working methods used: ${skills}.` : ''}` }];
+  }
   if (project.plan) await project.backup('before new plan');
   project.plan = plan;
   finish(ctx, 'plan');
@@ -199,7 +254,7 @@ export async function buildPlan(ctx: Ctx): Promise<void> {
 }
 
 /** Rewrites one item of the plan to the user's instruction or chosen alternative. */
-export async function reworkItem(ctx: Ctx, id: string, instruction: string): Promise<void> {
+export async function reworkItem(ctx: Ctx, id: string, instruction: string, chosen = false): Promise<void> {
   const { project, progress } = ctx;
   const plan = project.plan;
   const old = plan && [...plan.scenes, ...plan.omissions].find((x) => x.id === id);
@@ -208,10 +263,10 @@ export async function reworkItem(ctx: Ctx, id: string, instruction: string): Pro
   const omission = old.treatment === 'omitted';
   const outline = plan.scenes.map((s) => `${s.id}${s.id === id ? ' (THIS ONE)' : ''} ${s.heading}: ${s.whatHappens}`).join('\n');
   const run = (check: (v: SceneAnswer | OmissionAnswer) => string[]) => ask<SceneAnswer | OmissionAnswer>(ctx, {
-    stage: 'plan', step: `rework:${id}`, label: `Rework ${id}`, schema: omission ? omissionSchema : sceneSchema, check, maxTokens: 12_000,
+    stage: 'plan', step: `rework:${id}`, agent: old.lead ?? 'story', label: `Rework ${id}`, schema: omission ? omissionSchema : sceneSchema, check, maxTokens: 12_000,
     system: `${EDITOR}\n\n${PLAN_RULES}\n\nRework one item of the plan as the user asks. Follow the instruction even where you would have chosen otherwise, and state its real cost. Under consequences, name other scenes that will have to change.`,
     parts: [
-      { text: `${bookFacts(project)}\n${block('brief', briefText(project.brief!))}\n${block('bible', bibleText(project.bible!))}\n${decisionsText(project)}`, cache: true },
+      { text: `${bookFacts(project)}\n${block('brief', briefText(project.brief!))}\n${block('bible', bibleText(project.bible!))}\n${decisionsText(project)}\n${castText(project)}\n${techniquesText(plan.techniques)}`, cache: true },
       { text: `${block('plan', outline)}\n${block('current_version', JSON.stringify(old))}\n${block('book_scenes', serialScenes(project, new Set(old.bookScenes)))}\n\nThe user's instruction: ${instruction}` },
     ],
   });
@@ -225,6 +280,9 @@ export async function reworkItem(ctx: Ctx, id: string, instruction: string): Pro
   }
   const next = omission ? omissionItem(project, a as OmissionAnswer, old.sequence, id) : sceneItem(project, a as SceneAnswer, old.sequence, id);
   next.note = instruction;
+  next.history = [...(old.history ?? []), { at: now(), by: 'user', note: `${chosen ? 'You chose an alternative' : 'You asked for a change'}: ${instruction}` }];
+  // Which way to go was the user's decision. The agents review what came of it, and do not go back on it.
+  if (chosen) Object.assign(next, { decision: 'approved', decidedBy: 'user' });
   const arr = omission ? plan.omissions : plan.scenes;
   const at = arr.findIndex((x) => x.id === id);
   if (at < 0) throw new UserError('That scene was removed while it was being reworked.');
@@ -237,10 +295,10 @@ export async function reworkItem(ctx: Ctx, id: string, instruction: string): Pro
 
 /** Only what drafting depends on. Notes and decisions do not change the hash. */
 export const itemHash = (x: PlanItem) => {
-  const { decision: _d, note: _n, ...core } = x;
+  const { decision: _d, note: _n, decidedBy: _b, locked: _l, byUser: _u, lead: _a, history: _h, ...core } = x;
   return sha(stable(core), 16);
 };
-export const planHash = (p: Plan) => sha(stable([p.scenes.map(itemHash), p.omissions.map(itemHash)]), 24);
+export const planHash = (p: Plan) => sha(stable([p.scenes.map(itemHash), p.omissions.map(itemHash), ...(p.techniques?.length ? [p.techniques.map((t) => [t.id, t.decision, t.finding, t.mergers, t.inventions])] : [])]), 24);
 
 /** Reasons the plan cannot be approved yet. Empty means it can. */
 export function planBlockers(p: Project): string[] {
@@ -248,17 +306,13 @@ export function planBlockers(p: Project): string[] {
   if (!plan) return ['There is no plan yet.'];
   const out: string[] = [];
   if (!plan.scenes.length) out.push('The plan has no scenes.');
-  if (!p.brief?.confirmedAt) out.push('The adaptation brief changed and is not confirmed.');
-  if (!p.bible?.confirmedAt) out.push('The story bible changed and is not confirmed.');
   const all = [...plan.scenes, ...plan.omissions];
-  const major = all.filter((x) => x.major && x.decision === 'pending');
-  if (major.length) out.push(`${major.length === 1 ? '1 major change needs' : `${major.length} major changes need`} your decision.`);
   const rejected = all.filter((x) => x.decision === 'rejected');
   if (rejected.length) out.push(`${rejected.length === 1 ? `${rejected[0].id} was` : `${rejected.length} items were`} turned down and still ${rejected.length === 1 ? 'needs' : 'need'} to be reworked or removed.`);
   const used = new Set(all.flatMap((x) => x.bookScenes));
   const lost = p.records.scenes.filter((s) => !used.has(s.id));
   if (lost.length) out.push(`${lost.length === 1 ? `Book scene ${lost[0].id} ("${lost[0].title}") is` : `${lost.length} book scenes (${lost.slice(0, 4).map((s) => s.id).join(', ')}${lost.length > 4 ? '…' : ''}) are`} not accounted for.`);
-  for (const e of unpreserved(p)) out.push(`"${e.title}" is marked must preserve, but no scene carries it.`);
+  for (const e of unpreserved(p)) out.push(`"${e.title}" is locked by you as something to preserve, but no scene carries it.`);
   return out;
 }
 
@@ -267,21 +321,92 @@ export function unpreserved(p: Project) {
   return (p.bible?.entries ?? []).filter((e) => e.mustPreserve && !carried.has(e.id) && !p.plan?.waivers.some((w) => w.entryId === e.id));
 }
 
+/** Fixes the plan as approved and marks written scenes that no longer match it. */
+function seal(p: Project, by: Settled['by'], revision?: string) {
+  const plan = p.plan!;
+  for (const x of [...plan.scenes, ...plan.omissions]) if (x.decision === 'pending') { x.decision = 'approved'; x.decidedBy = by; }
+  const before = p.approvedPlan;
+  const hash = planHash(plan);
+  if (plan.approved?.hash === hash && plan.approved.by === by && before && planHash(before) === hash) {
+    if (revision) plan.approved.revision = revision;
+    p.approvedPlan = structuredClone(plan);
+    return;
+  }
+  plan.approved = { at: now(), hash, version: (before?.approved?.version ?? 0) + 1, by, ...(by === 'agents' ? { revision, team: 6 } : {}) };
+  p.approvedPlan = structuredClone(plan);
+  if (!before) return;
+  const old = new Map(before.scenes.map((s) => [s.id, itemHash(s)]));
+  const why = 'The approved plan for this scene changed after it was written.';
+  for (const s of plan.scenes) {
+    if (p.drafts.some((d) => d.sceneId === s.id) && old.get(s.id) !== itemHash(s) && !p.flags.some((f) => f.target === s.id && !f.cleared && f.reason === why)) p.flags.push({ id: p.nextId('X'), target: s.id, reason: why, at: now(), seen: now() });
+  }
+}
+/** The user takes the plan as it stands, without the agents' agreement. It is recorded as theirs. */
 export async function approvePlan(p: Project): Promise<void> {
   const why = planBlockers(p);
-  if (why.length) throw new UserError('The plan cannot be approved yet.', why.join(' '));
-  const plan = p.plan!;
-  for (const x of [...plan.scenes, ...plan.omissions]) if (x.decision === 'pending') x.decision = 'approved';
-  const before = p.approvedPlan;
-  plan.approved = { at: now(), hash: planHash(plan), version: (before?.approved?.version ?? 0) + 1 };
-  p.approvedPlan = structuredClone(plan);
-  if (before) {
-    const old = new Map(before.scenes.map((s) => [s.id, itemHash(s)]));
-    for (const s of plan.scenes) {
-      if (p.drafts.some((d) => d.sceneId === s.id) && old.get(s.id) !== itemHash(s)) p.flags.push({ id: p.nextId('X'), target: s.id, reason: 'The approved plan for this scene changed after it was written.', at: now() });
-    }
-  }
+  if (why.length) throw new UserError('The plan cannot be accepted yet.', why.join(' '));
+  seal(p, 'user');
   await p.save('plan', 'approvedPlan', 'flags');
+}
+export function approvedByTeam(p: Project, revision: string) {
+  seal(p, 'agents', revision);
+  for (const x of p.agents.proposals) if (x.status === 'contested') { x.status = 'agreed'; x.outcome = `Answered by the plan that all six agents approved, ${revision}.`; }
 }
 
 export const planIsApproved = (p: Project) => !!p.plan?.approved && !!p.approvedPlan && p.plan.approved.hash === planHash(p.plan) && planBlockers(p).length === 0;
+
+// ---------- What the agents' council works with ----------
+
+/** Set by the user. The agents may comment on it, and never change it. */
+export const planLead = (x: PlanItem): AgentKey => x.lead ?? (x.treatment === 'omitted' ? 'story' : leadFor(x));
+export const settledItem = (x: PlanItem) => (x.byUser ? 'written by the user' : x.locked ? 'locked by the user' : x.decision === 'approved' && x.decidedBy !== 'agents' ? 'approved by the user' : undefined);
+const cite = (x: PlanItem) => x.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ');
+export const itemText = (x: PlanItem) => (x.treatment === 'omitted'
+  ? `${x.id} [left out${x.major ? '; major' : ''}] ${x.heading}: ${x.whatHappens} From ${x.bookScenes.join(', ')}. Why: ${x.explanation}${x.omission ? ` In the book it: ${x.omission.function} Survives: ${x.omission.survives} At risk: ${x.omission.risks} Smaller substitute: ${x.omission.substitute}` : ''} Gained: ${x.gained ?? ''} Lost: ${x.cost}`
+  : `${x.id} [${x.treatment}${x.major ? '; major' : ''}; ${x.sequence}; ${x.minutes} min] ${x.heading}: ${x.whatHappens} From ${x.bookScenes.join(', ') || 'nothing in the book'}. With: ${x.characters.join(', ')}. Drama: ${x.dramaticPurpose} Feeling: ${x.emotionalPurpose}${x.experience ? ` Audience: ${x.experience}` : ''}${x.innerToOuter ? ` Made visible: ${x.innerToOuter}` : ''}${x.design ? ` Looks: ${x.design}` : ''} Why: ${x.explanation} Gained: ${x.gained ?? ''} Lost: ${x.cost}`)
+  + `${x.serves.length ? ` Carries: ${x.serves.join(', ')}.` : ''} Consequences: ${Object.values(x.consequences).filter(Boolean).join(' ')}${x.alternatives.length ? ` Alternatives: ${x.alternatives.map((a) => `${a.title}: ${a.approach} (${a.gain} / ${a.loss})`).join('; ')}` : ''} (${cite(x)})`;
+export const shapeText = (plan: Plan) => `SHAPE ${plan.structureNote} Sequences: ${plan.sequences.map((s) => `${s.id} ${s.title} (${s.minutes} min): ${s.purpose} Turns on: ${s.turningPoint}`).join(' ')} Order of the scenes: ${plan.scenes.map((s) => s.id).join(', ')}`;
+
+/** What the app can see for itself is wrong with the plan as a whole. */
+export function planFaults(p: Project): { item: string; text: string; area: AreaKey }[] {
+  const plan = p.plan;
+  if (!plan) return [];
+  const all = [...plan.scenes, ...plan.omissions];
+  const used = new Set(all.flatMap((x) => x.bookScenes));
+  const carried = new Set(all.flatMap((x) => x.serves));
+  const out: ReturnType<typeof planFaults> = [];
+  for (const s of p.records.scenes) if (!used.has(s.id)) out.push({ item: '', area: 'completeness', text: `Book scene ${s.id} ("${s.title}") is neither used nor accounted for as left out.` });
+  for (const e of unpreserved(p)) out.push({ item: '', area: 'fidelity', text: `The user requires ${e.id} ("${e.title}") to be preserved, and no scene carries it.` });
+  for (const e of p.bible?.entries ?? []) {
+    if (e.importance === 'essential' && !e.mustPreserve && e.kind !== 'not-established' && !carried.has(e.id) && !plan.waivers.some((w) => w.entryId === e.id)) out.push({ item: '', area: 'fidelity', text: `The bible calls ${e.id} ("${e.title}") essential. No scene carries it, and nothing left out says what becomes of it.` });
+  }
+  const sum = Math.round(plan.scenes.reduce((n, s) => n + s.minutes, 0));
+  if (p.brief && plan.scenes.length && Math.abs(sum - p.brief.runtime) > Math.max(1, p.brief.runtime * 0.2)) out.push({ item: 'SHAPE', area: 'pacing', text: `The scenes add up to about ${sum} minutes, but the target is ${p.brief.runtime}.` });
+  for (const x of all) if (x.decision === 'rejected') out.push({ item: x.id, area: 'fidelity', text: `The user turned down ${x.id}.${x.note ? ` ${x.note}` : ''} It has to be replaced by something else.` });
+  return [...out, ...mergerFaults(p)];
+}
+const waiting = (p: Project) => { const ids = new Map([...(p.plan?.scenes ?? []), ...(p.plan?.omissions ?? [])].map((x) => [x.id, x])); return p.flags.filter((f) => !f.cleared && !f.seen && ids.has(f.target)).map((f) => ({ f, x: ids.get(f.target)! })); };
+export const stalePlan = (p: Project) => (p.plan ? [...staleTechniques(p), ...uniq(waiting(p).map((w) => w.x.id))] : []);
+
+/** Has only the items concerned brought into line with what changed underneath them. */
+export async function refreshPlan(ctx: Ctx, guard: () => void): Promise<void> {
+  const p = ctx.project;
+  if (staleTechniques(p).length) {
+    p.plan!.techniques = await weighTechniques(ctx, p.plan!.techniques ?? [], guard);
+    await p.save('plan', 'checkpoints', 'requests');
+  }
+  const all = waiting(p);
+  if (!all.length) return;
+  const before = new Map(all.map(({ x }) => [x.id, itemHash(x)]));
+  const by = new Map<AgentKey, typeof all>();
+  for (const w of all.filter(({ x }) => !settledItem(x))) { const k = planLead(w.x); by.set(k, [...(by.get(k) ?? []), w]); }
+  const tasks: MendTask[] = [...by].map(([lead, ws]) => ({ lead, issues: [], items: uniq(ws.map((w) => w.x.id)), instruction: `Something underneath the plan has changed.\n${ws.map((w) => `${w.x.id}: ${w.f.reason}`).join('\n')}\nChange an item only as far as this requires. If it still holds, leave it out of your answer.` }));
+  if (tasks.length) await mend(ctx, ADAPTERS.plan, tasks, presentOf(p, ADAPTERS.plan)?.id ?? '', guard);
+  for (const { f, x } of all) {
+    f.seen = now();
+    const y = [...p.plan!.scenes, ...p.plan!.omissions].find((z) => z.id === x.id);
+    // A written scene still has to be looked at. An item that was only planned has now been checked.
+    if (!y || (!p.drafts.some((d) => d.sceneId === y.id) && !settledItem(y))) f.cleared = { at: now(), note: y && itemHash(y) === before.get(y.id) ? 'The agents checked it against the change. It still holds.' : 'The agents brought it into line with the change.' };
+  }
+  await p.save('flags', 'plan');
+}

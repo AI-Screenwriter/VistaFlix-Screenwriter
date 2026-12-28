@@ -1,7 +1,10 @@
-import type { ProjectStatus, StageStatus } from '../shared/types';
-import { REVIEWS } from '../shared/labels';
+import type { ArtifactKey, ProjectStatus, StageStatus } from '../shared/types';
+import { ARTIFACT_LABEL, COUNCIL_LABEL, REVIEWS } from '../shared/labels';
 import { openBlocking } from './ingest/coverage';
-import { consensus, openQuestions } from './agents/state';
+import { ADAPTERS } from './agents/artifacts';
+import { councilOf, isSettled } from './agents/council';
+import { consensus } from './agents/state';
+import { active } from './pipeline/design';
 import { scopeNote, type Project } from './project';
 import { planBlockers, planIsApproved } from './pipeline/plan';
 import { needsDraft } from './pipeline/draft';
@@ -15,6 +18,13 @@ export function projectStatus(p: Project): ProjectStatus {
   const stages: StageStatus[] = [];
   const add = (key: StageStatus['key'], label: string, state: StageStatus['state'], detail: string, blockers: string[] = []) => stages.push({ key, label, state, detail, blockers });
 
+  /** Approved by the six, accepted by the user, or what stands in the way. The three are never mixed up. */
+  const approval = (k: ArtifactKey, label: string, extra: string[] = []) => {
+    const c = councilOf(p, ADAPTERS[k]);
+    if (c.approved || c.byUser) return add(k, label, extra.length ? 'attention' : 'done', extra[0] ?? (c.approved ? COUNCIL_LABEL.approved : 'Accepted by you, not approved by all six'), extra);
+    add(k, label, c.state === 'waiting' ? 'partial' : 'attention', c.state === 'waiting' ? 'Waiting for the six agents' : COUNCIL_LABEL[c.state], [...extra, ...c.why.map((x) => `${ARTIFACT_LABEL[k]}: ${x}`)]);
+  };
+
   const blocking = openBlocking(p.issues);
   const sourceOk = !!p.book && !blocking.length;
   if (!p.book) add('source', 'Source', 'ready', 'Import a book to begin');
@@ -24,36 +34,31 @@ export function projectStatus(p: Project): ProjectStatus {
   const story = p.book ? p.storyParagraphs().length : 0;
   const unread = p.book ? unreadParagraphs(p).length : 0;
   const readOk = sourceOk && story > 0 && unread === 0;
-  const questions = p.records.interpretations.filter((i) => i.question);
   if (!sourceOk) add('reading', 'Reading', 'locked', 'Waiting for a complete source');
   else if (unread === story) add('reading', 'Reading', 'ready', 'Not started');
   else if (unread) add('reading', 'Reading', 'partial', `${Math.floor(((story - unread) / story) * 100)}% of paragraphs read`, [`${n(unread, 'paragraph')} still to read.`]);
   else if (!p.records.crossCheckedAt) add('reading', 'Reading', 'partial', 'Read once, not yet cross-checked', ['The readings have not been tested against the whole book.']);
-  else if (questions.length) add('reading', 'Reading', 'attention', n(questions.length, 'question for you', 'questions for you'), questions.map((q) => q.question!));
-  else add('reading', 'Reading', 'done', 'Every paragraph read and cross-checked');
+  else approval('reading', 'Reading and interpretation');
   const crossOk = readOk && !!p.records.crossCheckedAt;
 
   const studied = !!p.agents.studiedAt;
-  const choices = openQuestions(p, 'study');
   if (!crossOk) add('study', 'Agents\' first findings', 'locked', 'Waiting for the full reading');
-  else if (!studied) add('study', 'Agents\' first findings', p.agents.studies.length ? 'partial' : 'ready', p.agents.studies.length ? `${p.agents.studies.length} of 5 agents finished` : 'Not started');
-  else if (choices.length) add('study', 'Agents\' first findings', 'attention', `${n(choices.length, 'choice')} for you`, choices.map((q) => q.question));
-  else add('study', 'Agents\' first findings', 'done', `Five separate studies, ${n(p.agents.proposals.length, 'proposal')}`);
+  else if (!studied) add('study', 'Agents\' first findings', p.agents.studies.length ? 'partial' : 'ready', p.agents.studies.length ? `${p.agents.studies.length} of 6 agents finished` : 'Not started');
+  else add('study', 'Agents\' first findings', 'done', `Six separate studies, ${n(p.agents.proposals.length, 'proposal')}`);
 
   if ((!crossOk || !studied) && !p.bible) add('bible', 'Story bible', 'locked', crossOk ? 'Waiting for the agents\' first findings' : 'Waiting for the full reading');
   else if (!p.bible) add('bible', 'Story bible', 'ready', 'Not started');
-  else if (!p.bible.confirmedAt) add('bible', 'Story bible', 'attention', 'Waiting for you to confirm it', ['The story bible is not confirmed.']);
-  else add('bible', 'Story bible', 'done', n(p.bible.entries.length, 'entry', 'entries'));
+  else approval('bible', 'Story bible');
 
-  const planned = p.plan?.scenes.length ?? 0;
   const approved = planIsApproved(p);
-  if (!p.bible?.confirmedAt && !p.plan) add('plan', 'Adaptation plan', 'locked', 'Waiting for the story bible');
-  else if (!p.plan) add('plan', 'Adaptation plan', 'ready', p.brief?.confirmedAt ? 'Brief confirmed' : 'Set the brief first');
-  else if (approved) add('plan', 'Adaptation plan', 'done', `${n(planned, 'scene')} approved`);
-  else {
-    const why = planBlockers(p);
-    add('plan', 'Adaptation plan', 'attention', p.approvedPlan ? 'Changed since approval' : 'Waiting for your approval', why.length ? why : ['The plan has not been approved.']);
-  }
+  const bibleOk = !!p.bible && isSettled(p, ADAPTERS.bible);
+  if (!bibleOk && !p.plan) add('plan', 'Adaptation plan', 'locked', 'Waiting for the story bible');
+  else if (!p.plan) add('plan', 'Adaptation plan', 'ready', 'Not started');
+  else approval('plan', 'Adaptation plan', planBlockers(p));
+
+  if (!active(p.design).length) add('design', 'Characters and wardrobe', bibleOk ? 'ready' : 'locked', bibleOk ? 'Not started' : 'Waiting for the story bible');
+  else if (!p.design!.looks.length) add('design', 'Characters and wardrobe', 'partial', 'Preliminary designs', ['What people wear in each scene is not mapped yet.']);
+  else approval('design', 'Characters and wardrobe');
 
   const film = p.approvedPlan?.scenes ?? [];
   const written = film.filter((s) => p.drafts.some((d) => d.sceneId === s.id));
@@ -72,7 +77,7 @@ export function projectStatus(p: Project): ProjectStatus {
   const todo: string[] = [];
   const panel = consensus(p);
   if (drafted) {
-    // Once all ten have been run, the agents' agreement on the present revision covers what changed afterwards.
+    // Once all of them have been run, the agents' agreement on the present revision covers what changed afterwards.
     const never = REVIEWS.filter((r) => !p.review.runs.some((x) => x.review === r.key));
     const missing = panel.approved ? never.length : REVIEWS.length - current.length;
     if (missing) todo.push(`${n(missing, 'review')} not run${panel.approved ? '' : ' on the present version'}.`);
@@ -85,11 +90,15 @@ export function projectStatus(p: Project): ProjectStatus {
   else if (todo.length) add('review', 'Review', 'attention', serious.length ? n(serious.length, 'serious finding') : 'Needs another look', todo);
   else add('review', 'Review', 'done', 'No serious findings open');
 
-  const waits = p.agents.runs.at(-1)?.status === 'waiting' ? p.agents.runs.at(-1)!.outcome!.text : '';
+  const run = p.agents.runs.filter((r) => !r.artifact).at(-1);
+  const waits = run?.status === 'waiting' ? run.outcome!.text : '';
   if (!drafted || old.length || !approved) add('agents', 'Editorial agents', 'locked', drafted ? 'Waiting for the script to match the plan' : 'Waiting for a full draft');
-  else if (panel.approved) add('agents', 'Editorial agents', 'done', `All five approve ${panel.revision}`);
+  else if (panel.approved) add('agents', 'Editorial agents', 'done', `All six approve ${panel.revision}`);
   else if (!p.agents.reviews.length) add('agents', 'Editorial agents', 'ready', 'Not started', panel.why);
-  else add('agents', 'Editorial agents', 'attention', waits || (panel.revision ? `${panel.approvals.length} of 5 approve ${panel.revision}` : 'Changed since the last review'), panel.why);
+  else add('agents', 'Editorial agents', 'attention', waits || (panel.revision ? `${panel.approvals.length} of 6 approve ${panel.revision}` : 'Changed since the last review'), panel.why);
+
+  if (p.guide?.sections.length) approval('guide', 'Editor Guide', panel.approved ? [] : ['The screenplay is not approved, so the guide does not describe an approved revision.']);
+  else add('guide', 'Editor Guide', panel.approved ? 'ready' : 'locked', panel.approved ? 'Not started' : 'Waiting for an approved screenplay');
 
   const partOnly = scopeNote(p);
   const complete = stages.every((s) => s.state === 'done');

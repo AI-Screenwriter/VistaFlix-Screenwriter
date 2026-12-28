@@ -1,12 +1,19 @@
-import type { AgentKey, Checkpoint, InputKey, JobKind, ProviderSettings, Recovery, Step } from '../shared/types';
+import type { AgentKey, ArtifactKey, Checkpoint, InputKey, JobKind, ProviderSettings, Recovery, Step } from '../shared/types';
 import { AGENTS } from '../shared/agents';
-import { REVIEWS } from '../shared/labels';
+import { ARTIFACT_LABEL, REVIEWS, TECHNIQUES } from '../shared/labels';
+import { ADAPTERS } from './agents/artifacts';
+import { artifactReview, presentOf } from './agents/council';
+import { usedSkills } from './skills/library';
 import { changesSince, consensus, lastReview, presentRevision, reviewOf } from './agents/state';
 import type { Ctx } from './ai/ask';
 import { promptHash } from './ai/prompts';
-import { bibleText, recordsText } from './pipeline/bible';
+import { bibleScope, bibleText, GROUPS, recordsText, staleBible } from './pipeline/bible';
+import { active, missingCast, missingLooks, staleLooks, staleProfiles } from './pipeline/design';
+import { guideId, staleGuide } from './pipeline/guide';
+import { ownerOf, unresolved } from './pipeline/interpret';
+import { staleTechniques } from './pipeline/techniques';
 import { needsDraft } from './pipeline/draft';
-import { briefText } from './pipeline/plan';
+import { briefText, stalePlan } from './pipeline/plan';
 import { hashText } from './pipeline/read';
 import { reviewIsCurrent } from './pipeline/review';
 import type { Project } from './project';
@@ -16,7 +23,7 @@ import { now, sha, stable } from './util';
 
 /** What each kind of step is made from. Scenes and reviews are traced more finely, through plan items and revisions. */
 const MADE_FROM: Record<string, InputKey[]> = {
-  study: ['source', 'readings'], challenge: ['source', 'readings'], bible: ['source', 'readings', 'findings'], brief: ['bible'], plan: ['brief', 'decisions'],
+  study: ['source', 'readings'], challenge: ['source', 'readings'], brief: ['bible'],
 };
 const CALLED: Record<InputKey, string> = {
   source: 'the book text', readings: 'the readings of the book', findings: 'the agents\' first findings', bible: 'the story bible', brief: 'the brief', decisions: 'one of your decisions',
@@ -39,10 +46,12 @@ function fingerprints(p: Project) {
 /** Records that a step is finished and what it was made from. Save 'checkpoints' together with the result. */
 export function finish(ctx: Ctx, step: string) {
   const p = ctx.project;
+  const skills = usedSkills(p);
   const print = fingerprints(p);
   p.checkpoints[step] = {
     at: now(), model: ctx.settings.model, effort: ctx.settings.effort, prompt: promptHash(kindOf(step)),
     inputs: Object.fromEntries((MADE_FROM[kindOf(step)] ?? []).map((k) => [k, print(k)])),
+    ...(skills.length ? { skills } : {}),
   };
   delete p.requests.saved[step];
   p.requests.open = p.requests.open.filter((r) => r.step !== step || (r.status === 'interrupted' && !r.cleared));
@@ -93,7 +102,6 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
       ...(x.done && x.rerun ? { rerun: { kind: x.rerun[0], args: { ...x.rerun[1], fresh: true } } } : {}), ...(state === 'outdated' && x.keep && p.checkpoints[id] ? { keep: true } : {}),
     });
   };
-  const changed = (id: string) => { const s = stale(p.checkpoints[id]); return s.length ? `Since it was made, ${s.join(' and ')} changed.` : undefined; };
 
   const rec = p.records;
   if (!p.book) return { steps, uncertain: uncertain(p), open: p.requests.open };
@@ -104,6 +112,34 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
     add(`read:${u.id}`, 'reading', `Reading: ${u.label}`, { done: !!u.readAt, at: u.readAt, out: u.readAt && hashText(ps) !== u.textHash ? 'The text of this passage changed after it was read.' : undefined, rerun: ['read', { unit: u.id }] });
   }
   add('crosscheck', 'reading', 'Checking the readings against the whole book', { done: !!rec.crossCheckedAt, at: rec.crossCheckedAt, detail: rec.units.length && !rec.crossCheckedAt ? `${rec.interpretations.filter((i) => i.checked || i.userDecision).length} of ${rec.interpretations.length} readings are checked.` : undefined, rerun: ['crosscheck', {}] });
+
+  const changed = (id: string) => { const s = stale(p.checkpoints[id]); return s.length ? `Since it was made, ${s.join(' and ')} changed.` : undefined; };
+  /** Six separate reviews of whatever is to be approved, and the corrections that follow. */
+  const council = (k: ArtifactKey) => {
+    const A = ADAPTERS[k];
+    const here = A.exists(p);
+    const rev = here ? presentOf(p, A) : null;
+    for (const x of AGENTS) {
+      const cur = rev ? artifactReview(p, k, x.key, rev.id) : undefined;
+      const last = p.agents.artifactReviews.filter((r) => r.artifact === k && r.agent === x.key).at(-1);
+      add(`council-${k}:${x.key}`, k, `Review of the ${ARTIFACT_LABEL[k].toLowerCase()}${rev ? `, ${rev.id}` : ''}`, {
+        agent: x.key, done: !!last, at: (cur ?? last)?.at, out: !cur && last && here ? last.superseded ?? `It read ${last.revision}. Only what changed since is reviewed again.` : undefined,
+        detail: cur ? { approved: 'Approved', revision: 'Revision required' }[cur.decision] : undefined, ...(cur ? { rerun: ['council', { artifact: k, agent: x.key }] as [JobKind, Record<string, unknown>] } : {}),
+      });
+    }
+    const id = `mend-${k}`;
+    const todo = p.agents.issues.filter((i) => i.artifact === k && ['open', 'decided'].includes(i.status) && (i.severity === 'critical' || i.severity === 'major')).length;
+    if (todo || p.requests.open.some((r) => r.step === id) || (live && job!.step === id)) add(id, k, 'Corrections', { done: false, detail: todo ? `${todo} ${todo === 1 ? 'point' : 'points'} to correct.` : undefined });
+  };
+  const few = (ids: string[]) => `${ids.slice(0, 6).join(', ')}${ids.length > 6 ? ` and ${ids.length - 6} more` : ''}`;
+
+  const open = unresolved(p);
+  if (rec.crossCheckedAt) for (const x of AGENTS.filter((y) => p.checkpoints[`resolve:${y.key}`] || open.some((i) => ownerOf(i) === y.key))) {
+    const left = open.filter((i) => ownerOf(i) === x.key).map((i) => i.id);
+    const c = p.checkpoints[`resolve:${x.key}`];
+    add(`resolve:${x.key}`, 'reading', 'Settling what the passages mean', { agent: x.key, done: !!c, at: c?.at, out: c && left.length ? `${few(left)} ${left.length === 1 ? 'has' : 'have'} changed or been added since.` : undefined, detail: left.length ? `${left.length} to settle.` : undefined });
+  }
+  council('reading');
 
   const a = p.agents;
   const redo = (id: string) => (a.redo?.includes(id) ? 'You asked for this step again.' : undefined);
@@ -118,10 +154,35 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
     const done = a.challenged.includes(x.key);
     add(id, 'study', 'Replies to the others\' proposals', { agent: x.key, done, at: p.checkpoints[id]?.at, out: redo(id) ?? (done && left ? `${left} new ${left === 1 ? 'proposal has' : 'proposals have'} no reply from it yet.` : changed(id)), rerun: ['study', { steps: [id] }], keep: !redo(id) && !left });
   }
-  add('bible', 'bible', 'Story bible', { done: !!p.bible, at: p.bible?.builtAt, out: p.bible && changed('bible'), rerun: ['bible', {}], keep: true });
+  const scope = p.bible?.scope && p.bible.scope !== bibleScope(p) ? 'The text the work covers has changed since it was built.' : undefined;
+  const oldEntries = p.bible ? staleBible(p) : [];
+  for (const g of GROUPS) add(`bible:${g.key}`, 'bible', g.label, { agent: g.lead, done: !!p.bible, at: p.checkpoints[`bible:${g.key}`]?.at ?? p.bible?.builtAt, out: scope, rerun: ['bible', { groups: [g.key] }] });
+  if (oldEntries.length) add('refresh-bible', 'bible', 'Entries to bring up to date', { done: false, detail: `${few(oldEntries)}. Only these are asked about again.` });
+  council('bible');
   add('brief', 'plan', 'Recommended brief', { done: !!p.brief, at: p.checkpoints.brief?.at, out: p.brief && !p.brief.confirmedAt ? changed('brief') : undefined, rerun: ['brief', {}], keep: true });
   const hurt = p.flags.filter((f) => !f.cleared && [...(p.plan?.scenes ?? []), ...(p.plan?.omissions ?? [])].some((s) => s.id === f.target));
-  add('plan', 'plan', 'Adaptation plan', { done: !!p.plan, at: p.plan?.builtAt, out: p.plan && changed('plan'), detail: hurt.length && !p.drafts.length ? `Check ${[...new Set(hurt.map((f) => f.target))].join(', ')}: ${hurt[0].reason}` : undefined, rerun: ['plan', {}], keep: true });
+  const cast = active(p.design);
+  const oldCast = [...missingCast(p).map((c) => c.name), ...staleProfiles(p).map((c) => c.name)];
+  add('design', 'design', 'Character designs', { agent: 'design', done: cast.length > 0, at: p.design?.builtAt, out: cast.length && oldCast.length ? `${few(oldCast)} ${oldCast.length === 1 ? 'is' : 'are'} new or rest${oldCast.length === 1 ? 's' : ''} on something that changed.` : undefined, rerun: ['design', { characters: cast.map((c) => c.id) }] });
+  const oldTech = staleTechniques(p);
+  for (const lead of [...new Set(TECHNIQUES.map((t) => t.lead))]) {
+    const mine = TECHNIQUES.filter((t) => t.lead === lead);
+    const out = mine.filter((t) => oldTech.includes(t.id)).map((t) => t.id);
+    const done = mine.every((t) => p.plan?.techniques?.some((x) => x.key === t.key));
+    add(`techniques:${lead}`, 'plan', `Craft techniques: ${mine.map((t) => t.label.toLowerCase()).join(', ')}`, { agent: lead, done, at: p.checkpoints[`techniques:${lead}`]?.at, out: done && out.length ? `${out.join(', ')} rest${out.length === 1 ? 's' : ''} on something that changed.` : undefined });
+  }
+  const oldPlan = p.plan ? stalePlan(p).filter((x) => !x.startsWith('CT')) : [];
+  add('plan', 'plan', 'Scenes and what is left out', { done: !!p.plan, at: p.plan?.builtAt, out: oldPlan.length ? `${few(oldPlan)} ${oldPlan.length === 1 ? 'rests' : 'rest'} on something that changed. Only ${oldPlan.length === 1 ? 'it is' : 'they are'} weighed again.` : undefined, detail: hurt.length && !p.drafts.length ? `Check ${[...new Set(hurt.map((f) => f.target))].join(', ')}: ${hurt[0].reason}` : undefined, rerun: ['plan', {}] });
+  council('plan');
+  for (const q of p.plan?.sequences ?? []) {
+    const ids = p.plan!.scenes.filter((s) => s.sequence === q.id).map((s) => s.id);
+    const old = staleLooks(p).filter((l) => ids.includes(l.scene)).map((l) => l.scene);
+    const gone = missingLooks(p).filter((x) => ids.includes(x.s.id)).map((x) => x.s.id);
+    const have = (p.design?.looks ?? []).some((l) => ids.includes(l.scene));
+    if (!ids.length || (!have && !gone.length)) continue;
+    add(`looks:${q.id}`, 'design', `Wardrobe through ${q.title}`, { agent: 'design', done: have, at: p.checkpoints[`looks:${q.id}`]?.at, out: have && (old.length || gone.length) ? `${few([...new Set([...old, ...gone])])} changed since.` : undefined, rerun: ['design', { looks: ids }] });
+  }
+  if (cast.length) council('design');
 
   const scenes = p.approvedPlan?.scenes ?? [];
   if (!scenes.length) add('draft', 'draft', 'Writing the scenes', { done: false });
@@ -139,7 +200,7 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
   for (const r of REVIEWS) {
     const run = p.review.runs.find((x) => x.review === r.key);
     const cur = !!run && p.drafts.length > 0 && reviewIsCurrent(p, r.key);
-    add(`check:${r.key}`, 'review', r.label, { done: !!run, at: run?.at, out: run && !cur && !c.approved ? 'The screenplay changed after this review. The next review by the five agents covers it, or do this one again.' : undefined, detail: run && !cur ? `Changes since then were reviewed by the five agents in ${c.revision}.` : undefined, rerun: ['review', { kinds: [r.key] }] });
+    add(`check:${r.key}`, 'review', r.label, { done: !!run, at: run?.at, out: run && !cur && !c.approved ? 'The screenplay changed after this review. The next review by the six agents covers it, or do this one again.' : undefined, detail: run && !cur ? `Changes since then were reviewed by the six agents in ${c.revision}.` : undefined, rerun: ['review', { kinds: [r.key] }] });
   }
   const rev = p.drafts.length ? presentRevision(p) : null;
   for (const x of AGENTS) {
@@ -154,6 +215,14 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
   }
   const todo = a.issues.filter((i) => ['open', 'decided'].includes(i.status) && (i.severity === 'critical' || i.severity === 'major')).length;
   if (todo || p.requests.open.some((r) => r.step === 'fix') || (live && job!.step === 'fix')) add('fix', 'agents', 'Corrections', { done: false, detail: todo ? `${todo} critical or major ${todo === 1 ? 'issue' : 'issues'} to correct.` : undefined });
+
+  const oldGuide = staleGuide(p);
+  if (!p.guide?.sections.length) add('guide', 'guide', 'Writing the Editor Guide', { done: false });
+  else for (const s of p.approvedPlan?.scenes ?? []) {
+    const x = p.guide.sections.find((y) => y.scene === s.id);
+    add(`guide:${s.id}`, 'guide', `${guideId(s.id)} ${s.heading}`, { agent: 'cinema', done: !!x, at: x?.history.at(-1)?.at, out: x && oldGuide.includes(x.id) ? 'The scene or its wardrobe changed after this was written.' : undefined, rerun: ['guide', { scenes: [s.id] }] });
+  }
+  if (p.guide?.sections.length) council('guide');
 
   // The first thing that is not finished is what comes next.
   if (!live) {

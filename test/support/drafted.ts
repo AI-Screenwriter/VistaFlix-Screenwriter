@@ -27,17 +27,16 @@ export async function drafted(r: Responder, opts: { only?: string; remote?: bool
   await app.consent(id);
   await run(app, id, 'read');
   if (opts.upTo === 'read') return { app, id, s, dir, scene: '', other: '' };
+  await app.accept(id, 'reading');
   await run(app, id, 'study');
   if (opts.upTo === 'study') return { app, id, s, dir, scene: '', other: '' };
-  for (const q of app.snapshot(id).agents.questions.filter((x) => !x.answer)) await app.answerQuestion(id, q.id, q.options[0].label);
   await run(app, id, 'bible');
-  await app.confirmBible(id);
+  await app.accept(id, 'bible');
   await run(app, id, 'brief');
-  await app.saveBrief(id, { ...app.snapshot(id).brief!, runtime: 12 });
+  await app.saveBrief(id, { ...app.snapshot(id).brief!, runtime: 12, locked: ['runtime'] });
   await run(app, id, 'plan');
   const pl = app.snapshot(id).plan!;
-  await app.decide(id, [...pl.scenes, ...pl.omissions].map((x) => x.id), 'approved');
-  await app.approvePlan(id);
+  await app.accept(id, 'plan');
   await run(app, id, 'draft');
   return { app, id, s, dir, scene: pl.scenes[0].id, other: pl.scenes[1]?.id };
 }

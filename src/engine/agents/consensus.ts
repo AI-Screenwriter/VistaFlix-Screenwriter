@@ -1,18 +1,21 @@
 import type { AgentIssue, AgentKey, AgentReview, AgentRun, AreaKey, RevisionProposal, ScreenplayRevision, ScriptElement } from '../../shared/types';
-import { AGENTS, agentName, AREAS, GROUND_LABEL, raisedBy, serious, unsettled } from '../../shared/agents';
+import { AGENTS, agentName, AREAS, raisedBy, serious, unsettled } from '../../shared/agents';
 import { AnswerRejected, ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
+import { designItems, mapLooks, staleLooks, missingLooks } from '../pipeline/design';
 import { finish } from '../checkpoints';
 import { addVersion, clearFlags, filmContext, ledger, needsDraft, sourceFor, toContinuity, type ContinuityAnswer } from '../pipeline/draft';
 import { continuitySchema, CRAFT, elementSchema } from '../screenplay/schema';
-import { planIsApproved } from '../pipeline/plan';
-import { assertFullDraft, formatReview, quoted, refreshContinuity } from '../pipeline/review';
+import { planIsApproved, settledItem } from '../pipeline/plan';
+import { methods } from '../skills/library';
+import { assertFullDraft, CHECK_AGENT, CHECK_AREA, formatReview, LENGTH, quoted, refreshContinuity } from '../pipeline/review';
 import { scopeNote, type Project } from '../project';
 import { currentScript, sceneText, scriptHash, scriptStats, type ScriptScene } from '../screenplay/script';
 import { elementProblems } from '../screenplay/validate';
 import { now, stable, tokens, uniq, UserError } from '../util';
-import { escalate, LEDGER_FAULT, LEDGER_RULES, ledgerFaults, ledgerText, note, sameConcern, SETTLED, settle, type Raised } from './ledger';
+import { escalate, hear, issuesOf, LEDGER_FAULT, LEDGER_RULES, ledgerFaults, ledgerText, note, settle, type Raised } from './ledger';
+import { RunLimit, withinBudget } from './limits';
 import { CHECKLIST, PANEL, roleText } from './roles';
 import { changesSince, consensus, lastReview, openQuestions, openRevision, presentRevision, reviewOf, storeContinuity, waitingProposals } from './state';
 import { sourceCheck } from './study';
@@ -22,20 +25,6 @@ const AREA_KEYS = AREAS.map((a) => a.key);
 const SEVERITY = ['critical', 'major', 'minor', 'note'] as const;
 const scriptText = (s: ScriptScene[]) => s.map((x) => `[${x.sceneId}]\n${sceneText(x.elements)}`).join('\n\n');
 const badRefs = (p: Project, name: string, r: R) => r.filter((x) => !p.checkRef(x).verified).map((x) => `${name}: the words "${x.quote.slice(0, 80)}" are not in ${x.pid}.`);
-
-// ---------- Limits of one run ----------
-
-/** Ends a run in an orderly way when its own budget is used. It is not a failure and nothing is lost. */
-class RunLimit extends Error {}
-
-function withinBudget(p: Project, run: AgentRun | null) {
-  if (!run) return;
-  const l = p.agents.limits;
-  const used = p.usage.slice(run.usageFrom).filter((u) => u.stage === 'agents');
-  const cost = used.reduce((n, u) => n + (u.cost ?? 0), 0);
-  if (l.requests > 0 && used.length >= l.requests) throw new RunLimit(`This run has used its ${l.requests} requests.`);
-  if (l.spend > 0 && cost >= l.spend) throw new RunLimit(`This run has used its budget of $${l.spend.toFixed(2)}.`);
-}
 
 export function assertReviewable(p: Project) {
   assertFullDraft(p);
@@ -49,7 +38,7 @@ export function assertReviewable(p: Project) {
 const reviewSchema = obj({
   decision: oneOf(['approved', 'revision', 'needs-input'], 'approved: you would stand behind this exact revision. revision: it has to change first. needs-input: only the user or missing source text can settle it'),
   summary: str('Two to four candid sentences from your specialty, weaknesses first'),
-  areas: list(obj({ area: oneOf(AREA_KEYS), works: bool(), note: str('What you looked at and found, with scene ids') }), 'One entry for each of the ten areas, or for the areas you are asked about'),
+  areas: list(obj({ area: oneOf(AREA_KEYS), works: bool(), note: str('What you looked at and found, with scene ids') }), 'One entry for each of the eleven areas, or for the areas you are asked about'),
   earlier_issues: list(obj({ issue: str(), status: oneOf(['resolved', 'stands']), reason: str('What on the page now shows it') }), 'One entry for each of your earlier issues'),
   issues: list(obj({
     area: oneOf(AREA_KEYS), severity: oneOf(SEVERITY, 'critical: the film does not work until this is fixed. major: a viewer would notice. minor: a polish. note: worth knowing'),
@@ -64,17 +53,17 @@ const reviewSchema = obj({
 });
 interface ReviewAnswer {
   decision: AgentReview['decision']; summary: string; areas: { area: AreaKey; works: boolean; note: string }[]; earlier_issues: { issue: string; status: 'resolved' | 'stands'; reason: string }[];
-  issues: { area: AreaKey; severity: AgentIssue['severity']; title: string; scenes: string[]; quotes: { scene: string; quote: string }[]; source: R; problem: string; effect: string; correction: string; affected: string[]; needs_later_source: boolean; same_as: string; ground: Raised['ground']; what_changed: string }[];
+  issues: Raised[];
   question: { ask: string; why: string; scenes: string[]; source: R; options: { label: string; consequence: string }[]; recommended: number };
 }
 
-/** The same for all five, and free of anything any agent has said about this or an earlier revision. */
+/** The same for all six, and free of anything any agent has said about this or an earlier revision. */
 function reviewMaterial(ctx: Ctx, script: ScriptScene[], only?: string[]): string {
   const p = ctx.project;
   const st = scriptStats(script);
   const checks = p.review.findings.filter((f) => f.review === 'formatting' && f.status === 'open').map((f) => `[${f.severity}] ${f.scenes.join(', ')} ${f.problem}`);
   const unsure = p.records.interpretations.filter((i) => i.userDecision || i.basis === 'uncertain' || i.basis === 'conflicting').map((i) => `${i.id} [${i.basis}${i.userDecision ? ', decided by the user' : ''}] ${i.reading} (${i.refs.map((r) => r.pid).join(', ')})`);
-  const head = `${filmContext(p)}\n${block('readings_to_handle_with_care', unsure.join('\n'))}\n${block('continuity_record', p.approvedPlan!.scenes.map((s) => { const d = p.drafts.find((x) => x.sceneId === s.id); return d ? `${s.id}: ${JSON.stringify(d.continuity)}` : ''; }).join('\n'))}\n${block('scene_map', p.approvedPlan!.scenes.map((s) => `${s.id} from ${s.bookScenes.join(', ') || 'nothing in the book'}: ${sourceFor(p, s).map((x) => x.id).join(' ')}`).join('\n'))}\n${block('format_check_by_the_app', checks.join('\n'))}\nIn the screenplay, # marks a scene heading, @ a character cue, ( a parenthetical, " dialogue, and > a transition. It runs about ${st.pages} pages against a target of ${p.brief!.runtime} minutes.\n${block('screenplay', scriptText(script))}`;
+  const head = `${filmContext(p)}\n${block('readings_to_handle_with_care', unsure.join('\n'))}\n${block('continuity_record', p.approvedPlan!.scenes.map((s) => { const d = p.drafts.find((x) => x.sceneId === s.id); return d ? `${s.id}: ${JSON.stringify(d.continuity)}` : ''; }).join('\n'))}\n${p.design?.looks.length ? `${block('character_design_and_wardrobe', designItems(p.design))}\nThe page carries only what matters dramatically. It does not have to repeat these records, but it may not contradict them.\n` : ''}${block('scene_map', p.approvedPlan!.scenes.map((s) => `${s.id} from ${s.bookScenes.join(', ') || 'nothing in the book'}: ${sourceFor(p, s).map((x) => x.id).join(' ')}`).join('\n'))}\n${block('format_check_by_the_app', checks.join('\n'))}\nIn the screenplay, # marks a scene heading, @ a character cue, ( a parenthetical, " dialogue, and > a transition. It runs about ${st.pages} pages against a target of ${p.brief!.runtime} minutes.\n${block('screenplay', scriptText(script))}`;
   let room = inputBudget(ctx.settings) - tokens(head) - 14_000;
   if (room < 0) throw new UserError(`The whole screenplay and its records do not fit in one request to ${ctx.settings.model}.`, 'Choose a model with a larger context window in Settings. An agent has to read the whole revision before it can approve it.');
   if (only) {
@@ -103,7 +92,7 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
   const step = `review:${agent}`;
   const ids = new Set(script.map((s) => s.sceneId));
   const part = scopeNote(p);
-  const mine = st.issues.filter((i) => raisedBy(i).includes(agent) && ['open', 'revised', 'decided'].includes(i.status));
+  const mine = issuesOf(p).filter((i) => raisedBy(i).includes(agent) && ['open', 'revised', 'decided'].includes(i.status));
   // What this agent has judged before, and nothing has touched since, does not have to be judged again.
   const before = whole ? undefined : lastReview(p, agent);
   const change = before && changesSince(p, before.revision);
@@ -111,7 +100,7 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
   if (before && change) {
     const reach = new Set([
       ...change.scenes, ...mine.flatMap((i) => i.scenes),
-      ...st.issues.filter((i) => raisedBy(i).includes(agent) && i.resolution?.revision === rev.id).flatMap((i) => i.scenes),
+      ...issuesOf(p).filter((i) => raisedBy(i).includes(agent) && i.resolution?.revision === rev.id).flatMap((i) => i.scenes),
       ...p.review.proposals.filter((x) => x.status === 'accepted' && x.revision === before.revision).flatMap((x) => x.affected),
     ]);
     const scenes = [...ids].filter((s) => reach.has(s));
@@ -126,7 +115,7 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
       { text: material(scope?.scenes), cache: true },
       {
         text: [
-          roleText(agent),
+          `${roleText(agent)}${methods(p, agent)}`,
           part ? 'Only part of the book is supplied, by the user\'s choice. Judge this as an adaptation of that part: its internal progression, and what it deliberately leaves open. A setup that later chapters would answer is not a fault. Nothing in the script may invent what those chapters settle. Where a judgment concerns the whole book, such as its overall structure, arc or ending, report it with needs_later_source true and severity minor or note.' : 'The whole book is supplied, so needs_later_source is false throughout.',
           scope ? `You reviewed ${scope.base} and this is what has happened since: ${scope.why.join(' ')}\nJudge these scenes now: ${scope.scenes.join(', ')}. Then look at whether the change has broken anything elsewhere. Your judgment of ${scope.kept.join(', ')} is on record and still stands, because nothing in or behind ${scope.kept.length === 1 ? 'it' : 'them'} has changed. Under areas, give only the areas that the change bears on${weak.length ? `, and in any case ${weak.join(', ')}, which did not work before` : ''}. Your decision is for ${rev.id} as a whole.`
             : before && change?.scenes.length ? `Since you last read it, these scenes have changed: ${change.scenes.join(', ')}. The change may have solved something, or broken something else.` : '',
@@ -164,80 +153,15 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
     a = e.answer as ReviewAnswer;
   }
 
-  for (const e of a.earlier_issues) {
-    const i = mine.find((x) => x.id === e.issue);
-    if (!i) continue;
-    if (e.status === 'resolved') {
-      note(i, agent, rev.id, 'solved', `Confirmed solved in ${rev.id}. ${e.reason}`);
-      i.confirmed = uniq([...(i.confirmed ?? []), agent]);
-      if (raisedBy(i).every((x) => i.confirmed!.includes(x))) settle(i, 'resolved', agent, rev.id, e.reason);
-      else if (!i.history.some((h) => h.revision === rev.id && h.kind === 'stands')) i.status = 'revised';
-    } else {
-      if (i.status === 'revised') i.failed = (i.failed ?? 0) + 1;
-      i.status = 'open';
-      i.confirmed = [];
-      note(i, agent, rev.id, 'stands', `Still stands in ${rev.id}. ${e.reason}`);
-    }
-  }
-  const named: string[] = [];
-  const add = (x: Omit<AgentIssue, 'id' | 'agent' | 'revision' | 'history'>) => {
-    const i: AgentIssue = { id: p.nextId('A'), agent, revision: rev.id, history: [], ...x };
+  const named = hear(p, { agent, rev, mine, said: { earlier: a.earlier_issues, issues: a.issues }, quoted: (scene, quote) => quoted(script, scene, quote) });
+  if (a.question.ask.trim() && a.question.options.length > 1) {
+    const i: AgentIssue = { id: p.nextId('A'), agent, revision: rev.id, history: [], area: 'fidelity', severity: 'major', title: a.question.ask, problem: a.question.why, effect: 'This cannot be settled without you.', correction: a.question.options.map((o) => o.label).join(', or '), scenes: uniq(a.question.scenes), affected: [], evidence: [], refs: a.question.source.map((x) => p.checkRef(x)), status: 'waiting' };
     note(i, agent, rev.id, 'raised', `Raised on ${rev.id}.`);
     st.issues.push(i);
     named.push(i.id);
-    return i;
-  };
-  const join = (i: AgentIssue, x: ReviewAnswer['issues'][number]) => {
-    if (!raisedBy(i).includes(agent)) i.also = [...(i.also ?? []), agent];
-    i.confirmed = (i.confirmed ?? []).filter((k) => k !== agent);
-    if (SEVERITY.indexOf(x.severity) < SEVERITY.indexOf(i.severity)) i.severity = x.severity;
-    i.scenes = uniq([...i.scenes, ...x.scenes]);
-    i.affected = uniq([...i.affected, ...x.affected]).filter((s) => !i.scenes.includes(s));
-    i.evidence.push(...x.quotes.filter((y) => !i.evidence.some((z) => z.sceneId === y.scene && z.quote === y.quote)).map((y) => ({ sceneId: y.scene, quote: y.quote, verified: quoted(script, y.scene, y.quote) })));
-    i.refs.push(...x.source.filter((y) => !i.refs.some((z) => z.pid === y.pid && z.quote === y.quote)).map((y) => p.checkRef(y)));
-    named.push(i.id);
-  };
-  // The rules are applied to all of them before any changes the ledger.
-  const heard = a.issues.map((x) => ({ x, faults: ledgerFaults(p, x, agent, rev, []), twin: st.issues.find((i) => i.id === x.same_as) ?? (x.what_changed.trim() ? undefined : st.issues.find((i) => i.status !== 'waiting' && sameConcern(i, x) && !(i.agent === agent && i.revision === rev.id))) }));
-  for (const { x, faults, twin } of heard) {
-    if (!twin || (SETTLED.includes(twin.status) && x.ground === 'none' && !faults.length && !(twin.status === 'later' && x.needs_later_source))) {
-      add({
-        area: x.area, severity: x.severity, title: x.title, problem: x.problem, effect: x.effect, correction: x.correction, scenes: uniq(x.scenes), affected: uniq(x.affected).filter((s) => !x.scenes.includes(s)),
-        evidence: x.quotes.map((y) => ({ sceneId: y.scene, quote: y.quote, verified: quoted(script, y.scene, y.quote) })), refs: x.source.map((y) => p.checkRef(y)), status: x.needs_later_source ? 'later' : 'open',
-      });
-      continue;
-    }
-    if (!SETTLED.includes(twin.status)) {
-      if (twin.status === 'revised' && twin.revision !== rev.id) { twin.status = 'open'; twin.failed = (twin.failed ?? 0) + 1; }
-      join(twin, x);
-      note(twin, agent, rev.id, 'linked', `Raised the same concern: ${x.title}. ${x.problem}`);
-      continue;
-    }
-    if (twin.status === 'later' && x.needs_later_source) { named.push(twin.id); continue; }
-    if (faults.length) {
-      note(twin, agent, rev.id, 'challenge', `Raised this again without new ground: ${x.problem}`);
-      if (serious(x)) { join(twin, x); escalate(p, twin, rev.id, `${agentName(agent)} still objects, but names nothing new. It was settled: ${twin.resolution?.text ?? ''}`, 'Keep it settled'); }
-      continue;
-    }
-    const ground = x.ground as Exclude<Raised['ground'], 'none'>;
-    const was = twin.resolution;
-    twin.reopened = [...(twin.reopened ?? []), { at: now(), revision: rev.id, by: agent, ground, changed: x.what_changed, refs: x.source.map((y) => p.checkRef(y)) }];
-    note(twin, agent, rev.id, 'reopened', `${GROUND_LABEL[ground]}. ${x.what_changed}`);
-    const mineToGive = twin.status === 'set-aside' || was?.by === 'user';
-    join(twin, x);
-    twin.confirmed = [];
-    twin.correction = x.correction;
-    twin.status = 'open';
-    delete twin.resolution;
-    // What the user decided is only theirs to change. A matter that keeps coming back is theirs too.
-    if (mineToGive) escalate(p, twin, rev.id, `You had settled this${was ? `: ${was.text}` : ''} ${agentName(agent)} now brings something new: ${x.what_changed}`, 'Keep my decision');
-    else if (twin.reopened.length > 2) escalate(p, twin, rev.id, `It has been reopened ${twin.reopened.length} times.`);
-  }
-  if (a.question.ask.trim() && a.question.options.length > 1) {
-    const i = add({ area: 'fidelity', severity: 'major', title: a.question.ask, problem: a.question.why, effect: 'This cannot be settled without you.', correction: a.question.options.map((o) => o.label).join(', or '), scenes: uniq(a.question.scenes), affected: [], evidence: [], refs: a.question.source.map((x) => p.checkRef(x)), status: 'waiting' });
     st.questions.push({ id: p.nextId('D'), stage: 'review', kind: 'creative', question: a.question.ask, why: a.question.why, raisedBy: [agent], scenes: i.scenes, refs: i.refs, options: a.question.options, recommended: pick(a.question.recommended, a.question.options.length), issues: [i.id], at: now(), earlier: [] });
   }
-  const open = st.issues.filter((i) => raisedBy(i).includes(agent) && serious(i) && unsettled(i) && !i.confirmed?.includes(agent));
+  const open = issuesOf(p).filter((i) => raisedBy(i).includes(agent) && serious(i) && unsettled(i) && !i.confirmed?.includes(agent));
   const waits = open.some((i) => i.status === 'waiting');
   const decision = open.length ? (waits && open.every((i) => i.status === 'waiting') ? 'needs-input' : 'revision') : a.decision;
   const carried = scope ? AREA_KEYS.flatMap((k): AgentReview['areas'] => {
@@ -261,6 +185,8 @@ const pick = (n: number, len: number) => (Number.isInteger(n) && n >= 0 && n < l
 /** Brings the script's own records up to date and fixes the exact revision everyone will read. */
 async function prepare(ctx: Ctx, why: string) {
   const p = ctx.project;
+  // Wardrobe follows the scenes as they are written now.
+  if (p.design && (staleLooks(p).length || missingLooks(p).length)) await mapLooks(ctx);
   const stale = p.drafts.filter((d) => d.notesFromVersion !== d.current && p.approvedPlan!.scenes.some((s) => s.id === d.sceneId)).map((d) => d.sceneId);
   if (stale.length) await refreshContinuity(ctx, stale);
   const script = currentScript(p);
@@ -292,17 +218,16 @@ const fixSchema = obj({
   scenes: list(obj({ scene: str(), change_note: str('What changed and why, in one or two sentences'), elements: list(elementSchema), continuity: continuitySchema })),
   addressed: list(str(), 'Ids of the issues this solves'),
   contested: list(obj({
-    issues: list(str()), kind: oneOf(['fact', 'creative'], 'fact: the book can settle it. creative: it is a trade-off the user should make'), decision: str('The exact decision in dispute, as a question'), why: str(), source: refs,
-    options: list(obj({ label: str(), consequence: str() })), recommended: num('Index of the option you recommend, from 0'),
+    issues: list(str()), kind: oneOf(['fact', 'creative'], 'fact: the book can settle it. creative: you judge it differently for a good reason'), why: str('Your reason, addressed to the agent that raised it'), source: refs,
   }), 'Issues you should not simply carry out: two that pull against each other, one the book contradicts, or one that trades one real value for another'),
-  changes_approved: list(obj({ what: str(), why: str() }), 'Anything here that departs from the approved plan, the bible or a decision by the user. Empty if nothing does'),
+  changes_approved: list(obj({ what: str(), why: str(), whose: oneOf(['user', 'agents'], 'user: the user wrote, chose, locked or decided it. agents: the six approved it') }), 'Anything here that departs from the approved plan, the bible or a decision by the user. Empty if nothing does'),
   undoes: list(obj({ issue: str(), why: str() }), 'Settled issues in the review ledger that this change would bring back or go against. Empty if none'),
   affected: list(str(), 'Scenes not rewritten here that this change may touch'),
 });
 interface FixAnswer {
   scenes: { scene: string; change_note: string; elements: ScriptElement[]; continuity: ContinuityAnswer }[]; addressed: string[];
-  contested: { issues: string[]; kind: 'fact' | 'creative'; decision: string; why: string; source: R; options: { label: string; consequence: string }[]; recommended: number }[];
-  changes_approved: { what: string; why: string }[]; undoes: { issue: string; why: string }[]; affected: string[];
+  contested: { issues: string[]; kind: 'fact' | 'creative'; why: string; source: R }[];
+  changes_approved: { what: string; why: string; whose: 'user' | 'agents' }[]; undoes: { issue: string; why: string }[]; affected: string[];
 }
 export interface Task { lead: AgentKey; issues: AgentIssue[]; scenes: string[]; instruction: string; step?: string }
 
@@ -323,7 +248,7 @@ export function tasksFor(issues: AgentIssue[]): Task[] {
   });
 }
 
-const FIX = () => `${EDITOR}\n\nYou are one of five specialist editors of this adaptation and this correction has been given to you because it falls in your specialty. Solve the listed issues with the smallest change that truly solves them, and leave every other line exactly as it is. Do not rewrite for taste. Return the complete text of each scene you change.\n\nDo not pretend to solve an issue. If two of them pull against each other, if the book contradicts one, or if solving one would give up something of equal worth, list it under contested with the exact decision, the passages, and what each option costs. Every issue must appear under addressed or contested. Never change something the user has approved without saying so under changes_approved. New behavior or dialogue that the book does not contain must stay small and be named in the change note.\n\nRead the review_ledger first. It holds what has been tried and settled in these scenes. Do not bring back something that was corrected, and do not repeat a correction that failed or that the user turned down. If the smallest true solution goes against a settled issue, name it under undoes; the user then decides.\n\n${CRAFT}`;
+const FIX = () => `${EDITOR}\n\nYou are one of six specialist editors of this adaptation and this correction has been given to you because it falls in your specialty. Solve the listed issues with the smallest change that truly solves them, and leave every other line exactly as it is. Do not rewrite for taste. Return the complete text of each scene you change.\n\nDo not pretend to solve an issue. If two of them pull against each other, if the book contradicts one, or if solving one would give up something of equal worth, list it under contested with the passages and your reason. The agent that raised it will weigh your answer. Every issue must appear under addressed or contested. Never change something that has been approved without saying so under changes_approved, and say whose approval it was. New behavior or dialogue that the book does not contain must stay small and be named in the change note.\n\nRead the review_ledger first. It holds what has been tried and settled in these scenes. Do not bring back something that was corrected, and do not repeat a correction that failed or that the user turned down. If the smallest true solution goes against a settled issue, name it under undoes.\n\n${CRAFT}`;
 learn('fix', () => [FIX(), fixSchema]);
 
 async function writeFix(ctx: Ctx, t: Task): Promise<FixAnswer> {
@@ -345,7 +270,7 @@ async function writeFix(ctx: Ctx, t: Task): Promise<FixAnswer> {
       { text: `${block('continuity_before', ledger(p, targets[0].sceneId))}\nThe book's own text for these scenes:\n${bookText(uniq([...plans.flatMap((s) => sourceFor(p, s)), ...cited]))}` },
       { text: `${near.length ? `Neighboring scenes, for reference:\n${block('screenplay_nearby', scriptText(near))}\n` : ''}Scenes to revise:\n${block('screenplay', JSON.stringify(targets))}` },
       ...(history ? [{ text: history }] : []),
-      { text: `${roleText(t.lead)}\n\n${block('issues', t.issues.map((i) => `${i.id} [${i.severity}; ${i.area}] ${i.scenes.join(', ')} ${i.title}: ${i.problem} Effect: ${i.effect} Suggested: ${i.correction}${i.refs.length ? ` (${i.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ')})` : ''}${i.history.filter((h) => h.by === 'user' || h.text.startsWith('Source check') || h.kind === 'stands' || h.kind === 'proposal').map((h) => ` ${h.by === 'user' ? 'THE USER DECIDED: ' : ''}${h.text}`).join('')}`).join('\n'))}${t.instruction ? `\n\nThe user's instruction: ${t.instruction}` : ''}` },
+      { text: `${roleText(t.lead)}${methods(p, t.lead)}\n\n${block('issues', t.issues.map((i) => `${i.id} [${i.severity}; ${i.area}] ${i.scenes.join(', ')} ${i.title}: ${i.problem} Effect: ${i.effect} Suggested: ${i.correction}${i.refs.length ? ` (${i.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ')})` : ''}${i.history.filter((h) => h.by === 'user' || h.text.startsWith('Source check') || h.kind === 'stands' || h.kind === 'proposal' || h.kind === 'challenge').map((h) => ` ${h.by === 'user' ? 'THE USER DECIDED: ' : ''}${h.text}`).join('')}`).join('\n'))}${t.instruction ? `\n\nThe user's instruction: ${t.instruction}` : ''}` },
     ],
     check: (v) => [
       ...t.issues.filter((i) => !v.addressed.includes(i.id) && !v.contested.some((c) => c.issues.includes(i.id))).map((i) => `${i.id} is neither addressed nor contested.`),
@@ -356,7 +281,7 @@ async function writeFix(ctx: Ctx, t: Task): Promise<FixAnswer> {
       ...v.scenes.filter((s) => !reach.includes(s.scene)).map((s) => `${s.scene} was not one of the scenes to revise.`),
       ...v.scenes.filter((s) => targets.some((x) => x.sceneId === s.scene && stable(x.elements) === stable(s.elements))).map((s) => `${s.scene} comes back exactly as it was. Leave it out, or make the change.`),
       ...v.scenes.flatMap((s) => elementProblems(s.elements).map((x) => `${s.scene}: ${x}`)),
-      ...v.contested.flatMap((c) => [...badRefs(p, 'A contested issue', c.source), ...(c.kind === 'fact' && !c.source.length ? ['A dispute about a fact needs the passage that shows it.'] : []), ...(c.kind === 'creative' && c.options.length < 2 ? ['A creative trade-off needs at least two options.'] : [])]),
+      ...v.contested.flatMap((c) => [...badRefs(p, 'A contested issue', c.source), ...(c.kind === 'fact' && !c.source.length ? ['A dispute about a fact needs the passage that shows it.'] : []), ...(c.why.trim() ? [] : ['Give the reason for contesting an issue.'])]),
     ],
   });
 }
@@ -381,25 +306,29 @@ async function carryOut(ctx: Ctx, tasks: Task[], rev: ScreenplayRevision, mode: 
     done.push({ t, a, rulings });
   }
   // Nothing above has changed the project, so an interruption there simply replays the saved answers.
-  const st = p.agents;
   let changed = false;
   for (const { t, a, rulings } of done) {
-    const question = (issues: AgentIssue[], kind: 'fact' | 'creative', ask: string, why: string, source: R, options: { label: string; consequence: string }[], recommended: number, leave?: number) => {
-      for (const i of issues) { i.status = 'waiting'; note(i, t.lead, rev.id, 'challenge', `Contested, and waiting for you. ${why}`); }
-      st.questions.push({ id: p.nextId('D'), stage: 'review', kind, question: ask, why, raisedBy: uniq([t.lead, ...issues.map((i) => i.agent)]), scenes: uniq(issues.flatMap((i) => i.scenes)), refs: source.map((r) => p.checkRef(r)), options, recommended: pick(recommended, options.length), ...(leave === undefined ? {} : { leave }), issues: issues.map((i) => i.id), at: now(), earlier: [] });
-    };
-    for (const c of a.contested.filter((x) => x.kind === 'creative')) question(t.issues.filter((i) => c.issues.includes(i.id)), 'creative', c.decision, c.why, c.source, c.options, c.recommended);
-    for (const { issue, ruling, why } of rulings) {
+    // The agent that raised it weighs the answer itself, so its earlier review of this revision no longer stands.
+    const again = (i: AgentIssue, why: string) => { for (const r of raisedBy(i).map((k) => reviewOf(p, k, rev.id))) if (r) r.superseded = why; };
+    for (const c of a.contested.filter((x) => x.kind === 'creative')) for (const i of t.issues.filter((x) => c.issues.includes(x.id))) {
+      i.status = 'revised';
+      i.confirmed = [];
+      note(i, t.lead, rev.id, 'challenge', c.why);
+      again(i, `${i.id} was answered with a reason, and has to be weighed.`);
+    }
+    for (const { issue, ruling } of rulings) {
       const cites = ruling.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ');
       if (ruling.ruling === 'withdrawn' && ruling.refs.some((r) => r.verified)) {
         settle(issue, 'withdrawn', issue.agent, rev.id, ruling.reason);
         note(issue, issue.agent, rev.id, 'source', `Source check: withdrawn. ${ruling.reason} (${cites})`);
         // The review that rested on it no longer speaks for its agent, so it is asked for afresh.
-        for (const r of raisedBy(issue).map((k) => reviewOf(p, k, rev.id))) if (r) r.superseded = `${issue.id} was withdrawn after a source check.`;
-      } else if (ruling.ruling === 'stands') {
+        again(issue, `${issue.id} was withdrawn after a source check.`);
+      } else {
         issue.status = 'open';
-        note(issue, issue.agent, rev.id, 'source', `Source check: it stands. ${ruling.reason} (${cites})`);
-      } else question([issue], 'fact', `${issue.title}: the passages can be read both ways. Which reading should the film use?`, `${why} ${ruling.reason}`, [...issue.refs, ...ruling.refs], [{ label: `Correct it: ${issue.correction}`, consequence: issue.effect }, { label: 'Leave the screenplay as it is', consequence: why }], 0, 1);
+        if (ruling.ruling === 'unsettled') issue.correction = 'The passages support both readings. Keep the scene open to both, and make sure it states neither as certain.';
+        note(issue, issue.agent, rev.id, 'source', `Source check: ${ruling.ruling === 'unsettled' ? 'the text allows both readings, so both stay open' : 'it stands'}. ${ruling.reason} (${cites})`);
+        if (ruling.ruling === 'stands') issue.failed = (issue.failed ?? 0) + 1;
+      }
     }
     const solved = t.issues.filter((i) => a.addressed.includes(i.id));
     if (!a.scenes.length) {
@@ -412,8 +341,22 @@ async function carryOut(ctx: Ctx, tasks: Task[], rev: ScreenplayRevision, mode: 
       const v = d.versions.find((y) => y.v !== d.current && stable(y.elements) === stable(x.elements));
       return v ? [{ what: `${x.scene} would go back to version ${v.v}.`, why: `That version was changed before: ${d.versions.find((y) => y.v === v.v + 1)?.reason ?? 'it was corrected'}` }] : [];
     });
-    const against = [...a.changes_approved, ...a.undoes.map((x) => ({ what: `It goes against ${x.issue}, which was settled: ${p.agents.issues.find((i) => i.id === x.issue)?.resolution?.text ?? ''}`, why: x.why })), ...circle];
-    const automatic = mode === 'automatic' && !against.length;
+    const settledBy = (id: string) => p.agents.issues.find((i) => i.id === id)?.resolution;
+    const theirs = p.approvedPlan!.approved?.by !== 'agents' || a.scenes.some((x) => { const s = p.approvedPlan!.scenes.find((y) => y.id === x.scene); return s && settledItem(s); });
+    // What the user settled is only theirs to change. What the agents settled goes back to them in the next review.
+    const mine = [
+      ...a.changes_approved.filter((x) => theirs || x.whose === 'user'),
+      ...a.undoes.filter((x) => settledBy(x.issue)?.by === 'user').map((x) => ({ what: `It goes against ${x.issue}, which you settled: ${settledBy(x.issue)!.text}`, why: x.why })), ...circle,
+    ].map(({ what, why }) => ({ what, why }));
+    const against = [...mine, ...a.changes_approved.filter((x) => !theirs && x.whose !== 'user').map(({ what, why }) => ({ what, why }))];
+    const automatic = mode === 'automatic' && !mine.length;
+    if (automatic) for (const u of a.undoes) {
+      const i = p.agents.issues.find((y) => y.id === u.issue)!;
+      i.status = 'revised';
+      i.confirmed = [];
+      delete i.resolution;
+      note(i, t.lead, rev.id, 'reopened', `A correction goes against it, so it is weighed again. ${u.why}`);
+    }
     const known = new Set(Object.keys(rev.scenes));
     const proposal: RevisionProposal = {
       id: p.nextId('P'), instruction: t.instruction || solved.map((i) => `${i.id} ${i.title}`).join('; '), at: now(), status: 'proposed', agent: t.lead, issues: solved.map((i) => i.id), revision: rev.id, automatic, changesApproved: against,
@@ -462,28 +405,55 @@ export async function reviseByAgent(ctx: Ctx, req: { issueId?: string; agent?: A
 
 // ---------- The coordinated run ----------
 
+/** What the separate checks found is put to the agent whose field it is, so nothing serious stays in a list nobody works on. */
+function fileFindings(p: Project, rev: string) {
+  const film = new Set(currentScript(p).map((s) => s.sceneId));
+  for (const f of p.review.findings) {
+    if (f.issue || f.status !== 'open' || !['blocker', 'major'].includes(f.severity) || !f.scenes.some((s) => film.has(s))) continue;
+    const agent = CHECK_AGENT[f.review];
+    const i: AgentIssue = {
+      id: p.nextId('A'), agent, revision: rev, area: f.title === LENGTH ? 'pacing' : CHECK_AREA[f.review], severity: f.severity === 'blocker' ? 'critical' : 'major', title: f.title, problem: f.problem, effect: f.impact, correction: f.correction,
+      scenes: f.scenes.filter((s) => film.has(s)), affected: f.affected.filter((s) => film.has(s)), evidence: f.evidence, refs: [], status: 'open', history: [],
+    };
+    note(i, agent, rev, 'raised', `Found by the check ${f.id}.`);
+    p.agents.issues.push(i);
+    f.issue = i.id;
+  }
+}
+/** Brings the findings into line with what became of their issues. */
+export function syncFindings(p: Project) {
+  for (const f of p.review.findings) {
+    const i = f.issue && f.status === 'open' ? p.agents.issues.find((x) => x.id === f.issue) : undefined;
+    if (!i || unsettled(i)) continue;
+    f.status = i.status === 'resolved' ? 'revised' : 'dismissed';
+    f.statusNote = `${i.id}: ${i.resolution?.text ?? 'Settled by the agents.'}`;
+  }
+}
+
 /**
- * Code, not a sixth agent, runs the panel: five separate reviews of one exact revision, then corrections,
- * then five new reviews, until all five approve the same revision or something has to stop it. Every step is
+ * Code, not a seventh agent, runs the panel: six separate reviews of one exact revision, then corrections,
+ * then new reviews, until all six approve the same revision or something has to stop it. Every step is
  * saved, and the next step is worked out from what is saved, so a run can be cut off anywhere and carry on.
  */
-export async function runPanel(ctx: Ctx): Promise<void> {
+export async function runPanel(ctx: Ctx): Promise<AgentRun['status']> {
   const { project: p, progress } = ctx;
   const st = p.agents;
   assertReviewable(p);
-  let run = st.runs.at(-1);
+  let run = st.runs.filter((x) => !x.artifact).at(-1);
   if (run?.status !== 'running') {
     run = { id: p.nextId('RUN'), startedAt: now(), status: 'running', rounds: 0, usageFrom: p.usage.length };
     st.runs.push(run);
     await p.save('agents');
   }
   const r = run;
-  const guard = () => { progress.check(); withinBudget(p, r); };
+  const guard = () => { progress.check(); withinBudget(ctx, r); };
   const end = async (status: AgentRun['status'], text: string, next: string) => {
     Object.assign(r, { status, endedAt: now(), outcome: { text, next } });
-    await p.save('agents', 'flags');
+    syncFindings(p);
+    await p.save('agents', 'flags', 'review');
     progress.log(text, status === 'approved' ? 'info' : 'warn');
-    progress.step('Editorial agents', { approved: 'All five approve', waiting: 'Waiting for you', limit: 'Stopped at a limit', running: '' }[status], 1, 1);
+    progress.step('Editorial agents', { approved: 'All six approve', waiting: 'Waiting for you', limit: 'Stopped at a limit', running: '' }[status], 1, 1);
+    return status;
   };
   const askUser = () => {
     const n = openQuestions(p, 'review').length + waitingProposals(p).length;
@@ -493,7 +463,7 @@ export async function runPanel(ctx: Ctx): Promise<void> {
     for (;;) {
       if (openQuestions(p, 'review').length || waitingProposals(p).length) return await askUser();
       // What the user has just decided is carried out before anyone spends a review on the old text.
-      const decided = st.issues.filter((i) => i.status === 'decided');
+      const decided = issuesOf(p).filter((i) => i.status === 'decided');
       if (decided.length) {
         const at = presentRevision(p) ?? openRevision(p, 'After your decisions');
         const scened = decided.filter((i) => i.scenes.length);
@@ -503,6 +473,7 @@ export async function runPanel(ctx: Ctx): Promise<void> {
       }
       guard();
       const { rev, script, material } = await prepare(ctx, r.rounds ? `Round ${r.rounds + 1}, after corrections` : 'The first round of this run');
+      fileFindings(p, rev.id);
       const pass = r.rounds + 1;
       for (const [i, a] of AGENTS.entries()) {
         if (reviewOf(p, a.key, rev.id)) continue;
@@ -511,12 +482,12 @@ export async function runPanel(ctx: Ctx): Promise<void> {
         await reviewRevision(ctx, a.key, rev, script, material);
       }
       if (consensus(p).approved) {
-        for (const s of script) clearFlags(p, s.sceneId, `All five agents read ${rev.id} in full and approved it.`);
-        const left = st.issues.filter((i) => i.status === 'open').length;
-        return await end('approved', `All five agents approve ${rev.id}.${left ? ` ${left === 1 ? '1 minor reservation stays' : `${left} minor reservations stay`} on record.` : ''}`, 'Read it yourself, then export it. Agreement means the checks found nothing serious. It does not prove the screenplay is perfect.');
+        for (const s of script) clearFlags(p, s.sceneId, `All six agents read ${rev.id} and approved it.`);
+        const left = issuesOf(p).filter((i) => i.status === 'open').length;
+        return await end('approved', `All six agents approve ${rev.id}.${left ? ` ${left === 1 ? '1 minor reservation stays' : `${left} minor reservations stay`} on record.` : ''}`, 'Read it yourself, then export it. Agreement means the checks found nothing serious. It does not prove the screenplay is perfect.');
       }
       const firm = new Set(AGENTS.filter((a) => reviewOf(p, a.key, rev.id)?.decision === 'revision').map((a) => a.key));
-      const todo = st.issues.filter((i) => i.status === 'open' && i.scenes.length && (serious(i) || (i.severity === 'minor' && firm.has(i.agent))));
+      const todo = issuesOf(p).filter((i) => i.status === 'open' && i.scenes.length && (serious(i) || (i.severity === 'minor' && firm.has(i.agent))));
       const worst = [...todo].sort((a, b) => rank(a) - rank(b))[0];
       if (pass >= st.limits.maxRounds) {
         const asks = openQuestions(p, 'review').length;
@@ -532,14 +503,12 @@ export async function runPanel(ctx: Ctx): Promise<void> {
       }
       if (todo.length) {
         await carryOut(ctx, tasksFor(todo), rev, st.limits.revisions, guard, () => { r.rounds++; });
-      } else if (openQuestions(p, 'review').length) {
-        return await askUser();
       } else {
         return await end('waiting', `${[...firm].map(agentName).join(', ')} did not approve ${rev.id}, but named nothing the app can hand on for correction.`, 'Read that review. Then change the scene by hand, or ask for a targeted revision.');
       }
     }
   } catch (e) {
     if (!(e instanceof RunLimit)) throw e;
-    await end('limit', `${e.message} The five agents have not agreed.`, 'Everything done so far is saved. Raise the limit under Limits and run the agents again to carry on, or settle the open issues by hand.');
+    return end('limit', `${e.message} The six agents have not agreed.`, 'Everything done so far is saved. Raise the limit under Limits and run the agents again to carry on, or settle the open issues by hand.');
   }
 }

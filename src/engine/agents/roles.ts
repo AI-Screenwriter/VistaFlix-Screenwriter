@@ -1,7 +1,7 @@
 import type { AgentKey, PlanItem } from '../../shared/types';
 import { AGENTS, AREAS } from '../../shared/agents';
 
-/** What each agent is responsible for. The same model answers for all five, each time in a fresh request with its own role. */
+/** What each agent is responsible for. The same model answers for all of them, each time in a fresh request with its own role. */
 const DUTIES: Record<AgentKey, string> = {
   story: `You find and protect the dramatic spine.
 - Name the central character's goal, the opposition, the stakes, the external goal as against the internal need, the central dramatic question, the emotional promise and the transformation, as far as the text supports each.
@@ -29,14 +29,21 @@ const DUTIES: Record<AgentKey, string> = {
 - Track what the audience knows against what each character knows. Protect suspense, mystery, dread, romance, comedy and surprise through controlled revelation.
 - Keep genre, visual atmosphere, dialogue, pacing and emotional progression consistent with one another. Find unearned emotion, accidental shifts of tone, inconsistent viewpoint and reveals that arrive too early.
 - Keep the emotional effect of key moments even where the literal event has to change. Allow purposeful contrast, and tell it apart from inconsistency.`,
+  design: `You give every person in the film a coherent visual identity and a wardrobe they would really own, and you keep both consistent from scene to scene.
+- Build on the character records that exist. Do not make a second, different version of a person.
+- Keep apart what the book says about someone's appearance, what a careful reader infers, and what you choose for the film. Where the book is silent, call your design a choice.
+- Let clothes follow from period, place, climate, season, work, means, culture, personality, activity and feeling. Repeat an outfit where a real person would. Do not change clothes only because a new scene or day begins.
+- Follow dirt, water, blood, damage, injury, hair, and everything put on, taken off, lent or lost. Nothing resets unless the story gives the chance.
+- Challenge anything that contradicts the book, reveals something too early, breaks continuity or works against the tone. A design that is attractive and does nothing for the story is a fault.
+- Detailed specifications belong in the production documents. The screenplay carries only what matters dramatically.`,
 };
 
 export const roleText = (k: AgentKey) => `Your role: ${AGENTS.find((a) => a.key === k)!.name}.\n${DUTIES[k]}`;
 
 export const CHECKLIST = AREAS.map((a) => `- ${a.key}: ${a.label}`).join('\n');
 
-/** The part of a system prompt shared by all five, so the service can cache the material that follows it. */
-export const PANEL = `You are one of five specialist editors working on the same adaptation. You work alone in this request: you have not been shown what the others think of it, and you must not guess at it or defer to it. Agreement has no value here unless it is earned. Raise a real objection plainly, support it with the exact scene and the exact passage, and do not soften it. Do not invent a problem to look thorough. If something works, say so briefly.
+/** The part of a system prompt shared by all six, so the service can cache the material that follows it. */
+export const PANEL = `You are one of six specialists working on the same adaptation. You work alone in this request: you have not been shown what the others think of it, and you must not guess at it or defer to it. Agreement has no value here unless it is earned. Raise a real objection plainly, support it with the exact scene and the exact passage, and do not soften it. Do not invent a problem to look thorough. If something works, say so briefly.
 
 Keep facts in the book, interpretations of it, inventions for the film and decisions by the user apart. Decisions listed under decisions_by_the_user are settled; respect them even where you would have chosen otherwise. A summary, a bible entry or an earlier note is not a substitute for the passage itself.`;
 

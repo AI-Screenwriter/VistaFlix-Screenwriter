@@ -6,7 +6,10 @@ export const AGENTS: { key: AgentKey; name: string; short: string; about: string
   { key: 'structure', name: 'Structure, Pacing and Continuity Architect', short: 'Structure', about: 'Turning points, escalation, rhythm, chronology, setups and payoffs' },
   { key: 'dialogue', name: 'Dialogue, Character Voice and Subtext Editor', short: 'Dialogue', about: 'Distinct voices, subtext, and lines an actor can speak' },
   { key: 'tone', name: 'Point of View, Tone and Emotional Fidelity Director', short: 'Viewpoint', about: 'Whose experience the audience shares, what they know, and what they feel' },
+  { key: 'design', name: 'Character Design, Costume and Visual Continuity Director', short: 'Design', about: 'How each person looks, what they wear and why, and how that persists from scene to scene' },
 ];
+/** How many agents have to agree, in words. */
+export const TEAM = 'six';
 export const agentName = (k: AgentKey) => AGENTS.find((a) => a.key === k)!.name;
 export const agentShort = (k: AgentKey) => AGENTS.find((a) => a.key === k)!.short;
 
@@ -22,6 +25,7 @@ export const AREAS: { key: AreaKey; label: string; lead: AgentKey }[] = [
   { key: 'viewpoint', label: 'Viewpoint and tone', lead: 'tone' },
   { key: 'filmability', label: 'Filmability', lead: 'cinema' },
   { key: 'completeness', label: 'Completeness and formatting', lead: 'structure' },
+  { key: 'appearance', label: 'Appearance, wardrobe and visual continuity', lead: 'design' },
 ];
 export const areaLabel = (k: AreaKey) => AREAS.find((a) => a.key === k)!.label;
 
@@ -33,8 +37,9 @@ export const unsettled = (i: Pick<AgentIssue, 'status'>) => ['open', 'waiting', 
 
 export const SEVERITY_LABEL = { critical: 'Critical', major: 'Major', minor: 'Minor', note: 'Note' } as const;
 export const DECISION_LABEL = { approved: 'Approved', revision: 'Revision required', 'needs-input': 'Needs source or your input' } as const;
+export const PROPOSAL_LABEL = { open: 'Open', agreed: 'Agreed', withdrawn: 'Withdrawn', upheld: 'Upheld by the book', contested: 'For the plan to answer', asked: 'Put to you' } as const;
 export const ISSUE_STATUS_LABEL = {
   open: 'Open', revised: 'Revised, not yet confirmed', resolved: 'Confirmed solved', withdrawn: 'Withdrawn after a source check', waiting: 'Waiting for you', decided: 'Decided by you, to be carried out', 'set-aside': 'Left as it is by your decision', later: 'Needs later source material',
 } as const;
-export const GROUND_LABEL = { 'source-evidence': 'New evidence in the book', revision: 'The scene has changed', contradiction: 'A contradiction', instruction: 'A new decision by you' } as const;
+export const GROUND_LABEL = { 'source-evidence': 'New evidence in the book', revision: 'What it is about has changed', contradiction: 'A contradiction', instruction: 'A new decision by you' } as const;
 export const ENTRY_LABEL = { raised: 'Raised', linked: 'Same concern', proposal: 'Proposed solution', challenge: 'Challenge', source: 'Source check', decision: 'Your decision', solved: 'Confirmed solved', stands: 'Still stands', reopened: 'Reopened', escalated: 'Put to you' } as const;

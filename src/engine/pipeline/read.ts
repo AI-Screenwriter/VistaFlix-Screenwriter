@@ -9,7 +9,7 @@ import { openBlocking } from '../ingest/coverage';
 import type { Project } from '../project';
 import { now, sha, uniq, UserError, words } from '../util';
 
-const TYPES: InterpretationType[] = ['idiom', 'figurative', 'sarcasm', 'irony', 'humor', 'anecdote', 'subtext', 'unreliable-narration', 'foreshadowing', 'symbol', 'context', 'contradiction', 'concealed-intention', 'say-know-do', 'theme'];
+export const TYPES: InterpretationType[] = ['idiom', 'figurative', 'sarcasm', 'irony', 'humor', 'anecdote', 'subtext', 'unreliable-narration', 'foreshadowing', 'symbol', 'context', 'contradiction', 'concealed-intention', 'say-know-do', 'theme'];
 
 type R = { pid: string; quote: string }[];
 export interface ReadingAnswer {
@@ -201,6 +201,8 @@ function dropUnit(project: Project, u: ReadingUnit, why = 'was corrected and is 
   // Readings that rest on this passage are tested again. The rest keep the check they have passed.
   for (const i of rec.interpretations) if (i.unit === u.id || i.refs.some((r) => u.pids.includes(r.pid))) delete i.checked;
   delete rec.crossCheckedAt;
+  // An acceptance by the user covered the readings as they were.
+  delete rec.settled;
   if (gone.length) project.flagImpact({ pids: u.pids }, `The source text of "${u.label}" ${why}.`);
 }
 
@@ -316,9 +318,13 @@ export function reviseInterpretation(
   i.reading = next.reading;
   i.basis = basis;
   i.history.push({ at: now(), by, reading: next.reading, basis, reason: next.reason });
+  // Its owner has to weigh it again. What the user decides needs nobody's confirmation.
+  delete i.resolvedAt;
   if (by === 'user') {
     i.userDecision = { at: now(), note: next.reason };
+    i.kind = { explicit: 'fact', interpretation: 'interpretation', uncertain: 'ambiguity', conflicting: 'ambiguity', proposal: 'interpretation' }[basis] as Interpretation['kind'];
     delete i.question;
+    delete i.toSettle;
   }
   return project.flagImpact({ pids: i.refs.map((r) => r.pid) }, `Interpretation ${id} changed: ${next.reason || next.reading}`.slice(0, 240));
 }

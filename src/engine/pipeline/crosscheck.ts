@@ -10,7 +10,7 @@ import { honest, reviseInterpretation, unreadParagraphs } from './read';
 type R = { pid: string; quote: string }[];
 interface Answer {
   lookups: string[];
-  verdicts: { id: string; verdict: 'stands' | 'revised' | 'needs-person'; reading: string; basis: Basis; reason: string; question: string; refs: R }[];
+  verdicts: { id: string; verdict: 'stands' | 'revised' | 'open'; reading: string; basis: Basis; reason: string; question: string; refs: R }[];
   links: { from: string; to: string; note: string }[];
   added: { type: InterpretationType; reading: string; basis: Basis; refs: R; alternatives: string; why_it_matters: string }[];
 }
@@ -18,8 +18,8 @@ interface Answer {
 const schema = obj({
   lookups: list(str(), 'Up to 6 word searches or paragraph ids to fetch from the book before deciding, or empty'),
   verdicts: list(obj({
-    id: str(), verdict: oneOf(['stands', 'revised', 'needs-person']), reading: str('The reading as it should now stand'), basis: oneOf(BASES),
-    reason: str('What elsewhere in the book supports this'), question: str('For needs-person: the choice to put to the user. Otherwise empty'), refs,
+    id: str(), verdict: oneOf(['stands', 'revised', 'open']), reading: str('The reading as it should now stand'), basis: oneOf(BASES),
+    reason: str('What elsewhere in the book supports this'), question: str('For open: the choice to be made. Otherwise empty'), refs,
   })),
   links: list(obj({ from: str('Setup, secret or question thread id'), to: str('Payoff or reveal thread id'), note: str() })),
   added: list(obj({ type: oneOf(['irony', 'unreliable-narration', 'foreshadowing', 'symbol', 'contradiction', 'concealed-intention', 'subtext', 'theme', 'say-know-do']), reading: str(), basis: oneOf(BASES), refs, alternatives: str(), why_it_matters: str() })),
@@ -30,7 +30,7 @@ const TASK = `The whole book has now been read once, in order. You are testing t
 For each interpretation listed under to_check, look at its original passages again with the end of the book in mind:
 - stands: later material supports it or leaves it alone.
 - revised: later or earlier material changes it. Give the corrected reading and cite the passages that change it.
-- needs-person: the book supports more than one reading and the choice would alter the film. State the choice as a short question. Do not choose for the user.
+- open: the book supports more than one reading and the choice would alter the film. State the choice as a short question. The specialist editors settle it next. Do not choose here.
 
 Also link setups to their payoffs, and add any reading that only becomes visible across distant passages, such as a detail that means something different once the ending is known.
 
@@ -63,7 +63,7 @@ export async function crossCheck(ctx: Ctx, again = false): Promise<void> {
       for (const i of batch) if (!seen.has(i.id) && !a.lookups.length) bad.push(`There is no verdict for ${i.id}.`);
       for (const v of a.verdicts) {
         if (!batch.some((i) => i.id === v.id)) bad.push(`${v.id} was not in the list to check.`);
-        if (v.verdict === 'needs-person' && !v.question.trim()) bad.push(`${v.id} needs a question for the user.`);
+        if (v.verdict === 'open' && !v.question.trim()) bad.push(`${v.id} needs the question it leaves open.`);
       }
       for (const r of [...a.verdicts, ...a.added].flatMap((x) => x.refs)) if (!project.checkRef(r).verified) bad.push(`The words "${r.quote.slice(0, 80)}" are not in ${r.pid}.`);
       return bad;
@@ -118,10 +118,11 @@ function apply(project: Project, a: Answer, unit: string) {
   for (const v of a.verdicts) {
     const refs = v.refs.map((r) => project.checkRef(r));
     if (v.verdict === 'revised') reviseInterpretation(project, v.id, { reading: v.reading, basis: v.basis, reason: v.reason, refs }, 'model');
-    if (v.verdict === 'needs-person') {
+    if (v.verdict === 'open') {
       const i = rec.interpretations.find((x) => x.id === v.id);
       if (i && !i.userDecision) {
-        i.question = v.question;
+        i.toSettle = v.question;
+        delete i.resolvedAt;
         if (i.basis === 'explicit' || i.basis === 'interpretation') i.basis = 'conflicting';
       }
     }

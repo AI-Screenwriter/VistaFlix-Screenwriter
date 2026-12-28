@@ -2,14 +2,16 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
-  AgentKey, AgentLimits, AppSettings, Basis, BibleEntry, Brief, Job, JobKind, LibraryItem, Paragraph, PlanItem, ProjectSnapshot, ReviewKind, ScriptElement,
+  AgentKey, AgentLimits, AppSettings, ArtifactKey, Basis, BibleEntry, Brief, CharacterDesign, DesignDetail, Job, Outfit, SceneLook, Skill, Technique, TechniqueKey, JobKind, LibraryItem, Paragraph, PlanItem, ProjectSnapshot, ReviewKind, ScriptElement,
 } from '../shared/types';
-import { BIBLE_SECTIONS, REVIEWS } from '../shared/labels';
+import { ARTIFACT_LABEL, BIBLE_SECTIONS, BRIEF_FIELDS, FEATURES, REVIEWS, TECHNIQUES } from '../shared/labels';
 import { keep as keepStep } from './checkpoints';
 import { settle } from './agents/ledger';
 import { readPartial, uncertain } from './requests';
+import { ADAPTERS } from './agents/artifacts';
 import { reviewByOne, reviseByAgent, runPanel } from './agents/consensus';
-import { openQuestions } from './agents/state';
+import { councilOf, presentOf, reconsider, reviewOne, runCouncil } from './agents/council';
+import { consensus } from './agents/state';
 import { studyBook } from './agents/study';
 import type { Ctx } from './ai/ask';
 import { redo } from './ai/ask';
@@ -21,12 +23,17 @@ import { importBook, ocrBook, recheck, type Progress } from './ingest';
 import { buildBible } from './pipeline/bible';
 import { crossCheck } from './pipeline/crosscheck';
 import { addVersion, clearFlags, draftScreenplay } from './pipeline/draft';
+import { designCast, followLooks, mapLooks, outfitFaults, storeOutfit } from './pipeline/design';
+import { fieldsOf, guideProblems, storeSection, type GuideFields } from './pipeline/guide';
 import { approvePlan, buildPlan, itemHash, recommendBrief, reworkItem } from './pipeline/plan';
 import { readBook, reviseInterpretation } from './pipeline/read';
 import { acceptRevision, proposeRevision, refreshContinuity, reviewScreenplay } from './pipeline/review';
+import { makeGuide, prepare } from './pipeline/workflow';
 import { LEFT_OUT, Project } from './project';
+import { Library, pin } from './skills/library';
+import { noResearch, research } from './skills/research';
 import { elementProblems } from './screenplay/validate';
-import { AGENTS } from '../shared/agents';
+import { AGENTS, unsettled } from '../shared/agents';
 import { now, UserError } from './util';
 
 export interface KeyStore { get(): Promise<string | null>; set(k: string): Promise<void>; clear(): Promise<void>; available(): boolean }
@@ -44,11 +51,12 @@ class Halt extends Error {
   constructor(readonly how: 'paused' | 'stopped') { super(how); }
 }
 
-const AI_JOBS: JobKind[] = ['read', 'crosscheck', 'study', 'agents', 'agentReview', 'agentRevise', 'bible', 'brief', 'plan', 'rework', 'draft', 'review', 'revise', 'continuity'];
+const AI_JOBS: JobKind[] = ['prepare', 'guide', 'design', 'council', 'research', 'read', 'crosscheck', 'study', 'agents', 'agentReview', 'agentRevise', 'bible', 'brief', 'plan', 'rework', 'draft', 'review', 'revise', 'continuity'];
 const TITLES: Record<JobKind, string> = {
   ingest: 'Importing the book', ocr: 'Recognizing scanned pages', read: 'Reading the book', crosscheck: 'Checking interpretations', bible: 'Building the story bible',
   brief: 'Recommending a brief', plan: 'Planning the adaptation', rework: 'Reworking the plan', draft: 'Writing the screenplay', review: 'Reviewing the screenplay',
-  study: 'First findings by the five agents', agents: 'Editorial agents', agentReview: 'Review by one agent', agentRevise: 'Targeted revision by an agent',
+  prepare: 'From the book to the finished screenplay', guide: 'Writing the Editor Guide', design: 'Designing characters and wardrobe', council: 'Review by the six agents', research: 'Looking something up',
+  study: 'First findings by the six agents', agents: 'Editorial agents', agentReview: 'Review by one agent', agentRevise: 'Targeted revision by an agent',
   revise: 'Proposing a revision', continuity: 'Updating continuity notes', export: 'Exporting',
 };
 
@@ -59,6 +67,7 @@ export class App {
   private open = new Map<string, Project>();
   private running = new Map<string, Running>();
   settings!: AppSettings;
+  private skillLibrary!: Library;
 
   constructor(private host: Host) {}
 
@@ -67,6 +76,7 @@ export class App {
     const base: AppSettings = { projectsRoot: path.join(this.host.documentsDir, 'VistaFlix Screenwriter'), provider: defaultProvider(), defaultSpendLimit: 40, backupsToKeep: 10, theme: 'light' };
     this.settings = { ...base, ...saved, provider: { ...base.provider, ...saved?.provider } };
     await fs.mkdir(this.settings.projectsRoot, { recursive: true }).catch(() => undefined);
+    this.skillLibrary = await Library.open(this.host.dataDir);
   }
 
   private settingsFile() { return path.join(this.host.dataDir, 'settings.json'); }
@@ -176,7 +186,10 @@ export class App {
     return p;
   }
 
-  snapshot(id: string): ProjectSnapshot { return this.project(id).snapshot(this.settings.provider); }
+  snapshot(id: string): ProjectSnapshot {
+    const p = this.project(id);
+    return p.snapshot(this.settings.provider, this.skillLibrary, noResearch({ project: p, provider: { web: this.settings.provider.kind === 'anthropic' } as Ctx['provider'] }));
+  }
 
   async renameProject(id: string, name: string) {
     const p = this.edit(id);
@@ -283,7 +296,7 @@ export class App {
       const old = p.bible.entries[at];
       const content = (x: BibleEntry) => JSON.stringify([x.section, x.title, x.summary, x.details, x.basis, x.refs.map((r) => [r.pid, r.quote]), x.importance]);
       const edited = content(old) !== content(e);
-      p.bible.entries[at] = { ...e, origin: old.origin, editedByUser: old.editedByUser || edited };
+      p.bible.entries[at] = { ...e, origin: old.origin, editedByUser: old.editedByUser || edited, history: [...(old.history ?? []), ...(edited ? [{ at: now(), by: 'user' as const, note: 'Changed by you.', before: { title: old.title, summary: old.summary, details: old.details, ...(old.kind ? { kind: old.kind } : {}) } }] : [])] };
       const film = JSON.stringify(old.filmChange?.approved ? old.filmChange.text : '') !== JSON.stringify(e.filmChange?.approved ? e.filmChange.text : '');
       if (edited || film) hit = p.flagImpact({ entryIds: [e.id] }, `"${e.title}" changed in the story bible.`);
     }
@@ -299,20 +312,61 @@ export class App {
     if (p.plan) for (const s of [...p.plan.scenes, ...p.plan.omissions]) s.serves = s.serves.filter((x) => x !== eid);
     await p.save('bible', 'plan', 'flags');
   }
-  async confirmBible(id: string) {
+  /** Keeps an entry as it is, or lets the agents change it again. */
+  async lockEntry(id: string, eid: string, locked: boolean) {
     const p = this.edit(id);
-    if (!p.bible) throw new UserError('Build the story bible first.');
-    p.bible.confirmedAt = now();
+    const e = p.bible?.entries.find((x) => x.id === eid);
+    if (!e) throw new UserError('That entry was not found.');
+    e.locked = locked;
+    e.history = [...(e.history ?? []), { at: now(), by: 'user', note: locked ? 'Locked by you.' : 'Unlocked by you.' }];
     await p.save('bible');
+  }
+
+  // ---------- What the agents approve ----------
+
+  private artifact(k: ArtifactKey) {
+    const A = ADAPTERS[k];
+    if (!A) throw new UserError('That part of the project was not found.');
+    return A;
+  }
+  /** The user takes something as it stands, without the agents' agreement. It is recorded as theirs, never as the agents'. */
+  async accept(id: string, k: ArtifactKey, note = '') {
+    const p = this.edit(id);
+    const A = this.artifact(k);
+    if (!A.exists(p)) throw new UserError(`There is no ${ARTIFACT_LABEL[k].toLowerCase()} yet.`);
+    if (councilOf(p, A).approved) return;
+    const held = A.blocked?.(p) ?? [];
+    if (held.length) throw new UserError(held[0]);
+    const settled = { at: now(), by: 'user' as const, ...(note.trim() ? { note: note.trim() } : {}) };
+    if (k === 'plan') {
+      if (p.drafts.length) await p.backup('before plan approval', this.settings.backupsToKeep);
+      await approvePlan(p);
+    } else if (k === 'reading') p.records.settled = settled;
+    else if (k === 'bible') Object.assign(p.bible!, { confirmedAt: settled.at, confirmedBy: 'user', team: undefined });
+    else if (k === 'design') p.design!.settled = settled;
+    else p.guide!.settled = { ...settled, screenplay: consensus(p).revision! };
+    // What still stood in the way is answered by the user's own word, and stays on record.
+    for (const q of p.agents.questions.filter((x) => x.stage === k && !x.answer)) q.answer = { at: now(), text: 'You accepted it as it stands.', note: note.trim() };
+    this.settleIssues(p, p.agents.issues.filter((i) => i.artifact === k && unsettled(i)).map((i) => i.id), `You accepted the ${ARTIFACT_LABEL[k].toLowerCase()} as it stands.${note.trim() ? ` ${note.trim()}` : ''}`);
+    await p.save('records', 'bible', 'design', 'guide', 'agents');
+  }
+  /** Has one point weighed again. The agents carry it out as the user's instruction the next time they work. */
+  async reconsider(id: string, k: ArtifactKey, item: string, text: string) {
+    const p = this.edit(id);
+    const i = reconsider(p, this.artifact(k), item, text);
+    await p.save('agents');
+    return i;
   }
 
   // ---------- Brief and plan ----------
 
+  /** What the user fills in is theirs. Fields left empty are for the agents to recommend. */
   async saveBrief(id: string, b: Brief) {
     const p = this.edit(id);
-    if (!(b.runtime >= 1 && b.runtime <= 400)) throw new UserError('Enter a target runtime between 1 and 400 minutes.');
-    for (const k of ['audience', 'genre', 'tone'] as const) if (!b[k].trim()) throw new UserError(`Fill in the ${k}.`);
-    p.brief = { ...b, ...(p.brief?.recommendation ? { recommendation: p.brief.recommendation } : {}), confirmedAt: now() };
+    const set = (b.locked ?? []).filter((k) => BRIEF_FIELDS.some((f) => f.key === k));
+    if (set.includes('runtime') && !(b.runtime >= 1 && b.runtime <= 400)) throw new UserError('Enter a target runtime between 1 and 400 minutes.');
+    for (const k of set) if (k !== 'runtime' && !String(b[k] ?? '').trim()) throw new UserError(`Fill in ${BRIEF_FIELDS.find((f) => f.key === k)!.label.toLowerCase()}, or let the agents recommend it.`);
+    p.brief = { ...b, runtime: b.runtime >= 1 && b.runtime <= 400 ? b.runtime : 0, locked: set, ...(p.brief?.recommendation ? { recommendation: p.brief.recommendation } : {}), confirmedAt: now() };
     await p.save('brief');
   }
   private item(p: Project, itemId: string): PlanItem {
@@ -323,16 +377,51 @@ export class App {
   async savePlanItem(id: string, itemId: string, d: Partial<PlanItem>) {
     const p = this.edit(id);
     const x = this.item(p, itemId);
-    const keys = ['heading', 'whatHappens', 'dramaticPurpose', 'emotionalPurpose', 'innerToOuter', 'explanation', 'cost', 'characters', 'minutes', 'serves', 'note', 'treatment', 'bookScenes'] as const;
+    const keys = ['heading', 'whatHappens', 'dramaticPurpose', 'emotionalPurpose', 'experience', 'innerToOuter', 'design', 'explanation', 'gained', 'cost', 'characters', 'minutes', 'serves', 'note', 'treatment', 'bookScenes'] as const;
+    const before = itemHash(x);
     for (const k of keys) if (d[k] !== undefined) Object.assign(x, { [k]: d[k] });
     if (!x.heading.trim()) throw new UserError('The scene needs a heading.');
     if (!(x.minutes >= 0)) throw new UserError('Enter the length in minutes.');
+    if (itemHash(x) !== before) {
+      Object.assign(x, { byUser: true, decision: 'approved', decidedBy: 'user' });
+      x.history = [...(x.history ?? []), { at: now(), by: 'user', note: 'Changed by you.' }];
+    }
     await p.save('plan');
   }
-  async decide(id: string, itemIds: string[], decision: PlanItem['decision']) {
+  /** Approving settles an item. Turning it down has the agents replace it. Taking the decision back leaves it to them. */
+  async decide(id: string, itemIds: string[], decision: PlanItem['decision'], note = '') {
     const p = this.edit(id);
-    for (const i of itemIds) this.item(p, i).decision = decision;
+    for (const i of itemIds) {
+      const x = this.item(p, i);
+      x.decision = decision;
+      if (decision === 'pending') { delete x.decidedBy; delete x.byUser; } else x.decidedBy = 'user';
+      if (decision === 'rejected') { delete x.locked; delete x.byUser; if (note.trim()) x.note = note.trim(); }
+      x.history = [...(x.history ?? []), { at: now(), by: 'user', note: { approved: 'Approved by you.', rejected: `Turned down by you.${note.trim() ? ` ${note.trim()}` : ''}`, pending: 'Left to the agents again.' }[decision] }];
+    }
     await p.save('plan');
+  }
+  async lockItem(id: string, itemId: string, locked: boolean) {
+    const p = this.edit(id);
+    const x = this.item(p, itemId);
+    if (locked) x.locked = true; else delete x.locked;
+    x.history = [...(x.history ?? []), { at: now(), by: 'user', note: locked ? 'Locked by you.' : 'Unlocked by you.' }];
+    await p.save('plan');
+  }
+  /** The user's own decision on a craft technique, or a lock on the agents'. Without a decision it goes back to the agents. */
+  async setTechnique(id: string, key: TechniqueKey, d: { decision?: Technique['decision']; finding?: string; locked?: boolean; release?: boolean }) {
+    const p = this.edit(id);
+    const t = p.plan?.techniques?.find((x) => x.key === key);
+    if (!t) throw new UserError('That technique has not been weighed yet.', 'The agents weigh all four when they plan the film.');
+    if (d.release) { delete t.byUser; delete t.locked; delete t.madeFrom; }
+    if (d.locked !== undefined) { if (d.locked) t.locked = true; else delete t.locked; }
+    if (d.decision) {
+      if (!d.finding?.trim()) throw new UserError('Say what the film should do.');
+      Object.assign(t, { decision: d.decision, finding: d.finding.trim(), byUser: true }, d.decision === 'decline' ? { mergers: [], inventions: [] } : {});
+    }
+    t.history.push({ at: now(), by: 'user', note: d.release ? 'Left to the agents again.' : d.decision ? 'Decided by you.' : d.locked ? 'Locked by you.' : 'Unlocked by you.' });
+    // The plan has to follow the decision, so the agents take it up as an instruction.
+    if (d.decision) reconsider(p, ADAPTERS.plan, 'SHAPE', `The user decided about ${TECHNIQUES.find((x) => x.key === key)!.label.toLowerCase()}: ${t.finding} Bring the plan into line with it. If it already is, change nothing.`);
+    await p.save('plan', 'agents');
   }
   async moveScene(id: string, itemId: string, to: number) {
     const p = this.edit(id);
@@ -345,6 +434,12 @@ export class App {
     list.splice(at, 0, x);
     // A scene joins the sequence it lands in.
     x.sequence = (list[at - 1] ?? list[at + 1])?.sequence ?? x.sequence;
+    p.plan!.orderByUser = true;
+    await p.save('plan');
+  }
+  async releaseOrder(id: string) {
+    const p = this.edit(id);
+    if (p.plan) delete p.plan.orderByUser;
     await p.save('plan');
   }
   async addScene(id: string, after: string | null): Promise<string> {
@@ -387,11 +482,119 @@ export class App {
     }
     await p.save('plan');
   }
-  async approvePlan(id: string) {
+  // ---------- Character design and wardrobe ----------
+
+  private person(p: Project, cid: string): CharacterDesign {
+    const c = p.design?.characters.find((x) => x.id === cid);
+    if (!c) throw new UserError('That character has no design yet.');
+    return c;
+  }
+  /** Sets one feature. It is a choice for the film unless the user points to the passage that supports it. */
+  async saveFeature(id: string, cid: string, d: Pick<DesignDetail, 'feature' | 'value' | 'why'> & Partial<Pick<DesignDetail, 'origin' | 'refs'>>) {
     const p = this.edit(id);
-    if (openQuestions(p, 'study').length) throw new UserError('The agents disagree about a choice that is still open.', 'Settle it under Editorial agents, Decisions, then approve the plan.');
-    if (p.drafts.length) await p.backup('before plan approval', this.settings.backupsToKeep);
-    await approvePlan(p);
+    const c = this.person(p, cid);
+    if (!FEATURES.includes(d.feature)) throw new UserError('Choose a feature from the list.');
+    if (!d.value.trim()) throw new UserError('Describe the feature.');
+    const refs = (d.refs ?? []).map((r) => p.checkRef(r));
+    if (d.origin && d.origin !== 'choice' && !refs.some((r) => r.verified)) throw new UserError('Those words are not in that paragraph of the book.', 'Quote the passage exactly, or mark it as a choice for the film.');
+    const next: DesignDetail = { feature: d.feature, value: d.value.trim(), why: d.why.trim() || 'Chosen by you.', origin: d.origin ?? 'choice', refs, locked: true };
+    c.film = [...c.film.filter((x) => x.feature !== d.feature), next].sort((x, y) => FEATURES.indexOf(x.feature) - FEATURES.indexOf(y.feature));
+    c.byUser = true;
+    c.history.push({ at: now(), by: 'user', note: `${d.feature} set by you.` });
+    await p.save('design');
+  }
+  async lockFeature(id: string, cid: string, feature: string, locked: boolean) {
+    const p = this.edit(id);
+    const c = this.person(p, cid);
+    const f = c.film.find((x) => x.feature === feature);
+    if (!f) throw new UserError('That feature was not found.');
+    if (locked) f.locked = true; else delete f.locked;
+    c.history.push({ at: now(), by: 'user', note: `${feature} ${locked ? 'locked' : 'unlocked'} by you.` });
+    await p.save('design');
+  }
+  /** Turns a proposal down. It is remembered, so it is not made again, and the agents propose something else. */
+  async rejectFeature(id: string, cid: string, feature: string, why: string) {
+    const p = this.edit(id);
+    const c = this.person(p, cid);
+    const f = c.film.find((x) => x.feature === feature);
+    if (!f) throw new UserError('That feature was not found.');
+    delete f.locked;
+    c.rejected.push({ feature, value: f.value, why: why.trim(), at: now() });
+    c.history.push({ at: now(), by: 'user', note: `${feature} turned down by you.${why.trim() ? ` ${why.trim()}` : ''}` });
+    reconsider(p, ADAPTERS.design, cid, `The user turned down ${feature.toLowerCase()} "${f.value}" for ${c.name}.${why.trim() ? ` ${why.trim()}` : ''} Propose something else.`);
+    await p.save('design', 'agents');
+  }
+  async saveOutfit(id: string, o: Outfit): Promise<string> {
+    const p = this.edit(id);
+    const c = this.person(p, o.character);
+    const x = { ...o, character: c.name, name: o.name.trim(), garments: o.garments.filter((g) => g.piece.trim()), why: o.why.trim() || 'Chosen by you.' };
+    if (!x.name) throw new UserError('Give the outfit a name.');
+    const bad = outfitFaults(p, x);
+    if (bad.length) throw new UserError('This outfit cannot be saved yet.', bad.join(' '));
+    const old = p.design!.outfits.find((y) => y.id === o.id);
+    if (old) delete old.locked;
+    const oid = storeOutfit(p, x, old?.id ?? '', old ? 'Changed by you.' : 'Added by you.');
+    const next = p.design!.outfits.find((y) => y.id === oid)!;
+    next.locked = true;
+    next.history.at(-1)!.by = 'user';
+    await p.save('design');
+    return oid;
+  }
+  async lockOutfit(id: string, oid: string, locked: boolean) {
+    const p = this.edit(id);
+    const o = p.design?.outfits.find((x) => x.id === oid);
+    if (!o) throw new UserError('That outfit was not found.');
+    if (locked) o.locked = true; else delete o.locked;
+    o.history.push({ at: now(), by: 'user', note: locked ? 'Locked by you.' : 'Unlocked by you.' });
+    await p.save('design');
+  }
+  /** Sets how someone looks in a scene. Returns what no longer fits around it. The record is the user's, so it is kept all the same. */
+  async saveLook(id: string, lid: string, d: Partial<SceneLook>): Promise<string[]> {
+    const p = this.edit(id);
+    const l = p.design?.looks.find((x) => x.id === lid);
+    if (!l) throw new UserError('That wardrobe record was not found.');
+    if (d.outfit && !p.design!.outfits.some((o) => o.id === d.outfit && o.character === l.character)) throw new UserError('That outfit belongs to someone else.');
+    if (d.day !== undefined && !(Number.isInteger(d.day) && d.day >= 1)) throw new UserError('The story day is a whole number from 1.');
+    const had = new Set(followLooks(p, p.design!.looks, p.design!.outfits).map((x) => x.text));
+    for (const k of ['outfit', 'day', 'strand', 'time', 'weather', 'activity', 'entering', 'leaving', 'cleared', 'hair', 'carries', 'changes', 'reason'] as const) if (d[k] !== undefined) Object.assign(l, { [k]: d[k] });
+    l.locked = true;
+    await p.save('design');
+    return followLooks(p, p.design!.looks, p.design!.outfits).map((x) => x.text).filter((t) => !had.has(t));
+  }
+  async lockLook(id: string, lid: string, locked: boolean) {
+    const p = this.edit(id);
+    const l = p.design?.looks.find((x) => x.id === lid);
+    if (!l) throw new UserError('That wardrobe record was not found.');
+    if (locked) l.locked = true; else delete l.locked;
+    await p.save('design');
+  }
+
+  // ---------- Editor Guide ----------
+
+  private section(p: Project, sid: string) {
+    const s = p.guide?.sections.find((x) => x.id === sid);
+    if (!s) throw new UserError('That part of the Editor Guide was not found.');
+    return s;
+  }
+  /** Saves the user's wording. What people say is copied from the screenplay again, so it cannot drift. Returns what to look at. */
+  async saveGuide(id: string, sid: string, x: GuideFields): Promise<string[]> {
+    const p = this.edit(id);
+    const s = this.section(p, sid);
+    if (!x.goal.trim()) throw new UserError('The scene goal cannot be empty.');
+    const clean: GuideFields = {
+      goal: x.goal, show: x.show.filter((y) => y.text.trim()), actions: x.actions.filter((y) => y.text.trim()), delivery: x.delivery.filter((y) => y.text.trim()), sound: x.sound.filter((y) => y.what.trim()), editing: x.editing.filter((y) => y.trim()), continuity: x.continuity.filter((y) => y.note.trim()),
+    };
+    const next = storeSection(p, s.scene, clean, 'user', 'Changed by you.');
+    Object.assign(next, { byUser: true, locked: true });
+    await p.save('guide');
+    return guideProblems(p, s.scene, fieldsOf(next));
+  }
+  async lockGuide(id: string, sid: string, locked: boolean) {
+    const p = this.edit(id);
+    const s = this.section(p, sid);
+    if (locked) s.locked = true; else { delete s.locked; delete s.byUser; }
+    s.history.push({ at: now(), by: 'user', note: locked ? 'Locked by you.' : 'Left to the agents again.' });
+    await p.save('guide');
   }
 
   // ---------- Screenplay and review ----------
@@ -442,11 +645,11 @@ export class App {
     await p.save('review', 'agents');
   }
 
-  // ---------- The five editorial agents ----------
+  // ---------- The six editorial agents ----------
 
   private settleIssues(p: Project, issues: string[], text: string, status: 'set-aside' | 'decided' = 'set-aside') {
-    const revision = p.agents.revisions.at(-1)?.id ?? '';
     for (const i of p.agents.issues.filter((x) => issues.includes(x.id))) {
+      const revision = (i.artifact ? presentOf(p, ADAPTERS[i.artifact])?.id ?? p.agents.artifactRevisions.findLast((v) => v.artifact === i.artifact)?.id : p.agents.revisions.at(-1)?.id) ?? '';
       if (status === 'set-aside') settle(i, status, 'user', revision, text);
       else { i.status = status; i.failed = 0; }
       i.confirmed = [];
@@ -465,25 +668,55 @@ export class App {
       const x = p.agents.proposals.find((y) => y.id === q.proposal);
       if (x) x.outcome = `You decided: ${q.answer.text}`;
     }
+    if (q.section) {
+      const s = p.guide?.sections.find((x) => x.id === q.section);
+      if (s && q.answer.text === q.options[1]?.label) { storeSection(p, s.scene, fieldsOf(s), 'user', `${q.id}: you kept your text for the changed scene.`); }
+      else if (s) { delete s.locked; delete s.byUser; if (q.answer.text !== q.options[0]?.label) reconsider(p, ADAPTERS.guide, s.id, q.answer.text); }
+      await p.save('guide');
+    }
     if (q.issues.length) this.settleIssues(p, q.issues, `${q.id}: ${q.answer.text}${q.answer.note ? ` ${q.answer.note}` : ''}`, q.leave !== undefined && q.answer.text === q.options[q.leave].label ? 'set-aside' : 'decided');
     await p.save('agents');
   }
-  /** Leaves a problem as it is, on the user's authority. It stays on record and all five are asked again with that known. */
+  /** Leaves a problem as it is, on the user's authority. It stays on record and all six are asked again with that known. */
   async setIssueAside(id: string, iid: string, note: string) {
     const p = this.edit(id);
     const i = p.agents.issues.find((x) => x.id === iid);
     if (!i) throw new UserError('That issue was not found.');
     if (!note.trim()) throw new UserError('Say why this can stay as it is.', 'The agents are told your reason, and it goes into the report.');
     this.settleIssues(p, [iid], note.trim());
-    p.agents.questions.push({ id: p.nextId('D'), stage: 'review', kind: 'creative', question: `${i.id} ${i.title}: ${i.problem}`, why: i.effect, raisedBy: [i.agent], scenes: i.scenes, refs: i.refs, options: [], recommended: 0, issues: [iid], at: now(), earlier: [], answer: { at: now(), text: 'Leave it as it is.', note: note.trim() } });
+    p.agents.questions.push({ id: p.nextId('D'), stage: i.artifact ?? 'review', kind: 'creative', question: `${i.id} ${i.title}: ${i.problem}`, why: i.effect, raisedBy: [i.agent], scenes: i.scenes, ...(i.entries ? { entries: i.entries } : {}), refs: i.refs, options: [], recommended: 0, issues: [iid], at: now(), earlier: [], answer: { at: now(), text: 'Leave it as it is.', note: note.trim() } });
     await p.save('agents');
   }
   async setAgentLimits(id: string, l: AgentLimits) {
     const p = this.edit(id);
     if (!(Number.isInteger(l.maxRounds) && l.maxRounds >= 1 && l.maxRounds <= 10)) throw new UserError('Choose between 1 and 10 review rounds.');
-    if (!(l.spend >= 0) || !(l.requests >= 0)) throw new UserError('Limits cannot be negative. Zero means no limit.');
-    p.agents.limits = { maxRounds: l.maxRounds, spend: l.spend, requests: Math.round(l.requests), revisions: l.revisions === 'ask' ? 'ask' : 'automatic' };
+    if (!(l.spend >= 0) || !(l.requests >= 0) || !(l.minutes >= 0) || !(l.research >= 0)) throw new UserError('Limits cannot be negative. Zero means no limit.');
+    p.agents.limits = { maxRounds: l.maxRounds, spend: l.spend, requests: Math.round(l.requests), revisions: l.revisions === 'ask' ? 'ask' : 'automatic', minutes: Math.round(l.minutes), research: Math.round(l.research) };
     await p.save('agents');
+  }
+  /** Where the work should pause so the user can look first. Null lets it run through. */
+  async setStopAfter(id: string, at: 'bible' | 'plan' | 'screenplay' | null) {
+    const p = this.project(id);
+    if (at && ['bible', 'plan', 'screenplay'].includes(at)) p.meta.stopAfter = at; else delete p.meta.stopAfter;
+    await p.save('meta');
+  }
+
+  // ---------- Research and skills ----------
+
+  async allowWeb(id: string, allowed: boolean) {
+    const p = this.project(id);
+    if (!p.meta.consent) throw new UserError('First agree to use the AI service for this project.');
+    if (allowed) p.meta.consent.web = true; else delete p.meta.consent.web;
+    await p.save('meta');
+  }
+  skills(): Skill[] { return this.skillLibrary.all(); }
+  useSkill(sid: string, version: number) { return this.skillLibrary.use(sid, version); }
+  async retireSkill(sid: string, version: number, why: string) { await this.skillLibrary.mark(sid, version, 'retired', why.trim() || 'Retired by you.'); }
+  /** Takes up the library's present skills in a project. Finished work stays as it is and is not made again. */
+  async applySkills(id: string) {
+    const p = this.edit(id);
+    pin(p, this.skillLibrary);
+    await p.save('skills');
   }
 
   // ---------- Backups ----------
@@ -502,9 +735,9 @@ export class App {
 
   estimate(id: string, kind: JobKind, args: Record<string, unknown> = {}): Estimate { return estimate(this.project(id), this.settings.provider, kind, args); }
 
-  async consent(id: string) {
+  async consent(id: string, web = false) {
     const p = this.project(id);
-    p.meta.consent = { host: providerHost(this.settings.provider), at: now() };
+    p.meta.consent = { host: providerHost(this.settings.provider), at: now(), ...(web ? { web: true } : {}) };
     await p.save('meta');
   }
 
@@ -541,6 +774,7 @@ export class App {
     const steps = {
       read: args.unit ? [`read:${args.unit}`] : [], study: list(args.steps).length ? list(args.steps) : AGENTS.map((a) => `study:${a.key}`), draft: list(args.only).map((x) => `draft:${x}`), rework: [`rework:${args.id}`],
       review: list(args.kinds).map((k) => `check:${k}`), agentReview: [`review:${args.agent}`], continuity: list(args.scenes).map((x) => `continuity:${x}`), agentRevise: ['agentRevise'],
+      bible: list(args.groups).map((x) => `bible:${x}`), council: [args.agent ? `council-${args.artifact}:${args.agent}` : `council-${args.artifact}`], guide: list(args.scenes).length ? ['guide'] : [],
     }[kind as string] ?? [];
     for (const s of steps.length ? steps : [kind]) redo(p, s);
     if (kind === 'study') {
@@ -598,10 +832,11 @@ export class App {
       },
     };
     try {
-      await this.work(p, job, { project: p, provider: provider!, settings: structuredClone(this.settings.provider), signal: abort.signal, progress });
+      const outcome = await this.work(p, job, { project: p, provider: provider!, settings: structuredClone(this.settings.provider), signal: abort.signal, progress, library: this.skillLibrary, since: Date.now() });
+      if (outcome) job.outcome = outcome;
       job.status = 'done';
       job.step = null;
-      job.operation = 'Finished';
+      job.operation = { finished: 'Finished', waiting: 'Waiting for you', limit: 'Stopped at a limit', stopped: 'Stopped where you asked' }[job.outcome?.state ?? 'finished'];
     } catch (e) {
       const halted = e instanceof Halt ? e.how : abort.signal.aborted ? 'stopped' : null;
       if (halted) {
@@ -627,10 +862,31 @@ export class App {
     tell();
   }
 
-  private async work(p: Project, job: Job, ctx: Ctx) {
+  private async work(p: Project, job: Job, ctx: Ctx): Promise<Job['outcome'] | void> {
+    const told = (status: string, artifact?: ArtifactKey): Job['outcome'] => { const r = p.agents.runs.filter((x) => x.artifact === artifact).at(-1)?.outcome; return status === 'approved' || !r ? undefined : { state: status === 'limit' ? 'limit' : 'waiting', ...r }; };
     const a = job.args;
     const strs = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+    // A resumed job does not do again what it had finished before it stopped.
+    const since = (x?: { history: { at: string }[] }) => (x?.history.at(-1)?.at ?? '') > job.startedAt;
     switch (job.kind) {
+      case 'prepare': return prepare(ctx);
+      case 'guide': return makeGuide(ctx, strs(a.scenes).filter((x) => !since(p.guide?.sections.find((s) => s.scene === x))));
+      case 'council': {
+        const A = this.artifact(a.artifact as ArtifactKey);
+        if (a.agent) return reviewOne(ctx, A, String(a.agent) as AgentKey);
+        return told(await runCouncil(ctx, A, true), A.key);
+      }
+      case 'design':
+        await designCast(ctx, strs(a.characters).filter((x) => !since(p.design?.characters.find((c) => c.id === x))));
+        if (a.looks) for (const l of p.design?.looks ?? []) if (!l.locked && strs(a.looks).includes(l.scene) && !((p.checkpoints[`looks:${p.plan?.scenes.find((s) => s.id === l.scene)?.sequence}`]?.at ?? '') > job.startedAt)) l.madeFrom = '';
+        if (p.plan) await mapLooks(ctx);
+        return;
+      case 'research': {
+        const no = noResearch(ctx);
+        if (no) throw new UserError('Nothing can be looked up now.', no);
+        const r = await research(ctx, { question: String(a.question), evidence: String(a.evidence || 'A reliable source that answers it directly'), topic: (a.topic ?? 'language') as never, items: [] }, 'user');
+        return r.status === 'answered' ? undefined : { state: 'finished', text: r.why ?? 'No reliable answer was found.', next: 'It is on record under Research and skills.' };
+      }
       case 'ingest': return importBook(p, String(a.file), ctx.progress);
       case 'ocr': return ocrBook(p, ctx.progress);
       case 'read':
@@ -638,14 +894,14 @@ export class App {
         await readBook(ctx, undefined, a.unit && !((p.checkpoints[`read:${a.unit}`]?.at ?? '') > job.startedAt) ? String(a.unit) : undefined);
         return crossCheck(ctx);
       case 'crosscheck': return crossCheck(ctx, !!a.fresh);
-      case 'bible': return buildBible(ctx);
+      case 'bible': return buildBible(ctx, strs(a.groups));
       case 'study': return studyBook(ctx);
-      case 'agents': return runPanel(ctx);
+      case 'agents': return told(await runPanel(ctx));
       case 'agentReview': return reviewByOne(ctx, String(a.agent) as AgentKey, !!a.fresh);
       case 'agentRevise': return reviseByAgent(ctx, { ...(a.issueId ? { issueId: String(a.issueId) } : {}), ...(a.agent ? { agent: String(a.agent) as AgentKey } : {}), scenes: strs(a.scenes), instruction: String(a.instruction ?? '') });
       case 'brief': return recommendBrief(ctx);
       case 'plan': return buildPlan(ctx);
-      case 'rework': return reworkItem(ctx, String(a.id), String(a.instruction));
+      case 'rework': return reworkItem(ctx, String(a.id), String(a.instruction), !!a.chosen);
       case 'draft': return draftScreenplay(ctx, a.only ? strs(a.only) : undefined);
       case 'review': return reviewScreenplay(ctx, (a.kinds ? strs(a.kinds) : REVIEWS.map((r) => r.key)) as ReviewKind[]);
       case 'revise': return proposeRevision(ctx, { ...(a.findingId ? { findingId: String(a.findingId) } : {}), scenes: strs(a.scenes), instruction: String(a.instruction ?? '') });

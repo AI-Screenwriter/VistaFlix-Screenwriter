@@ -9,6 +9,9 @@ import { currentVersion, sceneText, scriptStats } from '../screenplay/script';
 import { elementProblems } from '../screenplay/validate';
 import { now, stable, uniq, UserError } from '../util';
 import { leadFor, roleText } from '../agents/roles';
+import { methods } from '../skills/library';
+import { castText, wardrobeFor } from './design';
+import { techniquesText } from './techniques';
 import { decisionsText } from '../agents/state';
 import { ledgerText } from '../agents/ledger';
 import { bibleText } from './bible';
@@ -31,7 +34,7 @@ export const toContinuity = (c: ContinuityAnswer): SceneContinuity => ({ timeEla
 
 export function assertCanDraft(p: Project) {
   if (!p.plan) throw new UserError('Make an adaptation plan first.');
-  if (!planIsApproved(p)) throw new UserError(p.approvedPlan ? 'The plan has changed since you approved it.' : 'The adaptation plan has not been approved.', 'Open Adaptation Plan, review the changes, and approve it. Nothing is written without your approval.');
+  if (!planIsApproved(p)) throw new UserError(p.approvedPlan ? 'The adaptation plan has changed since it was approved.' : 'The adaptation plan is not approved yet.', 'Let the six agents finish it, or accept it as it stands, under Adaptation Plan. Nothing is written from an unapproved plan.');
 }
 
 /** Everything established before a scene, in film order. */
@@ -64,9 +67,9 @@ export function sourceFor(p: Project, s: PlanItem) {
 }
 
 /** Context shared by every scene, so it can be cached by the service. */
-export const filmContext = (p: Project) => `${block('brief', briefText(p.brief!))}\n${block('bible', bibleText(p.bible!))}\n${block('plan', `${p.approvedPlan!.structureNote}\n${p.approvedPlan!.scenes.map(planLine).join('\n')}`)}\n${block('left_out_by_agreement', p.approvedPlan!.omissions.map((o) => `${o.heading}: ${o.whatHappens}`).join('\n'))}\n${decisionsText(p)}`;
+export const filmContext = (p: Project) => `${block('brief', briefText(p.brief!))}\n${block('bible', bibleText(p.bible!))}\n${block('plan', `${p.approvedPlan!.structureNote}\n${p.approvedPlan!.scenes.map(planLine).join('\n')}`)}\n${block('left_out_by_agreement', p.approvedPlan!.omissions.map((o) => `${o.heading}: ${o.whatHappens}`).join('\n'))}\n${castText(p)}\n${techniquesText(p.approvedPlan!.techniques)}\n${decisionsText(p)}`;
 
-const WRITE = () => `${EDITOR}\n\nYou are writing one scene of a complete feature screenplay from an adaptation plan the user has approved. Follow the approved plan. Do not reopen its decisions. If the scene needs something neither the book nor the plan provides, keep it small and list it under departures.\n\n${CRAFT}`;
+const WRITE = () => `${EDITOR}\n\nYou are writing one scene of a complete feature screenplay from an approved adaptation plan. Follow the approved plan. Do not reopen its decisions. If the scene needs something neither the book nor the plan provides, keep it small and list it under departures.\n\n${CRAFT}`;
 learn('draft', () => [WRITE(), schema]);
 
 export async function draftScreenplay(ctx: Ctx, only?: string[]): Promise<void> {
@@ -92,8 +95,9 @@ export async function draftScreenplay(ctx: Ctx, only?: string[]): Promise<void> 
         { text: shared, cache: true },
         { text: `${block('continuity_so_far', ledger(project, s.id))}\n${prevDraft ? block('previous_scene_as_written', sceneText(currentVersion(prevDraft).elements)) : 'This is the first scene of the film.'}` },
         { text: `The book's own text for this scene:\n${bookText(sourceFor(project, s))}\n${block('interpretations_of_these_passages', inf.map((x) => `[${x.basis}] ${x.reading}`).join('\n'))}` },
+        ...[wardrobeFor(project, s.id)].filter(Boolean).map((text) => ({ text })),
         ...(old ? [{ text: ledgerText(project, { scenes: [s.id] }) }].filter((x) => x.text) : []),
-        { text: `${roleText(lead)}\nThis scene has been given to you to write.\n\nWrite ${s.id} now. The approved plan for it:\n${JSON.stringify({ heading: s.heading, treatment: s.treatment, what_happens: s.whatHappens, dramatic_purpose: s.dramaticPurpose, emotional_purpose: s.emotionalPurpose, inner_to_outer: s.innerToOuter, characters: s.characters, minutes: s.minutes, explanation: s.explanation, consequences: s.consequences, user_note: s.note })}\n\nAim for about ${s.minutes} ${s.minutes === 1 ? 'page' : 'pages'}; a page runs about a minute.\n${next ? `It is followed by: ${planLine(next)}` : 'This is the final scene. End the film.'}` },
+        { text: `${roleText(lead)}${methods(project, lead)}\nThis scene has been given to you to write.\n\nWrite ${s.id} now. The approved plan for it:\n${JSON.stringify({ heading: s.heading, treatment: s.treatment, what_happens: s.whatHappens, dramatic_purpose: s.dramaticPurpose, emotional_purpose: s.emotionalPurpose, inner_to_outer: s.innerToOuter, characters: s.characters, minutes: s.minutes, explanation: s.explanation, consequences: s.consequences, audience: s.experience ?? '', looks: s.design ?? '', user_note: s.note })}\n\nAim for about ${s.minutes} ${s.minutes === 1 ? 'page' : 'pages'}; a page runs about a minute.\n${next ? `It is followed by: ${planLine(next)}` : 'This is the final scene. End the film.'}` },
       ],
       check: (v) => [
         ...elementProblems(v.elements),

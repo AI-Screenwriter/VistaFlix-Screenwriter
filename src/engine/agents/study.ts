@@ -11,6 +11,8 @@ import { scopeNote, type Project } from '../project';
 import { now, tokens, uniq, UserError } from '../util';
 import { PANEL, roleText } from './roles';
 import { decisionsText } from './state';
+import { methods } from '../skills/library';
+import { researchText } from '../skills/research';
 
 type R = { pid: string; quote: string }[];
 
@@ -41,10 +43,10 @@ interface ReplyAnswer { replies: { proposal: string; stance: 'agree' | 'concern'
 const badRefs = (p: Project, name: string, r: R) => r.filter((x) => !p.checkRef(x).verified).map((x) => `${name}: the words "${x.quote.slice(0, 80)}" are not in ${x.pid}.`);
 const check = (p: Project, r: R): SourceRef[] => r.map((x) => p.checkRef(x));
 
-/** The records and as much of the original text as fits. The same for all five, so the service can cache it. */
+/** The records and as much of the original text as fits. The same for all six, so the service can cache it. */
 function material(ctx: Ctx): { text: string; saw: 'whole' | 'passages' } {
   const { project, settings } = ctx;
-  const rec = recordsText(project.records);
+  const rec = [recordsText(project.records), researchText(project)].filter(Boolean).join('\n');
   const room = inputBudget(settings) - tokens(rec) - 12_000;
   if (room < 0) throw new UserError(`The records of this book are too long for ${settings.model} to weigh together.`, 'Choose a model with a larger context window in Settings.');
   const all = project.storyParagraphs().map((x) => x.p);
@@ -58,12 +60,12 @@ function material(ctx: Ctx): { text: string; saw: 'whole' | 'passages' } {
 const STUDY = () => `${EDITOR}\n\n${PANEL}\n\nThe book has been read in full and nothing has been planned yet. Study it from your own specialty. Report what you find, propose the adaptation choices your specialty calls for, and say what stays open. Give at least one proposal, and real alternatives for every significant one. A proposal is an idea for the film and never a fact about the book.`;
 learn('study', () => [STUDY(), studySchema]);
 
-const CHALLENGE = () => `${EDITOR}\n\nYou are one of five specialist editors working on the same adaptation. Each of you studied the book alone. You are now shown what the other four propose. Test every proposal against the original passages and against your own specialty. Object where the film would be worse or the reading is wrong. Do not object for form's sake, and do not agree to keep the peace. There is no vote: one well-supported objection is enough to stop a proposal.`;
+const CHALLENGE = () => `${EDITOR}\n\nYou are one of six specialist editors working on the same adaptation. Each of you studied the book alone. You are now shown what the other five propose. Test every proposal against the original passages and against your own specialty. Object where the film would be worse or the reading is wrong. Do not object for form's sake, and do not agree to keep the peace. There is no vote: one well-supported objection is enough to stop a proposal.`;
 learn('challenge', () => [CHALLENGE(), replySchema]);
 
 /**
  * Step one of the panel. Each agent studies the book alone and its answer is saved before the next is asked,
- * and no request carries another agent's view. Only when all five are in does each see the others' proposals.
+ * and no request carries another agent's view. Only when all six are in does each see the others' proposals.
  */
 export async function studyBook(ctx: Ctx): Promise<void> {
   const { project, progress } = ctx;
@@ -88,7 +90,7 @@ export async function studyBook(ctx: Ctx): Promise<void> {
       system: STUDY(),
       parts: [
         { text: m.text, cache: true },
-        { text: `${roleText(a.key)}\n\n${scopeNote(project) ? 'Only part of the book is supplied. Judge this part. For anything that depends on chapters you have not been given, such as the whole structure, the arc or the ending, do not guess: list it under questions with needs_later_source true.' : 'The whole book is supplied, so needs_later_source is false throughout.'}${settled}\n\nGive your findings now.` },
+        { text: `${roleText(a.key)}${methods(project, a.key)}\n\n${scopeNote(project) ? 'Only part of the book is supplied. Judge this part. For anything that depends on chapters you have not been given, such as the whole structure, the arc or the ending, do not guess: list it under questions with needs_later_source true.' : 'The whole book is supplied, so needs_later_source is false throughout.'}${settled}\n\nGive your findings now.` },
       ],
       check: (x) => [
         ...(x.findings.length ? [] : ['There are no findings.']), ...(x.proposals.length ? [] : ['There are no proposals.']),
@@ -117,7 +119,7 @@ export async function studyBook(ctx: Ctx): Promise<void> {
     await project.save('agents', 'checkpoints', 'requests');
   }
 
-  // Now, and only now, each agent is shown what the other four propose.
+  // Now, and only now, each agent is shown what the other five propose.
   for (const [i, a] of AGENTS.entries()) {
     const id = `challenge:${a.key}`;
     const decided = new Set(st.questions.filter((q) => q.answer && q.proposal).map((q) => q.proposal));
@@ -134,7 +136,7 @@ export async function studyBook(ctx: Ctx): Promise<void> {
       system: CHALLENGE(),
       parts: [
         { text: m.text, cache: true },
-        { text: `${roleText(a.key)}\n\n${block('proposals', others.map((x) => `${x.id} by ${agentName(x.agent)}, on ${x.topic}: ${x.choice} Because: ${x.reason} (${x.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ')}) Gained: ${x.gained} Lost: ${x.lost} Preserved by: ${x.preservedBy}`).join('\n'))}\n\nReply to every proposal once.` },
+        { text: `${roleText(a.key)}${methods(project, a.key)}\n\n${block('proposals', others.map((x) => `${x.id} by ${agentName(x.agent)}, on ${x.topic}: ${x.choice} Because: ${x.reason} (${x.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ')}) Gained: ${x.gained} Lost: ${x.lost} Preserved by: ${x.preservedBy}`).join('\n'))}\n\nReply to every proposal once.` },
       ],
       check: (x) => [
         ...others.filter((o) => !x.replies.some((r) => r.proposal === o.id)).map((o) => `There is no reply to ${o.id}.`),
@@ -162,6 +164,7 @@ export async function studyBook(ctx: Ctx): Promise<void> {
     await settleProposal(ctx, x);
     await project.save('agents');
   }
+  await answerObjections(ctx);
   st.studiedAt = now();
   delete st.redo;
   await project.save('agents');
@@ -169,7 +172,7 @@ export async function studyBook(ctx: Ctx): Promise<void> {
 }
 
 async function settleProposal(ctx: Ctx, x: AgentProposal) {
-  const { project, progress } = ctx;
+  const { progress } = ctx;
   const against = x.replies.filter((r) => r.stance === 'object');
   if (!against.length) { x.status = 'agreed'; return; }
   const facts = against.filter((r) => r.kind === 'fact');
@@ -182,14 +185,41 @@ async function settleProposal(ctx: Ctx, x: AgentProposal) {
     if (c.ruling === 'unsettled') creative = [...creative, ...facts];
     else if (!creative.length) { x.status = 'upheld'; return; }
   }
-  // A difference of judgment is never settled by counting heads. It goes to the user.
-  x.status = 'asked';
-  project.agents.questions.push({
-    id: project.nextId('D'), stage: 'study', kind: facts.length && !against.some((r) => r.kind === 'creative') ? 'fact' : 'creative', question: `${x.topic}: which way should the film go?`,
-    why: `${agentShort(x.agent)} proposes this: ${x.reason} ${creative.map((r) => `${agentShort(r.agent)} objects: ${r.reason}`).join(' ')}`,
-    raisedBy: uniq([x.agent, ...creative.map((r) => r.agent)]), scenes: [], refs: [...x.refs, ...creative.flatMap((r) => r.refs)], proposal: x.id, issues: [], at: now(), earlier: [], recommended: 0,
-    options: [{ label: x.choice, consequence: `Gained: ${x.gained} Lost: ${x.lost}` }, ...creative.filter((r) => r.alternative.trim()).map((r) => ({ label: r.alternative, consequence: `${agentShort(r.agent)}: ${r.reason}` }))],
-  });
+  // A difference of judgment is never settled by counting heads. The proposer answers it once, and the plan has to weigh both.
+  x.status = 'contested';
+}
+
+const ANSWER = () => `${EDITOR}\n\nYou proposed something for the film, and colleagues hold a different view. Weigh each objection on its merits. Keep the proposal if it is still right, and say why the objection does not outweigh it. Revise it if part of the objection is right. Withdraw it if the film is better without it. The adaptation plan will be made with your answer and the objections side by side, and all six of you approve that plan.`;
+const answerSchema = obj({ answers: list(obj({ proposal: str(), outcome: oneOf(['keep', 'revise', 'withdraw']), choice: str('What the film should do now. For keep, the same as before'), reason: str('Your answer to the objections'), gained: str(), lost: str(), preserved_by: str() })) });
+interface ObjectionAnswer { answers: { proposal: string; outcome: 'keep' | 'revise' | 'withdraw'; choice: string; reason: string; gained: string; lost: string; preserved_by: string }[] }
+learn('answer', () => [ANSWER(), answerSchema]);
+
+/** One request for each agent that has something to answer. */
+async function answerObjections(ctx: Ctx) {
+  const { project, progress } = ctx;
+  const all = project.agents.proposals;
+  for (const a of AGENTS) {
+    const mine = all.filter((x) => x.agent === a.key && x.status === 'contested' && !x.outcome?.startsWith('Its maker'));
+    if (!mine.length) continue;
+    const step = `answer:${a.key}`;
+    progress.step('Answering objections', a.name, AGENTS.length * 2 - 1, AGENTS.length * 2);
+    const v = await ask<ObjectionAnswer>(ctx, {
+      stage: 'study', step, agent: a.key, label: `Answers to objections: ${a.short}`, schema: answerSchema, maxTokens: 12_000, system: ANSWER(),
+      parts: [{ text: `${roleText(a.key)}${methods(project, a.key)}\n\n${block('proposals', mine.map((x) => `${x.id} on ${x.topic}: ${x.choice} Because: ${x.reason} (${x.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ')}) Gained: ${x.gained} Lost: ${x.lost} Preserved by: ${x.preservedBy}${x.outcome ? ` Source check: ${x.outcome}` : ''}${x.replies.filter((r) => r.stance !== 'agree').map((r) => ` ${agentName(r.agent)} ${r.stance === 'object' ? 'objects' : 'has a concern'}: ${r.reason}${r.alternative ? ` Instead: ${r.alternative}` : ''}${r.refs.length ? ` (${r.refs.map((q) => `${q.pid} "${q.quote}"`).join('; ')})` : ''}`).join('')}`).join('\n'))}\n\nAnswer for every proposal once.` }],
+      check: (x) => [
+        ...mine.filter((m) => x.answers.filter((y) => y.proposal === m.id).length !== 1).map((m) => `Give exactly one answer for ${m.id}.`),
+        ...x.answers.filter((y) => !mine.some((m) => m.id === y.proposal)).map((y) => `${y.proposal} is not one of your proposals.`), ...x.answers.filter((y) => !y.reason.trim()).map((y) => `${y.proposal}: give your reason.`),
+      ],
+    });
+    for (const y of v.answers) {
+      const x = all.find((z) => z.id === y.proposal)!;
+      if (y.outcome === 'withdraw') { x.status = 'withdrawn'; x.outcome = `Its maker withdrew it. ${y.reason}`; continue; }
+      if (y.outcome === 'revise') Object.assign(x, { choice: y.choice, gained: y.gained, lost: y.lost, preservedBy: y.preserved_by });
+      x.outcome = `Its maker ${y.outcome === 'keep' ? 'keeps' : 'revised'} it: ${y.reason}`;
+    }
+    finish(ctx, step);
+    await project.save('agents', 'checkpoints', 'requests');
+  }
 }
 
 // ---------- Going back to the source ----------

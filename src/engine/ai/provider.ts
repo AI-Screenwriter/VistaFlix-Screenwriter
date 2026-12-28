@@ -2,8 +2,13 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { ProviderSettings } from '../../shared/types';
 import { UserError } from '../util';
 
+/** A page that the service found or opened while it answered. `text` is there only for a page it opened. */
+export interface WebPage { url: string; title: string; text?: string }
+
 export interface Completion {
   text: string;
+  /** What was looked up, for a request that was allowed to. */
+  web?: { searches: number; pages: WebPage[] };
   stop: 'done' | 'too-long' | 'refused' | 'schema';
   detail?: string;
   input: number;
@@ -21,6 +26,8 @@ export interface Request {
   maxTokens: number;
   effort: ProviderSettings['effort'];
   signal: AbortSignal;
+  /** Lets the service search the web and open what it finds. Never set for a request that carries book text. */
+  web?: { searches: number; opens: number };
   /** Each new piece of the answer, as it arrives. */
   onOutput?: (text: string) => void;
   /** sent: it is on its way. accepted: the service has started on it. refused: it was turned down or never left. */
@@ -28,6 +35,8 @@ export interface Request {
 }
 
 export interface Provider {
+  /** Whether this service can look things up on the web. */
+  readonly web: boolean;
   complete(r: Request): Promise<Completion>;
   /** Cheapest call that proves the key, address and model name work. */
   test(): Promise<string>;
@@ -100,7 +109,23 @@ function pause(i: number, retryAfter: string | null | undefined, signal?: AbortS
   });
 }
 
+/** Anthropic bills each search on top of the tokens. Opening a page costs only the tokens it adds. */
+export const SEARCH_PRICE = 0.01;
+
+type Blocks = Anthropic.Beta.Messages.BetaMessage['content'];
+function pagesIn(blocks: Blocks): WebPage[] {
+  return blocks.flatMap((b): WebPage[] => {
+    if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) return b.content.map((x) => ({ url: x.url, title: x.title }));
+    if (b.type === 'web_fetch_tool_result' && b.content.type === 'web_fetch_result') {
+      const d = b.content.content;
+      return [{ url: b.content.url, title: d.title ?? '', ...(d.source.type === 'text' ? { text: d.source.data } : {}) }];
+    }
+    return [];
+  });
+}
+
 class AnthropicProvider implements Provider {
+  readonly web = true;
   private client: Anthropic;
   constructor(private s: ProviderSettings, key: string) {
     this.client = new Anthropic({ apiKey: key, baseURL: s.baseUrl.replace(/\/+$/, ''), maxRetries: 0, timeout: 30 * 60_000 });
@@ -141,15 +166,24 @@ class AnthropicProvider implements Provider {
   async complete(r: Request): Promise<Completion> {
     // On a safety refusal, Anthropic's own service may answer with another of its models instead.
     const official = providerHost(this.s) === 'api.anthropic.com' && /^claude-(opus-5|sonnet-5-[56]|fable-5-[12])/.test(this.s.model);
+    const sum = { input: 0, cachedInput: 0, cacheWrite: 0, output: 0, searches: 0 };
+    const asked = r.parts.map((p) => ({ type: 'text' as const, text: p.text, ...(p.cache ? { cache_control: { type: 'ephemeral' as const } } : {}) }));
+    // Direct use keeps the results in plain sight of the app, which checks every address and quotation against them.
+    const tools = r.web ? [
+      { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: r.web.searches, allowed_callers: ['direct' as const] },
+      { type: 'web_fetch_20260318' as const, name: 'web_fetch' as const, max_uses: r.web.opens, max_content_tokens: 12_000, allowed_callers: ['direct' as const] },
+    ] : undefined;
+    const pages: WebPage[] = [];
+    let so: Blocks = [];
     try {
+      // A long search can pause. What it has so far is sent back unchanged, and it carries on from there.
+      for (let turn = 0; ; turn++) {
       const stream = await this.start(r, () => this.client.beta.messages.stream({
         model: this.s.model,
         max_tokens: r.maxTokens,
         system: [{ type: 'text', text: r.system, cache_control: { type: 'ephemeral' } }],
-        messages: [{
-          role: 'user',
-          content: r.parts.map((p) => ({ type: 'text' as const, text: p.text, ...(p.cache ? { cache_control: { type: 'ephemeral' as const } } : {}) })),
-        }],
+        messages: [{ role: 'user', content: asked }, ...(so.length ? [{ role: 'assistant' as const, content: so }] : [])],
+        ...(tools ? { tools } : {}),
         output_config: { effort: r.effort, format: { type: 'json_schema', schema: r.schema as Record<string, unknown> } },
         ...(official ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       }, { signal: r.signal }));
@@ -161,12 +195,22 @@ class AnthropicProvider implements Provider {
       stream.on('text', (d) => r.onOutput?.(d));
       const m = await stream.finalMessage();
       const reason = m.stop_reason as string;
+      sum.input += m.usage.input_tokens;
+      sum.cachedInput += m.usage.cache_read_input_tokens ?? 0;
+      sum.cacheWrite += m.usage.cache_creation_input_tokens ?? 0;
+      sum.output += m.usage.output_tokens;
+      sum.searches += m.usage.server_tool_use?.web_search_requests ?? 0;
+      pages.push(...pagesIn(m.content));
+      if (reason === 'pause_turn' && turn < 4) { so = [...so, ...m.content]; continue; }
+      const said = m.content.flatMap((b) => (b.type === 'text' ? [b.text] : []));
       return {
-        text: m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''),
+        // With tools there may be remarks before the answer. The answer is the last thing said.
+        text: r.web ? said.at(-1) ?? '' : said.join(''),
+        ...(r.web ? { web: { searches: sum.searches, pages } } : {}),
         stop: reason === 'max_tokens' ? 'too-long' : reason === 'refusal' ? 'refused' : reason === 'schema_enforcement_failed' ? 'schema' : 'done',
-        input: m.usage.input_tokens, cachedInput: m.usage.cache_read_input_tokens ?? 0, cacheWrite: m.usage.cache_creation_input_tokens ?? 0,
-        output: m.usage.output_tokens, model: m.model,
+        input: sum.input, cachedInput: sum.cachedInput, cacheWrite: sum.cacheWrite, output: sum.output, model: m.model,
       };
+      }
     } catch (e) {
       return this.wrap(e, r.signal);
     }
@@ -184,6 +228,7 @@ class AnthropicProvider implements Provider {
 
 /** Any service or local program that speaks the common chat-completions format. */
 class CompatibleProvider implements Provider {
+  readonly web = false;
   private format: 'schema' | 'object' | 'none' = 'schema';
   constructor(private s: ProviderSettings, private key: string) {}
 
