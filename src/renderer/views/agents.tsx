@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AGENTS, agentName, agentShort, areaLabel, DECISION_LABEL, ENTRY_LABEL, GROUND_LABEL, ISSUE_STATUS_LABEL, PROPOSAL_LABEL, raisedBy, SEVERITY_LABEL, unsettled } from '../../shared/agents';
 import { ARTIFACT_LABEL, CHECKS, TREATMENT_LABEL } from '../../shared/labels';
+import { affirms } from '../../shared/approval';
 import type { AgentIssue, AgentKey, AgentLimits, AgentQuestion, AgentReview, ArtifactKey, ArtifactReview, ProjectSnapshot } from '../../shared/types';
 import { Matrix } from '../council';
 import { ScriptPage, now } from '../script';
@@ -11,7 +12,7 @@ import { Proposal, SceneLinks } from './review';
 type Tab = 'panel' | 'meetings' | 'issues' | 'decisions' | 'changes' | 'findings' | 'limits';
 type Tone = 'ink' | 'blue' | 'amber' | 'red' | 'green';
 const SEV: Record<AgentIssue['severity'], Tone> = { critical: 'red', major: 'red', minor: 'amber', note: 'ink' };
-const DEC: Record<string, Tone> = { approved: 'green', revision: 'red', 'needs-input': 'amber' };
+const DEC: Record<string, Tone> = { approved: 'green', acceptable: 'green', supports: 'green', revision: 'red', 'needs-input': 'amber' };
 const STAT: Record<AgentIssue['status'], Tone> = { open: 'red', revised: 'blue', resolved: 'green', withdrawn: 'ink', waiting: 'amber', decided: 'blue', 'set-aside': 'ink', later: 'ink', reserved: 'ink' };
 const PANEL_JOBS = ['prepare', 'council', 'plan', 'bible', 'design', 'guide', 'rework', 'read', 'crosscheck', 'research', 'draft', 'study', 'agents', 'agentReview', 'agentRevise'];
 const PARTS = ['reading', 'bible', 'plan', 'design', 'guide'] as ArtifactKey[];
@@ -173,7 +174,7 @@ function Reviews({ agent, why }: { agent: AgentKey; why?: string }) {
       <div className="row between">
         <h2>{agentName(agent)}</h2>
         <div className="row">
-          {all.length > 1 && <select aria-label="Revision" value={at} onChange={(e) => setAt(Number(e.target.value))}>{all.map((x, i) => <option key={i} value={i}>{x.revision}, {DECISION_LABEL[x.decision].toLowerCase()}</option>)}</select>}
+          {all.length > 1 && <select aria-label="Revision" value={at} onChange={(e) => setAt(Number(e.target.value))}>{all.map((x, i) => <option key={i} value={i}>{x.revision}, {DECISION_LABEL[x.decision]}</option>)}</select>}
           <Btn small testid="run-one" why={why ?? (seen ? `It has already reviewed ${s.consensus.revision}. It reviews again when the screenplay or a decision changes. To ask it again about the same text, use Progress and recovery.` : undefined)} onClick={() => launch('agentReview', { agent }, `Review by ${agentShort(agent)} alone`)}>Review with this agent only</Btn>
         </div>
       </div>
@@ -182,7 +183,9 @@ function Reviews({ agent, why }: { agent: AgentKey; why?: string }) {
           <p className="row"><Tag tone={DEC[r.decision]}>{DECISION_LABEL[r.decision]}</Tag><span className="hint">{r.revision}, {when(r.at)}</span></p>
           {r.overruled && <p className="callout amber">{r.overruled}</p>}
           {r.superseded && <p className="callout amber">No longer counted. {r.superseded}</p>}
+          {r.dissent && <p className="callout">{r.dissent}</p>}
           <p className="lead">{r.summary}</p>
+          {r.checked && <p><strong>Checked against its own field:</strong> {r.checked}</p>}
           {r.scope && <p className="callout">It read the whole of {r.revision} and judged {r.scope.scenes.join(', ')} again. Its judgment of {r.scope.kept.join(', ')} was kept from {r.scope.base}, because nothing in or behind {r.scope.kept.length === 1 ? 'that scene' : 'those scenes'} had changed. What had changed: {r.scope.why.join(' ')}</p>}
           <table className="areas"><tbody>{r.areas.map((x) => <tr key={x.area}><td>{areaLabel(x.area)}</td><td><Tag tone={x.works ? 'green' : 'amber'}>{x.works ? 'Works' : 'Not yet'}</Tag></td><td>{x.note}{x.from && <span className="hint"> Kept from {x.from}.</span>}</td></tr>)}</tbody></table>
           {r.issues.length > 0 && <ul className="plain">{r.issues.map((x) => { const i = s.agents.issues.find((y) => y.id === x)!; return <li key={x}><button type="button" className="link" onClick={() => go('agents', { tab: 'issues', finding: x })}>{x} {i.title}</button> <span className="hint">{ISSUE_STATUS_LABEL[i.status]}</span></li>; })}</ul>}
@@ -207,7 +210,7 @@ function Meetings({ first }: { first?: string }) {
   const at = met.find((r) => r.id === sel) ?? met[0];
   const present = script ? s.consensus.revision : s.councils[part].revision;
   const all = [...PARTS.slice(0, 4), 'script', 'guide'] as (ArtifactKey | 'script')[];
-  const n = (id: string) => { const x = reviews.filter((r) => r.revision === id && !r.superseded); return `${x.filter((r) => r.decision === 'approved').length} of 6 approve`; };
+  const n = (id: string) => { const x = reviews.filter((r) => r.revision === id && !r.superseded); return `${x.filter((r) => affirms(r.decision)).length} of 6 approve`; };
   return (
     <div className="panes two">
       <div className="pane list">
@@ -238,7 +241,9 @@ function Said({ r }: { r: AgentReview | ArtifactReview }) {
       <div className="row"><strong>{agentName(r.agent)}</strong><Tag tone={DEC[r.decision]}>{DECISION_LABEL[r.decision]}</Tag><span className="hint">{when(r.at)}</span></div>
       {r.overruled && <p className="callout amber">{r.overruled}</p>}
       {r.superseded && <p className="callout amber">No longer counted. {r.superseded}</p>}
+      {r.dissent && <p className="callout">{r.dissent}</p>}
       <p>{r.summary}</p>
+      {r.checked && <p><strong>Checked against its own field:</strong> {r.checked}</p>}
       {no.map((v) => <p key={v.item} className="callout amber"><strong>Objects to <Items k={art!.artifact} ids={[v.item]} /></strong> {v.note}</p>)}
       {r.issues.length > 0 && <ul className="plain">{r.issues.map((x) => { const i = s.agents.issues.find((y) => y.id === x); return i && <li key={x}><button type="button" className="link" onClick={() => go('agents', { tab: 'issues', finding: x })}>{x} {i.title}</button> <span className="hint">{ISSUE_STATUS_LABEL[i.status]}</span></li>; })}</ul>}
       <details><summary>What it checked</summary>

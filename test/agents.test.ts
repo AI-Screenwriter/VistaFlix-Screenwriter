@@ -138,7 +138,7 @@ describe('agreement on one exact revision', () => {
   });
 
   it('does not count "approved" from an agent with a serious issue of its own open', async () => {
-    const { app, id } = await drafted((r) => (kindOf(r) === 'agentReview' && roleOf(r) === 'story' ? { ...approval(r), earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Still there.' })), issues: earlier(r).length ? [] : [issue(firstScene(r))] } : mechanical(r)));
+    const { app, id } = await drafted((r) => (kindOf(r) === 'agentReview' && roleOf(r) === 'story' ? { ...approval(r), earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Still there.' })), issues: earlier(r).length ? [] : [issue(firstScene(r), { area: 'motivation' })] } : mechanical(r)));
     await app.setAgentLimits(id, { maxRounds: 2, spend: 0, requests: 0, revisions: 'automatic', minutes: 0, research: 8 });
     const x = await run(app, id, 'agents');
     expect(x.consensus.approved).toBe(false);

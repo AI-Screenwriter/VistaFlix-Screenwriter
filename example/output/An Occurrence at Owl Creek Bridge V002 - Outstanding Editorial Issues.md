@@ -1,6 +1,6 @@
 # Outstanding Editorial Issues
 
-An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 17 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
 
 ## Where the project stands
 
@@ -13,6 +13,14 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 **I013, uncertain:** The heightened senses are both joy and a sign that the escape is not real. Other readings: The narrator offers a bodily cause: the shock has refined his senses.
 
 ## Raised by the editorial agents
+
+### A001  He should half say why he did not serve
+
+**Status:** Minor. Open. Dialogue, Character Voice and Subtext Editor
+
+**Problem:** Without a word about it, some viewers will take him for a man who avoided the war. I would give him a half-line.
+
+**Suggested correction:** Let him begin the sentence at the gate and drop it.
 
 ### A005  The brand spends SC004 early
 

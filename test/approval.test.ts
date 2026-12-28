@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { approvalLabel, blocking, OVERRIDE_LABEL, settledLabel, tally, type Vote } from '../src/shared/approval';
-import { AGENTS } from '../src/shared/agents';
+import { approvalLabel, blocking, deference, OVERRIDE_LABEL, settledLabel, tally, type Vote } from '../src/shared/approval';
+import { AGENTS, DECISION_LABEL } from '../src/shared/agents';
 import type { AgentIssue, AgentKey, Ballot } from '../src/shared/types';
 import { approval, councilApproval, councilOn, kindOf, mechanical, roleOf, toJudge } from './support/answers';
 import { asked, closeAll, complaint, drafted, firstScene, fresh, issue, KEYS, shown } from './support/drafted';
@@ -45,6 +45,73 @@ describe('the one rule for every approval', () => {
     expect(blocking(i({ requirement: 'continuity', refs: [ref], status: 'resolved' }))).toBe(false);
     // What the app found itself, what the user asked for, and what an earlier version recorded keep their weight.
     expect(blocking(i({}))).toBe(true);
+  });
+});
+
+describe('deference to the responsible specialist', () => {
+  const g = (o: object) => ({ title: 'A point', area: 'dialogue' as const, requirement: 'preference' as const, shown: true, ...o });
+  it('lets an agent oppose only with a problem in its own field that it can show', () => {
+    // Design judges the outline, which is the story expert's.
+    expect(deference('design', 'story', 'revision', [g({})])[0]).toMatch(/answer supports/);
+    expect(deference('design', 'story', 'revision', [g({ requirement: 'continuity', shown: false })])).toHaveLength(1);
+    expect(deference('design', 'story', 'revision', [g({ requirement: 'continuity' })])).toHaveLength(1);
+    expect(deference('design', 'story', 'revision', [g({ area: 'appearance' })])).toHaveLength(1);
+    expect(deference('design', 'story', 'revision', [g({ area: 'appearance', requirement: 'continuity', shown: false })])).toHaveLength(1);
+    expect(deference('design', 'story', 'revision', [g({ area: 'appearance', requirement: 'continuity' })])).toEqual([]);
+    expect(deference('story', 'story', 'revision', [g({})])).toEqual([]);
+  });
+  it('takes support only from someone else, and only where no conflict is named', () => {
+    expect(deference('story', 'story', 'supports', [])).toHaveLength(1);
+    expect(deference('design', 'story', 'supports', [])).toEqual([]);
+    expect(deference('design', 'story', 'supports', [g({ area: 'appearance', requirement: 'continuity', conflict: true })])[0]).toMatch(/no conflict/);
+    expect(deference('design', 'story', 'supports', [g({ requirement: 'continuity', conflict: true })])).toEqual([]);
+    expect(DECISION_LABEL.supports).toBe('Approve — supporting the responsible specialist; no conflict found within my expertise.');
+  });
+  it('asks again when an agent opposes over taste outside its field, and records the support it then gives', async () => {
+    const { app, id, s } = await fresh((r) => {
+      if (kindOf(r) !== 'council' || councilOn(r).key !== 'bible' || roleOf(r) !== 'design') return mechanical(r);
+      const a = councilApproval(r);
+      if (r.text.includes('nothing you name is a problem in your own field')) return { ...a, decision: 'supports', own_field: 'Compared every appearance with the text.' };
+      return { ...a, decision: 'revision', issues: [complaint([toJudge(r)[0]], { requirement: 'preference' })] };
+    });
+    await app.setStopAfter(id, 'bible');
+    const x = await run(app, id, 'prepare');
+    const on = s.seen.filter((r) => kindOf(r) === 'council' && councilOn(r).key === 'bible');
+    expect(on.filter((r) => roleOf(r) === 'design')).toHaveLength(2);
+    expect(on.find((r) => roleOf(r) === 'design')!.text).toMatch(/The responsible specialist for this work is the Core Story/);
+    expect(on.find((r) => roleOf(r) === 'story')!.text).toMatch(/You are the responsible specialist/);
+    expect(x.councils.bible.label).toBe('Approved by all six agents');
+    expect(x.agents.artifactReviews.find((r) => r.artifact === 'bible' && r.agent === 'design')).toMatchObject({ decision: 'supports', supporting: 'story', checked: 'Compared every appearance with the text.' });
+    expect(x.handoffs.records.find((r) => r.artifact === 'bible')!.outcomes).toContainEqual({ agent: 'design', decision: 'supports', checked: 'Compared every appearance with the text.' });
+    expect(x.agents.issues).toEqual([]);
+  });
+  it('counts the support, and still stops at a defect that an agent proved in another field', async () => {
+    const { app, id } = await fresh((r) => {
+      if (kindOf(r) !== 'council' || councilOn(r).key !== 'bible' || roleOf(r) !== 'design') return mechanical(r);
+      const a = councilApproval(r);
+      return { ...a, decision: 'supports', earlier_issues: a.earlier_issues.map((e) => ({ ...e, status: 'stands', reason: 'Still so.' })), issues: a.earlier_issues.length ? [] : [shown(r, complaint([toJudge(r)[0]]))] };
+    });
+    await app.setStopAfter(id, 'bible');
+    const x = await run(app, id, 'prepare');
+    expect(x.councils.bible.approvals).toEqual(KEYS);
+    expect(x.councils.bible.approved).toBe(false);
+    expect(x.councils.bible.why.join(' ')).toMatch(/No majority can pass over it/);
+    expect(x.plan).toBeNull();
+  });
+  it('does not take support without a check, and never turns a no into a yes', async () => {
+    let blank = 0;
+    const { app, id } = await fresh((r) => {
+      if (kindOf(r) !== 'council' || councilOn(r).key !== 'bible') return mechanical(r);
+      const a = councilApproval(r);
+      if (roleOf(r) === 'cinema' && !blank++) return { ...a, decision: 'supports', own_field: ' ' };
+      if (roleOf(r) === 'design') return { ...a, decision: 'revision', issues: [complaint([toJudge(r)[0]], { requirement: 'preference' })] };
+      return a;
+    });
+    await app.setStopAfter(id, 'bible');
+    const x = await run(app, id, 'prepare');
+    expect(blank).toBe(2);
+    expect(x.councils.bible).toMatchObject({ approved: true, against: ['design'], label: 'Approved by majority — 5/6' });
+    expect(x.agents.artifactReviews.find((r) => r.artifact === 'bible' && r.agent === 'design')!.dissent).toMatch(/recorded as dissent/);
   });
 });
 

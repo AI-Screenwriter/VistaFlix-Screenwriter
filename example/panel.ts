@@ -4,7 +4,8 @@
  * follows from them: which proposals are disputed, what goes back to the book, who corrects a scene, and
  * whether all six have approved the same revision.
  */
-import type { ArtifactKey, Requirement, ScriptElement } from '../src/shared/types';
+import { inField, RESPONSIBLE } from '../src/shared/approval';
+import type { AreaKey, ArtifactKey, Requirement, ScriptElement } from '../src/shared/types';
 import { AREAS, councilOn, earlier, noQuestion, roleOf, scenesIn, toJudge, within } from '../test/support/answers';
 import type { Seen } from '../test/support/fakeService';
 
@@ -24,7 +25,7 @@ type Row = Record<string, unknown>;
 /** How one agent judged one artifact. Notes are given by checklist point, verdicts by id or by words of the item. */
 export interface Opinion { vote?: 'acceptable' | 'supports'; summary: string; again?: string; notes: Record<string, string>; verdicts?: Record<string, string> }
 /** An objection an agent keeps for as long as the words under `while` are in the revision. `to` picks the items out by their words. */
-export interface Objection { artifact: ArtifactKey; agent: Agent; while: string; to: string[]; check: string; area: string; severity: string; requirement?: Requirement; title: string; source: Refs; problem: string; effect: string; correction: string; solved: string }
+export interface Objection { artifact: ArtifactKey; agent: Agent; while: string; to: string[]; check: string; area: string; severity: string; /** A point too small to block, over which the agent still votes no. */ opposes?: boolean; requirement?: Requirement; title: string; source: Refs; problem: string; effect: string; correction: string; solved: string }
 export interface Look { outfit: string; day: number; strand?: string; time: string; weather: string; activity: string; entering?: string[]; leaving?: string[]; cleared?: { mark: string; how: string }[]; hair: string; carries: string; changes?: string; reason?: string }
 export interface Section { goal: string; show: [text: string, from: number[]][]; actions: [text: string, from: number[]][]; delivery?: Record<number, string>; sound?: [what: string, kind: string, starts: string, stops: string, from: number[]][]; editing?: string[]; continuity?: [who: string, note: string][] }
 
@@ -64,6 +65,8 @@ export const finder = (text: string) => (words: string) => {
 /** What a concern of each kind touches, unless the agent says otherwise. */
 const TOUCHES: Record<string, Requirement> = { fidelity: 'source-fidelity', motivation: 'cause-and-effect', causality: 'cause-and-effect', continuity: 'continuity', viewpoint: 'character-knowledge', completeness: 'required-coverage', appearance: 'continuity' };
 const touches = (i: { area: string; requirement?: Requirement }) => i.requirement ?? TOUCHES[i.area] ?? 'preference';
+/** A no only for something in the agent's own field. A defect it proves elsewhere is raised beside its support. */
+const vote = (agent: Agent, on: ArtifactKey | 'screenplay', x: { area: string; requirement?: Requirement }[]) => (x.some((i) => inField(agent, RESPONSIBLE[on], i.area as AreaKey) && touches(i) !== 'preference') ? 'revision' : 'supports');
 export function panel(d: Panel, later: boolean) {
   const all = Object.values(d.studies).flatMap((s) => s.proposals);
   return {
@@ -97,7 +100,7 @@ export function panel(d: Panel, later: boolean) {
       const same = (i: Pick<Issue, 'severity' | 'scenes'>) => mine.find(([, , sev, rest]) => sev === i.severity && i.scenes.some((x) => rest.includes(x)))?.[1] ?? '';
       const big = (x: string) => x === 'major' || x === 'critical';
       return {
-        decision: a.issues?.some((i) => big(i.severity)) ? 'revision' : 'approved', summary: a.summary,
+        decision: a.issues?.some((i) => big(i.severity)) ? vote(roleOf(s) as Agent, 'screenplay', a.issues.filter((i) => big(i.severity))) : 'approved', own_field: a.notes.find((x) => !x.startsWith('!')) ?? a.summary, summary: a.summary,
         areas: AREAS.map((area, i) => ({ area, works: !a.notes[i].startsWith('!'), note: a.notes[i].replace(/^!/, '') })),
         earlier_issues: mine.map(([, issue, sev]) => (big(sev) ? (a.solved ? { issue, status: 'resolved', reason: a.solved } : { issue, status: 'stands', reason: 'I read the scene myself and see the same fault.' }) : { issue, status: 'stands', reason: 'Unchanged, and small enough to leave on record.' })),
         issues: (a.issues ?? []).map(({ quotes, source = [], affected = [], later: l = false, ...i }) => ({ ...i, requirement: touches(i), quotes: quotes.map(([scene, quote]) => ({ scene, quote })), source, affected, needs_later_source: l, same_as: same(i), ground: 'none', what_changed: '' })),
@@ -145,7 +148,7 @@ export function panel(d: Panel, later: boolean) {
       const old = earlier(s);
       for (const k of Object.keys(a.notes)) if (!keys.includes(k)) throw new Error(`${key} has no checklist point ${k}`);
       return {
-        decision: now.some((o) => ['major', 'critical'].includes(o.severity)) ? 'revision' : a.vote ?? 'approved', summary: (old.length || /You reviewed \w+\. Since then/.test(s.text)) && a.again ? a.again : a.summary,
+        decision: now.some((o) => o.opposes || ['major', 'critical'].includes(o.severity)) ? vote(me, key, now) : a.vote ?? 'approved', own_field: Object.values(a.notes)[0] ?? a.summary, summary: (old.length || /You reviewed \w+\. Since then/.test(s.text)) && a.again ? a.again : a.summary,
         checks: keys.map((check) => { const o = now.find((x) => x.check === check); return { check, holds: !o, note: o ? o.problem : a.notes[check] ?? 'Checked. Nothing to raise from my field.' }; }),
         verdicts: toJudge(s).map((item) => (items.includes(item) ? { item, agrees: false, note: now.find((o) => o.to.map(id).includes(item))!.problem } : { item, agrees: true, note: said.find(([k]) => k === item)?.[1] ?? 'No objection.' })),
         earlier_issues: old.map((issue) => (now.length ? { issue, status: 'stands', reason: now[0].problem } : { issue, status: 'resolved', reason: mine[0]?.solved ?? 'It is right now.' })),

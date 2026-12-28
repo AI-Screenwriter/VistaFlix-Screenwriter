@@ -494,6 +494,8 @@ export interface HandoffRecord {
   /** The exact approved versions it was made from. */
   inputs: { artifact: ArtifactKey | 'screenplay'; revision: string | null; label: string }[];
   votes?: VoteRecord;
+  /** The outcome each agent gave for this revision, and what it checked. */
+  outcomes?: { agent: AgentKey; decision: Ballot; checked?: string }[];
   findings: string[];
   decisions: string[];
   reservations: string[];
@@ -686,7 +688,15 @@ export type Requirement = 'source-fidelity' | 'cause-and-effect' | 'continuity' 
 /** One agent's recorded outcome. The first three count as a yes, and nothing else does. */
 export type Ballot = 'approved' | 'acceptable' | 'supports' | 'revision' | 'needs-input';
 /** Which rules a review was made under, so an old one is never taken for a new one. */
-export interface ReviewTerms { policy?: number; roles?: number; position?: number }
+export interface ReviewTerms {
+  policy?: number; roles?: number; position?: number;
+  /** What the agent checked against its own field before it answered. */
+  checked?: string;
+  /** The specialist it approved in support of, when that was its answer. */
+  supporting?: AgentKey;
+  /** Set when it kept opposing without a ground that the rule of deference accepts. */
+  dissent?: string;
+}
 
 /** What the agents approve beside the screenplay itself. */
 export type ArtifactKey = 'reading' | 'bible' | 'mandate' | 'outline' | 'beats' | 'treatment' | 'plan' | 'design' | 'guide';

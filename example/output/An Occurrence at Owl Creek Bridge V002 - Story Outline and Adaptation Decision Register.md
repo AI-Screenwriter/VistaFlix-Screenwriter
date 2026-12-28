@@ -1,6 +1,6 @@
 # Story Outline and Adaptation Decision Register
 
-An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 17 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
 
 **Status:** Approved by majority — 5/6, OR001
 

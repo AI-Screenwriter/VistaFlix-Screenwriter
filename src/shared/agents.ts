@@ -42,7 +42,7 @@ export const serious = (i: Pick<AgentIssue, 'severity'>) => i.severity === 'crit
 export const unsettled = (i: Pick<AgentIssue, 'status'>) => ['open', 'waiting', 'decided', 'revised'].includes(i.status);
 
 export const SEVERITY_LABEL = { critical: 'Critical', major: 'Major', minor: 'Minor', note: 'Note' } as const;
-export const DECISION_LABEL = { approved: 'Approved', acceptable: 'Acceptable within its expertise', supports: 'Supports the responsible specialist, no conflict found', revision: 'Revision required', 'needs-input': 'Needs source or your input' } as const;
+export const DECISION_LABEL = { approved: 'Approved', acceptable: 'Acceptable within its expertise', supports: 'Approve — supporting the responsible specialist; no conflict found within my expertise.', revision: 'Revision required', 'needs-input': 'Needs source or your input' } as const;
 export const PROPOSAL_LABEL = { open: 'Open', agreed: 'Agreed', withdrawn: 'Withdrawn', upheld: 'Upheld by the book', contested: 'For the plan to answer', asked: 'Put to you' } as const;
 export const ISSUE_STATUS_LABEL = {
   open: 'Open', revised: 'Revised, not yet confirmed', resolved: 'Confirmed solved', withdrawn: 'Withdrawn after a source check', waiting: 'Waiting for you', decided: 'Decided by you, to be carried out', 'set-aside': 'Left as it is by your decision', later: 'Needs later source material', reserved: 'Recorded as a reservation',

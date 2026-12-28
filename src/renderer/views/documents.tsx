@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AGENTS, agentName, agentShort } from '../../shared/agents';
+import { AGENTS, agentName, agentShort, DECISION_LABEL } from '../../shared/agents';
 import { ARTIFACT_LABEL, BEAT_ROLE, KIND_OF_DECISION, LOOKBOOK_KIND, MANDATE_POINTS, ORIGIN_LABEL, OUTLINE_POINTS } from '../../shared/labels';
 import type { AdaptationDecision, ArtifactKey, Beat, DecisionKind, HandoffKey, HandoffPoint, MovementNote, Visual } from '../../shared/types';
 import { Changed, ItemButtons, Verdicts } from '../council';
@@ -160,6 +160,7 @@ export function HandoffRecords() {
           <dl>
             <Row k="Scope">{r.scope}</Row><Row k="Made from">{r.inputs.map((x) => `${x.artifact === 'screenplay' ? 'Screenplay' : ARTIFACT_LABEL[x.artifact]} ${x.revision ?? ''} (${x.label})`).join('; ')}</Row>
             <Row k="Votes">{r.votes && `For: ${r.votes.for.map(agentShort).join(', ') || 'nobody'}. Against: ${r.votes.against.map(agentShort).join(', ') || 'nobody'}.`}</Row>
+            <Row k="What each answered">{!!r.outcomes?.length && r.outcomes.map((x) => <p key={x.agent}><strong>{agentShort(x.agent)}:</strong> {DECISION_LABEL[x.decision]}</p>)}</Row>
             <Row k="Findings">{r.findings.length > 0 && r.findings.map((x) => <p key={x}>{x}</p>)}</Row><Row k="Your decisions">{r.decisions.length > 0 && r.decisions.map((x) => <p key={x}>{x}</p>)}</Row><Row k="Reservations">{r.reservations.length > 0 && r.reservations.map((x) => <p key={x}>{x}</p>)}</Row><Row k="In the way">{r.blockers.length > 0 && r.blockers.map((x) => <p key={x}>{x}</p>)}</Row>
             <Row k="Covers">{[r.affected.scenes.length && plural(r.affected.scenes.length, 'scene'), r.affected.characters.length && plural(r.affected.characters.length, 'person', 'people'), r.affected.outfits.length && plural(r.affected.outfits.length, 'outfit'), r.sources.length && plural(r.sources.length, 'passage')].filter(Boolean).join(', ')}</Row><Row k="Next">{r.next}</Row>
           </dl>

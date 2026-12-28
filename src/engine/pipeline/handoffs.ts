@@ -1,6 +1,6 @@
 import type { AdaptationDecision, AgentKey, AreaKey, ArtifactKey, Beat, DecisionKind, HandoffKey, HandoffPoint, HandoffRecord, Handoffs, MandateKey, Mandate, OutlineKey, PlanItem, Technique, Visual } from '../../shared/types';
 import { AGENTS, positionOf, serious, unsettled } from '../../shared/agents';
-import { blocking, POLICY } from '../../shared/approval';
+import { blocking, POLICY, RESPONSIBLE } from '../../shared/approval';
 import { ARTIFACT_LABEL, BEAT_ROLE, KIND_OF_DECISION, MANDATE_POINTS, ORIGIN_LABEL, OUTLINE_POINTS } from '../../shared/labels';
 import { ADAPTERS } from '../agents/artifacts';
 import { bookPart, councilOf, isSettled, votesOf } from '../agents/council';
@@ -153,7 +153,6 @@ export const passed = (p: Project, k: 'beats' | 'treatment') => p.handoffs.recor
 
 // ---------- The record of each handoff ----------
 
-const EXPERT: Record<HandoffRecord['artifact'], AgentKey> = { reading: 'story', bible: 'story', mandate: 'tone', outline: 'story', beats: 'structure', treatment: 'cinema', plan: 'structure', screenplay: 'dialogue', design: 'design', guide: 'cinema' };
 const IN_CHAIN: HandoffRecord['artifact'][] = ['mandate', 'outline', 'beats', 'treatment', 'screenplay', 'design'];
 const MADE_OF: Record<HandoffRecord['artifact'], HandoffRecord['artifact'][]> = {
   reading: [], bible: ['reading'], mandate: ['reading', 'bible'], outline: ['bible', 'mandate'], beats: ['mandate', 'outline'], treatment: ['mandate', 'beats'], plan: ['mandate', 'outline', 'beats', 'treatment'], screenplay: ['mandate', 'plan'], design: ['bible', 'screenplay'], guide: ['screenplay', 'design'],
@@ -162,7 +161,7 @@ const NEXT: Record<HandoffRecord['artifact'], string> = {
   reading: 'The agents build the story bible.', bible: 'The viewpoint expert writes the creative mandate.', mandate: 'The story expert writes the outline and the register of decisions.', outline: 'The structure expert writes the beat sheet and the timeline.', beats: 'The externalization expert writes the visual treatment.',
   treatment: 'The council reviews the assembled plan as a whole.', plan: 'The dialogue expert writes the screenplay.', screenplay: 'The visual expert finishes the lookbook, wardrobe, movement notes and continuity sheets.', design: 'The app checks the documents against each other, and the Editor Guide is written.', guide: 'Read everything, then export.',
 };
-const nameOfWork = (k: HandoffRecord['artifact']) => (IN_CHAIN.includes(k) ? AGENTS.find((a) => a.key === EXPERT[k])!.makes : ARTIFACT_LABEL[k as ArtifactKey]);
+const nameOfWork = (k: HandoffRecord['artifact']) => (IN_CHAIN.includes(k) ? AGENTS.find((a) => a.key === RESPONSIBLE[k])!.makes : ARTIFACT_LABEL[k as ArtifactKey]);
 
 /** Writes down how a review ended, from the records themselves. The same end is not written down twice. */
 export function recordHandoff(p: Project, k: HandoffRecord['artifact'], outcome: HandoffRecord['outcome']): void {
@@ -176,11 +175,12 @@ export function recordHandoff(p: Project, k: HandoffRecord['artifact'], outcome:
   const line = (i: (typeof mine)[number]) => `${i.id} ${i.title}`;
   const items = k === 'screenplay' ? [] : ADAPTERS[k].items(p);
   const scenes = k === 'screenplay' ? p.approvedPlan?.scenes ?? [] : ['beats', 'treatment', 'plan', 'design', 'guide'].includes(k) ? p.plan?.scenes ?? [] : [];
-  const expert = EXPERT[k];
+  const expert = RESPONSIBLE[k];
+  const given = c.revision ? (k === 'screenplay' ? p.agents.reviews : p.agents.artifactReviews.filter((r) => r.artifact === k)).filter((r) => r.revision === c.revision && !r.superseded) : [];
   p.handoffs.records.push({
     id: p.nextId('HO'), at: now(), artifact: k, title: nameOfWork(k), position: IN_CHAIN.includes(k) ? positionOf(expert) : null, expert, revision: c.revision, outcome, label: c.label, scope: scopeNote(p) ?? 'The whole book.',
     sources: uniq(items.length ? items.flatMap((i) => i.pids) : scenes.flatMap((s) => s.refs.map((r) => r.pid))), inputs: MADE_OF[k].filter((x) => x === 'screenplay' || ADAPTERS[x].exists(p)).map((x) => { const s = state(x); return { artifact: x, revision: s.revision, label: s.label }; }),
-    ...(c.revision ? { votes: votesOf(c) } : {}), findings: revised.map(line), decisions: p.agents.questions.filter((q) => q.stage === (k === 'screenplay' ? 'review' : k) && q.answer).map((q) => `${q.id} ${q.answer!.text}`),
+    ...(c.revision ? { votes: votesOf(c) } : {}), ...(given.length ? { outcomes: AGENTS.flatMap((a) => given.filter((r) => r.agent === a.key).slice(-1).map((r) => ({ agent: r.agent, decision: r.decision, ...(r.checked ? { checked: r.checked } : {}) }))) } : {}), findings: revised.map(line), decisions: p.agents.questions.filter((q) => q.stage === (k === 'screenplay' ? 'review' : k) && q.answer).map((q) => `${q.id} ${q.answer!.text}`),
     reservations: mine.filter((i) => i.status === 'reserved' || (i.status === 'open' && !serious(i))).map(line), blockers: outcome === 'approved' ? [] : [...c.why, ...mine.filter((i) => unsettled(i) && blocking(i)).map(line)],
     affected: { scenes: scenes.map((s) => s.id), characters: ['design', 'guide'].includes(k) ? (p.design?.characters ?? []).filter((x) => !x.absent).map((x) => x.id) : uniq(scenes.flatMap((s) => s.characters)), outfits: ['design', 'guide'].includes(k) ? (p.design?.outfits ?? []).map((o) => o.id) : [] },
     next: outcome === 'approved' || outcome === 'override' ? NEXT[k] : outcome === 'inspect' ? 'You opened the later stages to look at them. The agents still have to review this.' : 'It is not passed on until this is settled.', policy: POLICY.version, roles: ROLES_VERSION, ...(of ? { of } : {}),

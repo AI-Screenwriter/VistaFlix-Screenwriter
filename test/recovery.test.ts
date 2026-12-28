@@ -260,7 +260,7 @@ describe('approvals belong to a revision', () => {
 });
 
 describe('the shared ledger', () => {
-  const say = (r: Seen, who: AgentKey, rev: string, issues: object[], stands = false) => (roleOf(r) === who && revisionIn(r) === rev ? { ...approval(r), decision: 'revision', issues, ...(stands ? { earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Not solved.' })) } : {}) } : null);
+  const say = (r: Seen, who: AgentKey, rev: string, issues: object[], stands = false) => (roleOf(r) === who && revisionIn(r) === rev ? { ...approval(r), decision: who === 'dialogue' ? 'revision' : 'supports', issues, ...(stands ? { earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Not solved.' })) } : {}) } : null);
   const reviewing = (f: (r: Seen) => unknown): Responder => (r) => (kindOf(r) === 'agentReview' ? f(r) ?? approval(r) : mechanical(r));
   const edit = async (app: App, id: string, scene: string, text: string) => {
     const d = app.snapshot(id).drafts.find((y) => y.sceneId === scene)!;
@@ -272,7 +272,7 @@ describe('the shared ledger', () => {
     const { app, id, s } = await drafted(reviewing((r) => {
       const v1 = say(r, 'story', 'V001', [issue(firstScene(r))]) ?? say(r, 'tone', 'V001', [issue(firstScene(r), { title: 'The line explains itself too much' })]);
       if (v1) return v1;
-      if (roleOf(r) === 'tone' && !toneSatisfied && earlier(r).length) { toneSatisfied = true; return { ...approval(r), decision: 'revision', earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Still explains.' })) }; }
+      if (roleOf(r) === 'tone' && !toneSatisfied && earlier(r).length) { toneSatisfied = true; return { ...approval(r), decision: 'supports', earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Still explains.' })) }; }
       return null;
     }));
     const x = await run(app, id, 'agents');
@@ -300,7 +300,7 @@ describe('the shared ledger', () => {
     expect(x.agents.issues[0].status).toBe('resolved');
     expect(x.agents.issues[0].history.at(-1)).toMatchObject({ by: 'cinema', kind: 'challenge' });
     expect(x.agents.questions).toEqual([]);
-    expect(x.consensus).toMatchObject({ approved: true, against: ['cinema'], label: 'Approved by majority — 5/6' });
+    expect(x.consensus).toMatchObject({ approved: true, against: [], label: 'Approved by all six agents' });
   });
 
   it('reopens a settled matter for a passage nobody had considered, whatever was agreed before', async () => {

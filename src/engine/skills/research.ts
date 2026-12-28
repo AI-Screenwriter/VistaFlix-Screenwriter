@@ -195,7 +195,7 @@ async function develop(ctx: Ctx, d: Answer['skill'], from: ResearchRecord, by: A
   for (const k of judges) {
     const v = await ask<{ approves: boolean; note: string; conflicts_with: string[] }>(ctx, {
       stage: 'research', step, agent: k, plain: true, label: `${agentName(k)} checks ${skill.name}`, system: LAB, schema: judgeSchema, maxTokens: 4000,
-      parts: [{ text: `You are the ${agentName(k)}.\n${block('method', `${skill.name}. ${text}`)}\n${block('evidence', sources.map((s) => `${s.publisher}, "${s.title}": "${s.quote}"`).join('\n'))}\n${block('active_methods', active.map((s) => `${s.id} ${s.name}. ${s.text}`).join('\n'))}\nApprove it only if the evidence supports it, it is not stated more widely than the evidence allows, and it does not contradict an active method.` }],
+      parts: [{ text: `You are the ${agentName(k)}.\n${block('method', `${skill.name}. ${text}`)}\n${block('evidence', sources.map((s) => `${s.publisher}, "${s.title}": "${s.quote}"`).join('\n'))}\n${block('active_methods', active.map((s) => `${s.id} ${s.name}. ${s.text}`).join('\n'))}\nApprove it only if the evidence supports it, it is not stated more widely than the evidence allows, and it does not contradict an active method. If it lies outside your field and you find no conflict with yours, approve it. Do not refuse it over a preference.` }],
       check: (x) => x.conflicts_with.filter((c) => !active.some((s) => s.id === c)).map((c) => `${c} is not an active method.`),
     });
     reviews.push({ agent: k, approves: v.approves, note: v.note });

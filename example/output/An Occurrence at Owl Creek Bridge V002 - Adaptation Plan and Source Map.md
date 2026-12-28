@@ -1,6 +1,6 @@
 # Adaptation Plan and Source Map
 
-An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 17 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
 
 **Status:** Approved, version 1
 

@@ -1,5 +1,5 @@
-import type { AgentIssue, AgentKey, Ballot, Requirement, Settled } from './types';
-import { AGENTS, agentShort, serious, unsettled } from './agents';
+import type { AgentIssue, AgentKey, AreaKey, ArtifactKey, Ballot, Requirement, Settled } from './types';
+import { AGENTS, agentName, AREAS, agentShort, serious, unsettled } from './agents';
 
 /**
  * The one rule for every approval: six recorded outcomes for the same revision, at least four of them
@@ -17,7 +17,7 @@ export const REQUIREMENTS: { key: Requirement; label: string }[] = [
   { key: 'format', label: 'Screenplay format and completeness' }, { key: 'preference', label: 'A creative preference' },
 ];
 /** What each answer means. The first three count as a yes. */
-export const BALLOTS = 'approved: you would stand behind this exact revision. acceptable: it is sound within your expertise, whatever you might have preferred. supports: your field is hardly touched, you looked for a conflict with it and found none, and you support the specialist responsible. revision: something has to change first';
+export const BALLOTS = 'approved: you would stand behind this exact revision. acceptable: it is sound within your expertise, with a reservation you put on record. supports: another specialist is responsible, you checked it against your own field and found no conflict, so you approve in support of that specialist, whatever you might have preferred. revision: you found a specific problem in your own field that you can show, and it has to change first';
 export const REQUIREMENT = `What the concern touches. ${REQUIREMENTS.map((r) => r.key).join(', ')}. Use preference for anything another good writer could decide differently`;
 export const requirementLabel = (k: Requirement) => REQUIREMENTS.find((r) => r.key === k)!.label;
 
@@ -30,6 +30,34 @@ export const proven = (i: Pick<AgentIssue, 'refs' | 'evidence'>) => i.refs.some(
  */
 export const blocking = (i: Pick<AgentIssue, 'severity' | 'status' | 'requirement' | 'refs' | 'evidence'>) =>
   serious(i) && unsettled(i) && (!i.requirement || (i.requirement !== 'preference' && proven(i)));
+
+/** The specialist whose field a piece of work belongs to. That agent leads the decision on it. */
+export const RESPONSIBLE: Record<ArtifactKey | 'screenplay', AgentKey> = { reading: 'story', bible: 'story', mandate: 'tone', outline: 'story', beats: 'structure', treatment: 'cinema', plan: 'structure', screenplay: 'dialogue', design: 'design', guide: 'cinema' };
+
+/** What an agent rests its answer on: a new issue, or one of its earlier issues that still stands. */
+export interface Ground { title: string; area: AreaKey; requirement?: Requirement; /** It quotes the book, the work or the user's words. */ shown: boolean; /** A new critical or major issue. */ conflict?: boolean }
+
+/** Whether a point lies in the agent's own field. The responsible specialist answers for the whole of the work. */
+export const inField = (agent: AgentKey, lead: AgentKey, area: AreaKey) => agent === lead || AREAS.find((a) => a.key === area)?.lead === agent;
+
+/**
+ * Whether an answer keeps to the rule of deference: an agent supports the responsible specialist unless its own
+ * review found a specific problem, with evidence, in its own field. A defect it can prove in another field is still
+ * raised, and blocks until it is settled, but it is no reason for a no. The app asks again. It never turns a no
+ * into a yes.
+ */
+export function deference(agent: AgentKey, lead: AgentKey, decision: Ballot, grounds: Ground[]): string[] {
+  const counts = (g: Ground) => inField(agent, lead, g.area) && (!g.requirement || (g.requirement !== 'preference' && g.shown));
+  if (decision === 'supports') {
+    if (agent === lead) return ['You are the responsible specialist for this, so you cannot answer supports. Answer approved, acceptable or revision.'];
+    const against = grounds.filter((g) => g.conflict && counts(g));
+    return against.length ? [`You answer supports, which means that you found no conflict in your field, but you raise "${against[0].title}" there as a serious problem. Answer revision, or lower the issue.`] : [];
+  }
+  if (decision !== 'revision' || agent === lead || !grounds.length || grounds.some(counts)) return [];
+  return [`${agentName(lead)} is responsible for this, and nothing you name is a problem in your own field that you can show: ${grounds.map((g) => `"${g.title}"`).join(', ')}. If there is one, quote what proves it. If not, answer supports. Keep a preference as a note. Keep a defect that you can prove in another field as an issue: it goes to the specialist for it and stays in the way until it is settled, whatever you answer.`];
+}
+/** Written beside an objection that stayed after the app had asked for its ground. */
+export const DISSENT = 'The agent named no problem in its own field that it could show, and kept its objection when asked. The no is recorded as dissent. It holds nothing up by itself. A defect that is proven stays open whoever voted for the work.';
 
 export interface Vote { agent: AgentKey; decision?: Ballot; policy?: number }
 export interface Tally { affirmative: AgentKey[]; against: AgentKey[]; missing: AgentKey[]; /** Objections given under the rule of unanimity. They are heard again before a majority can count. */ earlier: AgentKey[]; carried: boolean; why: string[] }

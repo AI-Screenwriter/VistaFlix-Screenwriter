@@ -20,6 +20,16 @@ A revision is approved when
 2. at least four are affirmative: `approved`, `acceptable` (sound within my expertise) or `supports` (no conflict found, I support the specialist), and
 3. no blocking issue is open, and the app's own checks of coverage, quotations and locks find nothing.
 
+### Deference
+
+`RESPONSIBLE` names the specialist who leads each piece of work, and every agent is told who that is. `deference()` holds each answer against one rule: **an agent supports the responsible specialist unless its own review finds a specific problem, with evidence, in its own field.** `AREAS` says which field belongs to whom.
+
+- `supports` is recorded as "Approve — supporting the responsible specialist; no conflict found within my expertise.", with the specialist's name and what the agent checked. An answer without that check is sent back.
+- A no that rests on a preference, on something the agent cannot show, or on another field is sent back with the reason. If the agent insists, the no stays on record as dissent. The app never turns a no into a yes.
+- A defect that an agent proves in another field is raised as an issue beside its support. It goes to the specialist for that field and blocks until it is settled.
+
+### What blocks
+
 An issue blocks when it is critical or major, names a requirement other than `preference`, and rests on at least one quotation that the app found. An objection without evidence is sent back once with a request for it, and then kept as a reservation. A missing, failed or late answer is not a yes, and the threshold never goes down. An answer counts only for the revision and policy version it was given for.
 
 These four things are stored apart: whether something is made, how its review stands, whether it is approved, and whether a job is running. "Generated, review pending" is a normal state.

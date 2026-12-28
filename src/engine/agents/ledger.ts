@@ -1,6 +1,6 @@
-import type { AgentIssue, AgentKey, AgentQuestion, AreaKey, ArtifactKey, Council, LedgerEntry, ReopenGround, Requirement, SourceRef } from '../../shared/types';
-import { agentName, agentShort, GROUND_LABEL, ISSUE_STATUS_LABEL, raisedBy, serious, unsettled } from '../../shared/agents';
-import { blocking, proven } from '../../shared/approval';
+import type { AgentIssue, AgentKey, AgentQuestion, AreaKey, ArtifactKey, Ballot, Council, LedgerEntry, ReopenGround, Requirement, ReviewTerms, SourceRef } from '../../shared/types';
+import { agentName, agentShort, AREAS, GROUND_LABEL, ISSUE_STATUS_LABEL, raisedBy, serious, unsettled } from '../../shared/agents';
+import { blocking, deference, DISSENT, proven } from '../../shared/approval';
 import { ARTIFACT_LABEL } from '../../shared/labels';
 import { block } from '../ai/prompts';
 import type { Project } from '../project';
@@ -79,6 +79,22 @@ export interface Raised {
 export const SETTLED: AgentIssue['status'][] = ['resolved', 'withdrawn', 'set-aside', 'later', 'reserved'];
 export const LEDGER_FAULT = 'Ledger: ';
 export const EVIDENCE_FAULT = 'Evidence: ';
+const DEFERENCE_FAULT = 'Deference: ';
+export const NOT_CHECKED = 'Say under own_field what you compared with your own field. An answer counts only after a real check.';
+/** Faults an answer may keep after it has been asked to put them right. What they concern then holds nothing up. */
+export const bearable = (x: string) => [LEDGER_FAULT, EVIDENCE_FAULT, DEFERENCE_FAULT].some((f) => x.startsWith(f));
+
+/** Tells an agent who leads the decision, so that it knows whether it is judging its own field or another's. */
+export const leadLine = (me: AgentKey, lead: AgentKey) => (me === lead
+  ? 'You are the responsible specialist for this work and lead the decision on it.'
+  : `The responsible specialist for this work is the ${agentName(lead)}. Your own responsibilities are those of your role${AREAS.some((a) => a.lead === me) ? `, and on the checklist: ${AREAS.filter((a) => a.lead === me).map((a) => a.key).join(', ')}` : ''}.`);
+/** Holds an answer against the rule of deference, with its new issues and the earlier ones it says still stand. */
+export const deferenceFaults = (me: AgentKey, lead: AgentKey, decision: Ballot, standing: AgentIssue[], fresh: Raised[]) => deference(me, lead, decision, [
+  ...standing.map((i) => ({ title: i.title, area: i.area, requirement: i.requirement, shown: proven(i) })),
+  ...fresh.map((x) => ({ title: x.title, area: x.area, requirement: x.requirement, shown: x.source.length + x.quotes.length > 0, conflict: serious(x) })),
+]).map((t) => DEFERENCE_FAULT + t);
+/** What is written down about how an answer was given. */
+export const howGiven = (lead: AgentKey, decision: Ballot, checked: string, faults: string[]): Pick<ReviewTerms, 'checked' | 'supporting' | 'dissent'> => ({ checked, ...(decision === 'supports' ? { supporting: lead } : {}), ...(faults.length && decision === 'revision' ? { dissent: DISSENT } : {}) });
 
 /**
  * What is missing before an objection can hold anything up. The agent is asked to supply it. If it cannot, its

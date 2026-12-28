@@ -1,5 +1,5 @@
 import type { HandoffPoint, SourceRef } from '../../shared/types';
-import { agentName, agentShort } from '../../shared/agents';
+import { agentName, agentShort, DECISION_LABEL } from '../../shared/agents';
 import { ARTIFACT_LABEL, BEAT_ROLE, KIND_OF_DECISION, LOOKBOOK_KIND, MANDATE_POINTS, ORIGIN_LABEL, OUTLINE_POINTS } from '../../shared/labels';
 import { ADAPTERS } from '../agents/artifacts';
 import { councilOf } from '../agents/council';
@@ -85,6 +85,7 @@ export function recordBlocks(P: Project): Block[] {
     h2(`${r.id}  ${r.position ? `${r.position}. ` : ''}${r.title}`), ...p('Status', `${r.label}. ${r.revision ?? 'No revision'}, ${agentName(r.expert)}, ${r.at.slice(0, 16).replace('T', ' ')} UTC`), ...p('Scope', r.scope),
     ...p('Made from', r.inputs.map((x) => `${x.artifact === 'screenplay' ? 'Screenplay' : ARTIFACT_LABEL[x.artifact]} ${x.revision ?? ''} (${x.label})`).join('; ')),
     ...(r.votes ? p('Votes', `For: ${r.votes.for.map(agentShort).join(', ') || 'nobody'}. Against: ${r.votes.against.map(agentShort).join(', ') || 'nobody'}.`) : []),
+    ...(r.outcomes ?? []).flatMap((x) => p(agentShort(x.agent), `${DECISION_LABEL[x.decision]}${/\.$/.test(DECISION_LABEL[x.decision]) ? '' : '.'}${x.checked ? ` Checked: ${x.checked}` : ''}`)),
     ...r.findings.flatMap((x) => p('Finding', x)), ...r.decisions.flatMap((x) => p('Your decision', x)), ...r.reservations.flatMap((x) => p('Reservation', x)), ...r.blockers.flatMap((x) => p('In the way', x)),
     ...p('Scenes', r.affected.scenes.join(', ')), ...p('People', r.affected.characters.join(', ')), ...p('Outfits', r.affected.outfits.join(', ')), ...p('Passages', r.sources.join(', ')), ...p('Next', r.next),
   ]);

@@ -1,5 +1,5 @@
 import type { CharacterDesign, DesignDetail, GuideSection, Outfit, SourceRef } from '../../shared/types';
-import { AGENTS, agentName } from '../../shared/agents';
+import { AGENTS, agentName, DECISION_LABEL } from '../../shared/agents';
 import { ARTIFACT_LABEL, GUIDE_TERMS, HEARD_LABEL, ORIGIN_LABEL, TECHNIQUE_DECISION, TECHNIQUES, TREATMENT_LABEL } from '../../shared/labels';
 import { ADAPTERS } from '../agents/artifacts';
 import { councilOf } from '../agents/council';
@@ -181,7 +181,7 @@ export function councilHistory(P: Project): Block[] {
     const rs = a.artifactReviews.filter((r) => r.revision === v.id);
     if (!rs.length) continue;
     out.push(h2(`${ARTIFACT_LABEL[A.key]}, ${v.id}. ${v.why}`));
-    for (const r of rs) out.push({ t: 'p', label: `${agentName(r.agent)}, ${r.decision === 'approved' ? 'approved' : 'revision required'}${r.superseded ? ', replaced later' : ''}`, text: `${r.summary}${r.overruled ? ` ${r.overruled}` : ''}` }, ...r.verdicts.filter((x) => !x.agrees).map((x) => li(`${x.item}: ${x.note}`)), ...r.checks.filter((x) => !x.holds).map((x) => li(`Does not hold: ${x.note}`)));
+    for (const r of rs) out.push({ t: 'p', label: `${agentName(r.agent)}, ${DECISION_LABEL[r.decision]}${r.superseded ? ', replaced later' : ''}`, text: `${r.summary}${r.overruled ? ` ${r.overruled}` : ''}` }, ...r.verdicts.filter((x) => !x.agrees).map((x) => li(`${x.item}: ${x.note}`)), ...r.checks.filter((x) => !x.holds).map((x) => li(`Does not hold: ${x.note}`)));
   }
   if (P.research.length) out.push(h1('Research'));
   for (const r of P.research) out.push(h2(`${r.id}  ${r.question}`), ...r.findings.flatMap((f) => [{ t: 'p', label: f.kind === 'fact' ? 'Fact' : 'Advice', text: f.statement } as Block, ...f.sources.map((s) => li(`${s.title}, ${s.publisher}. ${s.url} (opened ${s.accessed.slice(0, 10)}). "${s.quote}"${s.verified ? '' : ' (not found word for word on the page)'}`))]), ...p('Not answered', r.status === 'answered' ? '' : r.why ?? 'No answer was found.'), ...p('Limits', r.limits));

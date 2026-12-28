@@ -166,7 +166,7 @@ function agents(P: Project): Block[] {
     if (!rs.length) continue;
     out.push(h1(`${v.id}. ${v.why}`));
     for (const r of rs) {
-      out.push(h2(`${agentName(r.agent)}: ${DECISION_LABEL[r.decision]}`), { t: 'p', text: r.summary }, ...p('Not counted', r.superseded ?? ''), ...p('Corrected by the app', r.overruled ?? ''), ...p('Judged again', r.scope ? `${r.scope.scenes.join(', ')}. The judgment of ${r.scope.kept.join(', ')} was kept from ${r.scope.base}, because nothing in or behind them had changed.` : ''));
+      out.push(h2(`${agentName(r.agent)}: ${DECISION_LABEL[r.decision]}`), { t: 'p', text: r.summary }, ...p('Checked against its own field', r.checked ?? ''), ...p('Dissent', r.dissent ?? ''), ...p('Not counted', r.superseded ?? ''), ...p('Corrected by the app', r.overruled ?? ''), ...p('Judged again', r.scope ? `${r.scope.scenes.join(', ')}. The judgment of ${r.scope.kept.join(', ')} was kept from ${r.scope.base}, because nothing in or behind them had changed.` : ''));
       out.push(...r.areas.map((x): Block => ({ t: 'li', text: `${areaLabel(x.area)}: ${x.works ? 'works' : 'does not work yet'}. ${x.note}${x.from ? ` Kept from ${x.from}.` : ''}` })));
       out.push(...p('Raised', r.issues.map((x) => `${x} ${a.issues.find((y) => y.id === x)?.title ?? ''}`).join('; ')));
     }

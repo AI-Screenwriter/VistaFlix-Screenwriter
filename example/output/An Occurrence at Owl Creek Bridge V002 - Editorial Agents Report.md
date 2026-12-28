@@ -1,6 +1,6 @@
 # Editorial Agents Report
 
-An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 17 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
 
 ## Agreement
 
@@ -19,6 +19,7 @@ Approved by all six agents: V002. Each of the six reviewed it separately. The ap
 
 ## Still open
 
+- A001, minor, Dialogue, Character Voice and Subtext Editor, : He should half say why he did not serve. Without a word about it, some viewers will take him for a man who avoided the war. I would give him a half-line.
 - A005, minor, Point of View, Tone and Emotional Fidelity Director, SC003, SC004: The brand spends SC004 early. By the time he opens the jacket we have been told who he is.
 - A006, note, Core Story and Adaptation Strategist, SC003: Why he is not in uniform. The book says that something kept him out of the army and that it galled him. The scene gives only the envy.
 - A007, note, Structure, Pacing and Continuity Architect, SC005: The light jumps from dawn to day. The plank tips at dawn and he falls into daylight.
@@ -32,7 +33,7 @@ _Every issue once, with what was tried, how it was settled and why. All six agen
 
 ### A001  He should half say why he did not serve
 
-**Status:** Major. Recorded as a reservation. Raised by Dialogue, Character Voice and Subtext Editor on OR001
+**Status:** Minor. Open. Raised by Dialogue, Character Voice and Subtext Editor on OR001
 
 **Problem:** Without a word about it, some viewers will take him for a man who avoided the war. I would give him a half-line.
 
@@ -41,8 +42,6 @@ _Every issue once, with what was tried, how it was settled and why. All six agen
 **Effect:** He may be judged for something the book does not hold against him.
 
 **Suggested correction:** Let him begin the sentence at the gate and drop it.
-
-**Settled:** On OR001 by the app. 5 of 6 approved OR001 with this on record. It is a creative preference.
 
 - OR001. Dialogue, Character Voice and Subtext Editor, raised: Raised on OR001.
 ### A002  The sound of the rope gives the ending away
@@ -232,6 +231,8 @@ _Every issue once, with what was tried, how it was settled and why. All six agen
 
 The unease is back on the road, and nobody on screen notices it. That is the book. My reservation about the brand stays on record and is not a reason to hold the script.
 
+**Checked against its own field:** Faithful in effect where it departs in event.
+
 **Judged again:** SC003, SC004, SC009. The judgment of SC001, SC002, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
 - Source interpretation and fidelity: works. Faithful in effect where it departs in event.
@@ -248,6 +249,8 @@ The unease is back on the road, and nobody on screen notices it. That is the boo
 ### Core Story and Adaptation Strategist: Approved
 
 The silence on the road helps the spine. He no longer pleads for us to be on his side, so we choose it. My one reservation about the uniform stays.
+
+**Checked against its own field:** Unchanged, and sound.
 
 **Judged again:** SC003, SC009. The judgment of SC001, SC002, SC004, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
@@ -266,6 +269,8 @@ The silence on the road helps the spine. He no longer pleads for us to be on his
 
 The change is contained. The homecoming does not refer to the lost speech, the watch still leads from the bridge to the road to the gate, and the length is unaffected.
 
+**Checked against its own field:** No event was lost with the speech.
+
 **Judged again:** SC005, SC009. The judgment of SC001, SC002, SC003, SC004, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
 - Source interpretation and fidelity: works. No event was lost with the speech.
@@ -283,6 +288,8 @@ The change is contained. The homecoming does not refer to the lost speech, the w
 
 The road now does it alone: a collar that will not close, shoes without sound, stars in the wrong places. I would shoot this.
 
+**Checked against its own field:** The images are the book's.
+
 **Judged again:** SC009. The judgment of SC001, SC002, SC003, SC004, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
 - Source interpretation and fidelity: works. The images are the book's.
@@ -299,6 +306,8 @@ The road now does it alone: a collar that will not close, shoes without sound, s
 ### Dialogue, Character Voice and Subtext Editor: Approved
 
 He says nothing on the road, which is the best line he has. "I'm late" is a little neat, and I would let the actor decide on the day.
+
+**Checked against its own field:** The book's lines survive.
 
 **Judged again:** SC009. The judgment of SC001, SC002, SC003, SC004, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
@@ -319,6 +328,8 @@ He says nothing on the road, which is the best line he has. "I'm late" is a litt
 
 The shoes are the same shoes now, so the only strange thing about his feet is that they make no sound. The coat that is whole again in SC010 is a clue on purpose, and I have it on record as one.
 
+**Checked against its own field:** As in the book, where the book speaks.
+
 **Judged again:** SC009. The judgment of SC001, SC002, SC003, SC004, SC005, SC006, SC007, SC008, SC010, SC011 was kept from V001, because nothing in or behind them had changed.
 
 - Source interpretation and fidelity: works. As in the book, where the book speaks.
@@ -338,6 +349,8 @@ The shoes are the same shoes now, so the only strange thing about his feet is th
 
 We want him to get away, and that is the achievement. The clues are fair. I still think the gate shows its hand a little early, but that was decided, and it is well carried out.
 
+**Checked against its own field:** The irony of the narrator lives in the soldiers' manners.
+
 - Source interpretation and fidelity: works. The irony of the narrator lives in the soldiers' manners.
 - Character motivation: works. He is likable and wrong, both at once.
 - Cause and effect: works. Joy leads him on as vanity did before.
@@ -354,6 +367,8 @@ We want him to get away, and that is the achievement. The clues are fair. I stil
 ### Core Story and Adaptation Strategist: Approved
 
 The chain from vanity to noose is clear and nobody states it. What is lost is his shame at not serving, which rests on one look at a uniform.
+
+**Checked against its own field:** Every book scene is accounted for. The history told by the narrator is the one real cut.
 
 - Source interpretation and fidelity: works. Every book scene is accounted for. The history told by the narrator is the one real cut.
 - Character motivation: works. He wants distinction, then life, then home. Each can be seen.
@@ -372,6 +387,8 @@ The chain from vanity to noose is clear and nobody states it. What is lost is hi
 
 The cut on the plank holds the whole film up, and it holds. Setups are paid in the order they are planted. I have one caution for the crew.
 
+**Checked against its own field:** The combined scenes keep the events of both halves.
+
 - Source interpretation and fidelity: works. The combined scenes keep the events of both halves.
 - Character motivation: works. Each act follows from the one before it.
 - Cause and effect: works. Hint, notice, hanging. The gap between them is the book's own.
@@ -385,9 +402,11 @@ The cut on the plank holds the whole film up, and it holds. Setups are paid in t
 - Appearance, wardrobe and visual continuity: works. Coat, neck and hand can be followed through the escape.
 **Raised:** A007 The light jumps from dawn to day
 
-### Cinematic Storytelling and Externalization Specialist: Revision required
+### Cinematic Storytelling and Externalization Specialist: Approve — supporting the responsible specialist; no conflict found within my expertise.
 
 It trusts the picture almost everywhere. Then, on the night road, it stops trusting it.
+
+**Checked against its own field:** The images come from the page: gnats, spider, metal, stars.
 
 - Source interpretation and fidelity: works. The images come from the page: gnats, spider, metal, stars.
 - Character motivation: works. His wish is a glance, and it reads.
@@ -406,6 +425,12 @@ It trusts the picture almost everywhere. Then, on the night road, it stops trust
 
 The gate is very good. Farquhar enjoys his own phrases and the Soldier lets him. The only false speech in the script is made to nobody.
 
+**Checked against its own field:** The lines that matter are the book's own.
+
+**Dissent:** The agent named no problem in its own field that it could show, and kept its objection when asked. The no is recorded as dissent. It holds nothing up by itself. A defect that is proven stays open whoever voted for the work.
+
+**Corrected by the app:** The agent answered "supports", but its own A003 is not settled, so the app does not count it.
+
 - Source interpretation and fidelity: works. The lines that matter are the book's own.
 - Character motivation: does not work yet. A man who will not admit fear would not list his hopes aloud.
 - Cause and effect: works. Isom says exactly as much as is safe for him, and it is enough.
@@ -422,6 +447,8 @@ The gate is very good. Farquhar enjoys his own phrases and the Soldier lets him.
 ### Character Design, Costume and Visual Continuity Director: Revision required
 
 Clothes and make-up tell the truth a little before the story does. One thing is simply a mistake: he is hanged in polished shoes and walks the road in boots.
+
+**Checked against its own field:** His looks are the book's.
 
 - Source interpretation and fidelity: works. His looks are the book's.
 - Character motivation: works. He dresses for the man he hopes to be.
@@ -576,203 +603,203 @@ The book describes one face, one coat and almost nothing else. Two things matter
 
 ### Interpretation, IR001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** What he believes and what is true are kept apart throughout. That is the thing most likely to go wrong, and it has not.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** What he believes and what is true are kept apart throughout. That is the thing most likely to go wrong, and it has not.
 
-**Core Story and Adaptation Strategist, approved:** The readings add up to one man who is flattered to death twice. The open question about the scout is left open, which is right.
+**Core Story and Adaptation Strategist, Approved:** The readings add up to one man who is flattered to death twice. The open question about the scout is left open, which is right.
 
-**Structure, Pacing and Continuity Architect, approved:** The wish in the second part and the order of the escape match step by step. That is the hinge of any plan.
+**Structure, Pacing and Continuity Architect, Approved:** The wish in the second part and the order of the escape match step by step. That is the hinge of any plan.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** Nearly all of these readings already have a form that can be seen or heard. I would not add to them.
+**Cinematic Storytelling and Externalization Specialist, Approved:** Nearly all of these readings already have a form that can be seen or heard. I would not add to them.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** The jokes are read as jokes. The "student of hanging" is recorded as something he says about himself, not as a fact about him.
+**Dialogue, Character Voice and Subtext Editor, Approved:** The jokes are read as jokes. The "student of hanging" is recorded as something he says about himself, not as a fact about him.
 
-**Character Design, Costume and Visual Continuity Director, approved:** The signs of hanging on his body are recorded as such. They will have to be followed scene by scene.
+**Character Design, Costume and Visual Continuity Director, Approved:** The signs of hanging on his body are recorded as such. They will have to be followed scene by scene.
 
 ### Story bible, BR002. After a change
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** It keeps hold of the discomfort: we want him to live, and the book will not let us forget what he is.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** It keeps hold of the discomfort: we want him to live, and the book will not let us forget what he is.
 
-**Core Story and Adaptation Strategist, approved:** It would let me rebuild the story without the book. The gap between the gate and the hanging is named as a gap.
+**Core Story and Adaptation Strategist, Approved:** It would let me rebuild the story without the book. The gap between the gate and the hanging is named as a gap.
 
-**Structure, Pacing and Continuity Architect, approved:** Every secret has its reveal and its planting. The order of telling is kept apart from the order of events.
+**Structure, Pacing and Continuity Architect, Approved:** Every secret has its reveal and its planting. The order of telling is kept apart from the order of events.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** Places and objects are tied to what they do. The watch is the most useful entry here.
+**Cinematic Storytelling and Externalization Specialist, Approved:** Places and objects are tied to what they do. The watch is the most useful entry here.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** The voices can be told apart from the entries alone. The posted order is rightly recorded as something we hear from the soldier.
+**Dialogue, Character Voice and Subtext Editor, Approved:** The voices can be told apart from the entries alone. The posted order is rightly recorded as something we hear from the soldier.
 
-**Character Design, Costume and Visual Continuity Director, approved:** The book describes one face and almost nothing else. The entries say so, which leaves the rest to us as choices.
+**Character Design, Costume and Visual Continuity Director, Approved:** The book describes one face and almost nothing else. The entries say so, which leaves the rest to us as choices.
 
 ### Story bible, BR001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** It keeps hold of the discomfort: we want him to live, and the book will not let us forget what he is.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** It keeps hold of the discomfort: we want him to live, and the book will not let us forget what he is.
 
-**Core Story and Adaptation Strategist, approved:** It would let me rebuild the story without the book. The gap between the gate and the hanging is named as a gap.
+**Core Story and Adaptation Strategist, Approved:** It would let me rebuild the story without the book. The gap between the gate and the hanging is named as a gap.
 
-**Structure, Pacing and Continuity Architect, approved:** Every secret has its reveal and its planting. The order of telling is kept apart from the order of events.
+**Structure, Pacing and Continuity Architect, Approved:** Every secret has its reveal and its planting. The order of telling is kept apart from the order of events.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** Places and objects are tied to what they do. The watch is the most useful entry here.
+**Cinematic Storytelling and Externalization Specialist, Approved:** Places and objects are tied to what they do. The watch is the most useful entry here.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** The voices can be told apart from the entries alone. The posted order is rightly recorded as something we hear from the soldier.
+**Dialogue, Character Voice and Subtext Editor, Approved:** The voices can be told apart from the entries alone. The posted order is rightly recorded as something we hear from the soldier.
 
-**Character Design, Costume and Visual Continuity Director, approved:** The book describes one face and almost nothing else. The entries say so, which leaves the rest to us as choices.
+**Character Design, Costume and Visual Continuity Director, Approved:** The book describes one face and almost nothing else. The entries say so, which leaves the rest to us as choices.
 
 ### Creative mandate, MR001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** One lens, one flashback, no voice. These are rules that can be checked. The risk is the picket post, and the rule says what earns it.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** One lens, one flashback, no voice. These are rules that can be checked. The risk is the picket post, and the rule says what earns it.
 
-**Core Story and Adaptation Strategist, approved:** It protects the cause of the story, his vanity, as much as its ending.
+**Core Story and Adaptation Strategist, Approved:** It protects the cause of the story, his vanity, as much as its ending.
 
-**Structure, Pacing and Continuity Architect, approved:** The one jump in time is placed where it can carry weight.
+**Structure, Pacing and Continuity Architect, Approved:** The one jump in time is placed where it can carry weight.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** With voice-over ruled out, everything has to be seen or heard. That suits this story.
+**Cinematic Storytelling and Externalization Specialist, Approved:** With voice-over ruled out, everything has to be seen or heard. That suits this story.
 
-**Dialogue, Character Voice and Subtext Editor, revision required:** Few people speak here, and the mandate does not ask speech to explain anything. That is all my field needs.
+**Dialogue, Character Voice and Subtext Editor, Acceptable within its expertise:** Few people speak here, and the mandate does not ask speech to explain anything. That is all my field needs.
 
-**Character Design, Costume and Visual Continuity Director, revision required:** It asks little of my field yet. I looked for a conflict with period dress and found none.
+**Character Design, Costume and Visual Continuity Director, Approve — supporting the responsible specialist; no conflict found within my expertise.:** It asks little of my field yet. I looked for a conflict with period dress and found none.
 
 ### Story outline and decision register, OR001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** It keeps to the mandate. The scout stays readable both ways.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** It keeps to the mandate. The scout stays readable both ways.
 
-**Core Story and Adaptation Strategist, approved:** Every scene of the book has a decision and the spine is five steps long. The cost of the one cut is stated, and it is a real cost.
+**Core Story and Adaptation Strategist, Approved:** Every scene of the book has a decision and the spine is five steps long. The cost of the one cut is stated, and it is a real cost.
 
-**Structure, Pacing and Continuity Architect, approved:** The register keeps the book's order and takes the repeats out of the chase.
+**Structure, Pacing and Continuity Architect, Approved:** The register keeps the book's order and takes the repeats out of the chase.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** The payoffs are named as objects: a watch, a branch, a thumb.
+**Cinematic Storytelling and Externalization Specialist, Approved:** The payoffs are named as objects: a watch, a branch, a thumb.
 
-**Dialogue, Character Voice and Subtext Editor, revision required:** I would keep the half-line about having been refused. It costs two seconds and would answer a fair question about him.
+**Dialogue, Character Voice and Subtext Editor, Revision required:** I would keep the half-line about having been refused. It costs two seconds and would answer a fair question about him.
 
 - AD003: Without a word about it, some viewers will take him for a man who avoided the war. I would give him a half-line.
 - Does not hold: Without a word about it, some viewers will take him for a man who avoided the war. I would give him a half-line.
-**Character Design, Costume and Visual Continuity Director, revision required:** The wardrobe has to follow the watch, the sleeve and the neck. Nothing here stands in the way of that.
+**Character Design, Costume and Visual Continuity Director, Approve — supporting the responsible specialist; no conflict found within my expertise.:** The wardrobe has to follow the watch, the sleeve and the neck. Nothing here stands in the way of that.
 
 ### Beat sheet and timeline, SB001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** Who knows what is right in all eleven. We are ahead of him only at the picket post.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** Who knows what is right in all eleven. We are ahead of him only at the picket post.
 
-**Core Story and Adaptation Strategist, approved:** What the outline keeps is all here, and he is never made cleverer than the book makes him.
+**Core Story and Adaptation Strategist, Approved:** What the outline keeps is all here, and he is never made cleverer than the book makes him.
 
-**Structure, Pacing and Continuity Architect, approved:** Eleven scenes, one cut in time, and each scene of the escape follows from the one before it.
+**Structure, Pacing and Continuity Architect, Approved:** Eleven scenes, one cut in time, and each scene of the escape follows from the one before it.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** Every beat can be played. I can treat each of them without adding an event.
+**Cinematic Storytelling and Externalization Specialist, Approved:** Every beat can be played. I can treat each of them without adding an event.
 
-**Dialogue, Character Voice and Subtext Editor, revision required:** The gate has the room its talk needs. The rest can be nearly silent.
+**Dialogue, Character Voice and Subtext Editor, Acceptable within its expertise:** The gate has the room its talk needs. The rest can be nearly silent.
 
-**Character Design, Costume and Visual Continuity Director, approved:** Day, night and strand are clear enough to dress from.
+**Character Design, Costume and Visual Continuity Director, Approved:** Day, night and strand are clear enough to dress from.
 
 ### Visual scene treatment, TR002. Round 2, after corrections
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** The rope is no longer heard on the road. We are where he is again.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** The rope is no longer heard on the road. We are where he is again.
 
-**Core Story and Adaptation Strategist, approved:** His vanity is in it: the supposition at the gate, and the grin at the cannon.
+**Core Story and Adaptation Strategist, Approved:** His vanity is in it: the supposition at the gate, and the grin at the cannon.
 
-**Structure, Pacing and Continuity Architect, approved:** It adds no event and takes none away.
+**Structure, Pacing and Continuity Architect, Approved:** It adds no event and takes none away.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** With the talk taken away I can still follow it. The gate is the hardest, and the brand and the two faces carry it.
+**Cinematic Storytelling and Externalization Specialist, Approved:** With the talk taken away I can still follow it. The gate is the hardest, and the brand and the two faces carry it.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** It says what speech has to do and leaves the lines to me. I can work from this.
+**Dialogue, Character Voice and Subtext Editor, Approved:** It says what speech has to do and leaves the lines to me. I can work from this.
 
-**Character Design, Costume and Visual Continuity Director, approved:** It names what I have to be able to follow: neck, collar, coat, sleeve, chain.
+**Character Design, Costume and Visual Continuity Director, Approved:** It names what I have to be able to follow: neck, collar, coat, sleeve, chain.
 
 ### Visual scene treatment, TR001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, revision required:** One sound gives the ending away. On the road the rope can be heard, and then we know what he does not.
+**Point of View, Tone and Emotional Fidelity Director, Revision required:** One sound gives the ending away. On the road the rope can be heard, and then we know what he does not.
 
 - SC009: The rope is heard on the road. The approved mandate says that from the drop to the last scene we know no more than he does.
 - Does not hold: The rope is heard on the road. The approved mandate says that from the drop to the last scene we know no more than he does.
-**Core Story and Adaptation Strategist, approved:** His vanity is in it: the supposition at the gate, and the grin at the cannon.
+**Core Story and Adaptation Strategist, Approved:** His vanity is in it: the supposition at the gate, and the grin at the cannon.
 
-**Structure, Pacing and Continuity Architect, approved:** It adds no event and takes none away.
+**Structure, Pacing and Continuity Architect, Approved:** It adds no event and takes none away.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** With the talk taken away I can still follow it. The gate is the hardest, and the brand and the two faces carry it.
+**Cinematic Storytelling and Externalization Specialist, Approved:** With the talk taken away I can still follow it. The gate is the hardest, and the brand and the two faces carry it.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** It says what speech has to do and leaves the lines to me. I can work from this.
+**Dialogue, Character Voice and Subtext Editor, Approved:** It says what speech has to do and leaves the lines to me. I can work from this.
 
-**Character Design, Costume and Visual Continuity Director, approved:** It names what I have to be able to follow: neck, collar, coat, sleeve, chain.
+**Character Design, Costume and Visual Continuity Director, Approved:** It names what I have to be able to follow: neck, collar, coat, sleeve, chain.
 
 ### Adaptation plan, PR001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** I objected to someone at the gate knowing. The revised version answers me: nobody is exposed there, and the last word stays with the picket.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** I objected to someone at the gate knowing. The revised version answers me: nobody is exposed there, and the last word stays with the picket.
 
-**Core Story and Adaptation Strategist, approved:** The spine is whole. The one real invention, Isom, is named as one and pays for himself.
+**Core Story and Adaptation Strategist, Approved:** The spine is whole. The one real invention, Isom, is named as one and pays for himself.
 
-**Structure, Pacing and Continuity Architect, approved:** Three movements, one cut in time, and it is placed on the plank. The escape rises once and does not repeat itself.
+**Structure, Pacing and Continuity Architect, Approved:** Three movements, one cut in time, and it is placed on the plank. The escape rises once and does not repeat itself.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** The wish as a glance and the driftwood as a clock are what make this a film.
+**Cinematic Storytelling and Externalization Specialist, Approved:** The wish as a glance and the driftwood as a clock are what make this a film.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** The gate keeps its lines. The rest is nearly silent, which suits soldiers.
+**Dialogue, Character Voice and Subtext Editor, Approved:** The gate keeps its lines. The rest is nearly silent, which suits soldiers.
 
-**Character Design, Costume and Visual Continuity Director, approved:** Everything asked of clothes and make-up can be done. The neck and the coat need a careful record through the escape.
+**Character Design, Costume and Visual Continuity Director, Approved:** Everything asked of clothes and make-up can be done. The neck and the coat need a careful record through the escape.
 
 ### Character design and wardrobe, DR002. Round 2, after corrections
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** The jacket is closed now and he is a tired horseman again. The reveal is back where it belongs.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** The jacket is closed now and he is a tired horseman again. The reveal is back where it belongs.
 
-**Core Story and Adaptation Strategist, approved:** Each of them looks like the part they play in his story, and he looks like the part he would like to play.
+**Core Story and Adaptation Strategist, Approved:** Each of them looks like the part they play in his story, and he looks like the part he would like to play.
 
-**Structure, Pacing and Continuity Architect, approved:** The marks run without a break in both strands. The coat that heals itself in SC010 is recorded as meant.
+**Structure, Pacing and Continuity Architect, Approved:** The marks run without a break in both strands. The coat that heals itself in SC010 is recorded as meant.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** The signatures can be read from a distance: folded arms, a sword held point down, a gold chain.
+**Cinematic Storytelling and Externalization Specialist, Approved:** The signatures can be read from a distance: folded arms, a sword held point down, a gold chain.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** The clothes say who has power and who has to be careful. Nobody needs a line for it.
+**Dialogue, Character Voice and Subtext Editor, Approved:** The clothes say who has power and who has to be careful. Nobody needs a line for it.
 
-**Character Design, Costume and Visual Continuity Director, approved:** The book gives us Farquhar and little more. The other designs are choices, made to be told apart and to last through the film.
+**Character Design, Costume and Visual Continuity Director, Approved:** The book gives us Farquhar and little more. The other designs are choices, made to be told apart and to last through the film.
 
 ### Character design and wardrobe, DR001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, revision required:** The gate has a hole in it. If the blue shirt shows at the soldier's collar, the audience knows before it should.
+**Point of View, Tone and Emotional Fidelity Director, Revision required:** The gate has a hole in it. If the blue shirt shows at the soldier's collar, the audience knows before it should.
 
 - Does not hold: With the jacket open, his Federal shirt can be seen at the gate. The book tells us who he is only after he has ridden off.
-**Core Story and Adaptation Strategist, approved:** Each of them looks like the part they play in his story, and he looks like the part he would like to play.
+**Core Story and Adaptation Strategist, Approved:** Each of them looks like the part they play in his story, and he looks like the part he would like to play.
 
-**Structure, Pacing and Continuity Architect, approved:** The marks run without a break in both strands. The coat that heals itself in SC010 is recorded as meant.
+**Structure, Pacing and Continuity Architect, Approved:** The marks run without a break in both strands. The coat that heals itself in SC010 is recorded as meant.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** The signatures can be read from a distance: folded arms, a sword held point down, a gold chain.
+**Cinematic Storytelling and Externalization Specialist, Approved:** The signatures can be read from a distance: folded arms, a sword held point down, a gold chain.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** The clothes say who has power and who has to be careful. Nobody needs a line for it.
+**Dialogue, Character Voice and Subtext Editor, Approved:** The clothes say who has power and who has to be careful. Nobody needs a line for it.
 
-**Character Design, Costume and Visual Continuity Director, approved:** The book gives us Farquhar and little more. The other designs are choices, made to be told apart and to last through the film.
+**Character Design, Costume and Visual Continuity Director, Approved:** The book gives us Farquhar and little more. The other designs are choices, made to be told apart and to last through the film.
 
 ### Editor Guide, GR002. Round 2, after corrections
 
-**Point of View, Tone and Emotional Fidelity Director, approved:** The goal of the gate scene now says that we do not know what the soldier intends, and that this is on purpose.
+**Point of View, Tone and Emotional Fidelity Director, Approved:** The goal of the gate scene now says that we do not know what the soldier intends, and that this is on purpose.
 
-**Core Story and Adaptation Strategist, approved:** Someone who has never read the script would know what each scene is for.
+**Core Story and Adaptation Strategist, Approved:** Someone who has never read the script would know what each scene is for.
 
-**Structure, Pacing and Continuity Architect, approved:** The order is clear, and so is which scenes are not real.
+**Structure, Pacing and Continuity Architect, Approved:** The order is clear, and so is which scenes are not real.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** Each step is something that can be seen or heard. I found nothing that asks an editor to interpret.
+**Cinematic Storytelling and Externalization Specialist, Approved:** Each step is something that can be seen or heard. I found nothing that asks an editor to interpret.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** The delivery notes explain what is under the lines and leave it under them.
+**Dialogue, Character Voice and Subtext Editor, Approved:** The delivery notes explain what is under the lines and leave it under them.
 
-**Character Design, Costume and Visual Continuity Director, approved:** Outfits and marks are named the same way in every scene.
+**Character Design, Costume and Visual Continuity Director, Approved:** Outfits and marks are named the same way in every scene.
 
 ### Editor Guide, GR001. First version
 
-**Point of View, Tone and Emotional Fidelity Director, revision required:** Most of it keeps the unease in plain words. One goal does not: it decides something the film leaves open.
+**Point of View, Tone and Emotional Fidelity Director, Revision required:** Most of it keeps the unease in plain words. One goal does not: it decides something the film leaves open.
 
 - EG-SC003: The goal says that he sets a trap. The scene leaves that open, and you asked for it to stay open.
 - Does not hold: The goal says that he sets a trap. The scene leaves that open, and you asked for it to stay open.
-**Core Story and Adaptation Strategist, approved:** Someone who has never read the script would know what each scene is for.
+**Core Story and Adaptation Strategist, Approved:** Someone who has never read the script would know what each scene is for.
 
-**Structure, Pacing and Continuity Architect, approved:** The order is clear, and so is which scenes are not real.
+**Structure, Pacing and Continuity Architect, Approved:** The order is clear, and so is which scenes are not real.
 
-**Cinematic Storytelling and Externalization Specialist, approved:** Each step is something that can be seen or heard. I found nothing that asks an editor to interpret.
+**Cinematic Storytelling and Externalization Specialist, Approved:** Each step is something that can be seen or heard. I found nothing that asks an editor to interpret.
 
-**Dialogue, Character Voice and Subtext Editor, approved:** The delivery notes explain what is under the lines and leave it under them.
+**Dialogue, Character Voice and Subtext Editor, Approved:** The delivery notes explain what is under the lines and leave it under them.
 
-**Character Design, Costume and Visual Continuity Director, approved:** Outfits and marks are named the same way in every scene.
+**Character Design, Costume and Visual Continuity Director, Approved:** Outfits and marks are named the same way in every scene.
 
 ## Use of the AI service
 
 | Agent | Requests | Tokens in | Tokens out | Cost |
 |---|---|---|---|---|
-| Point of View, Tone and Emotional Fidelity Director | 23 | 400,602 | 10,696 | $0.00 |
-| Core Story and Adaptation Strategist | 25 | 414,812 | 11,634 | $0.00 |
-| Structure, Pacing and Continuity Architect | 33 | 506,864 | 14,355 | $0.00 |
-| Cinematic Storytelling and Externalization Specialist | 28 | 440,409 | 17,736 | $0.00 |
-| Dialogue, Character Voice and Subtext Editor | 37 | 542,553 | 19,644 | $0.00 |
-| Character Design, Costume and Visual Continuity Director | 28 | 489,978 | 16,412 | $0.00 |
+| Point of View, Tone and Emotional Fidelity Director | 23 | 404,271 | 10,938 | $0.00 |
+| Core Story and Adaptation Strategist | 25 | 418,416 | 11,943 | $0.00 |
+| Structure, Pacing and Continuity Architect | 33 | 510,591 | 14,618 | $0.00 |
+| Cinematic Storytelling and Externalization Specialist | 28 | 443,969 | 17,993 | $0.00 |
+| Dialogue, Character Voice and Subtext Editor | 39 | 592,958 | 20,881 | $0.00 |
+| Character Design, Costume and Visual Continuity Director | 28 | 493,587 | 16,707 | $0.00 |
 
 
 ---

@@ -1,6 +1,6 @@
 import type { CouncilState, AgentIssue, AgentKey, AgentQuestion, AgentRun, AreaKey, ArtifactKey, ArtifactReview, ArtifactRevision, Ballot, Council, OverridePurpose, Requirement, SourceRef, VoteRecord } from '../../shared/types';
 import { AGENTS, agentName, AREAS, positionOf, raisedBy, serious, unsettled } from '../../shared/agents';
-import { affirms, approvalLabel, BALLOTS, blocking, POLICY, REQUIREMENT, REQUIREMENTS, tally } from '../../shared/approval';
+import { affirms, approvalLabel, BALLOTS, blocking, inField, POLICY, REQUIREMENT, REQUIREMENTS, RESPONSIBLE, tally } from '../../shared/approval';
 import { ARTIFACT_LABEL, CHECKS, COUNCIL_LABEL } from '../../shared/labels';
 import { AnswerRejected, ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR } from '../ai/prompts';
@@ -14,7 +14,7 @@ import { scopeNote, type Part, type Project } from '../project';
 import { fillGaps, noResearch, researchText } from '../skills/research';
 import { methods } from '../skills/library';
 import { fold, now, sha, stable, tokens, uniq, UserError } from '../util';
-import { about, escalate, EVIDENCE_FAULT, evidenceFaults, hear, issuesOf, LEDGER_FAULT, LEDGER_RULES, reserveRest, ledgerFaults, ledgerText, note, settle, TAKEN, type Raised } from './ledger';
+import { about, bearable, deferenceFaults, escalate, evidenceFaults, hear, howGiven, issuesOf, leadLine, LEDGER_RULES, reserveRest, ledgerFaults, ledgerText, NOT_CHECKED, note, settle, TAKEN, type Raised } from './ledger';
 import { RunLimit, withinBudget } from './limits';
 import { PANEL, ROLES_VERSION, roleText, VOTING } from './roles';
 import { decisionsText, openQuestions } from './state';
@@ -167,6 +167,7 @@ function agreement(p: Project, A: Adapter): Omit<Council, 'state' | 'label'> {
 const SEVERITY = ['critical', 'major', 'minor', 'note'] as const;
 const reviewSchema = obj({
   decision: oneOf(['approved', 'acceptable', 'supports', 'revision'], BALLOTS),
+  own_field: str('What in this revision touches your own field, and what you compared it with. If nothing does, say where you looked for a conflict'),
   summary: str('Two to four candid sentences from your specialty, weaknesses first'),
   checks: list(obj({ check: str(), holds: bool(), note: str('What you looked at and found, with ids') }), 'One entry for each point of the checklist'),
   verdicts: list(obj({ item: str(), agrees: bool(), note: str('Why, from the passage or from your specialty') }), 'One entry for each item under to_judge_one_by_one'),
@@ -181,7 +182,7 @@ const reviewSchema = obj({
   gaps: gapSchema,
 });
 interface ReviewAnswer {
-  decision: Ballot; summary: string; checks: { check: string; holds: boolean; note: string }[]; verdicts: { item: string; agrees: boolean; note: string }[];
+  decision: Ballot; own_field: string; summary: string; checks: { check: string; holds: boolean; note: string }[]; verdicts: { item: string; agrees: boolean; note: string }[];
   earlier_issues: { issue: string; status: 'resolved' | 'stands'; reason: string }[];
   issues: { area: AreaKey; severity: AgentIssue['severity']; title: string; items: string[]; requirement: Requirement; quotes: { item: string; quote: string }[]; source: R; problem: string; effect: string; correction: string; same_as: string; ground: Raised['ground']; what_changed: string }[]; gaps: Gap[];
 }
@@ -230,6 +231,7 @@ async function reviewOnce(ctx: Ctx, A: Adapter, agent: AgentKey, rev: ArtifactRe
   const step = `council-${A.key}:${agent}`;
   const blocked = noResearch(ctx);
   const keys = CHECKS[A.key].map((c) => c.key);
+  const defers = (v: ReviewAnswer) => deferenceFaults(agent, RESPONSIBLE[A.key], v.decision, mine.filter((i) => v.earlier_issues.some((e) => e.issue === i.id && e.status === 'stands')), v.issues.map(raised));
   let a: ReviewAnswer;
   try {
     a = await ask<ReviewAnswer>(ctx, {
@@ -237,7 +239,7 @@ async function reviewOnce(ctx: Ctx, A: Adapter, agent: AgentKey, rev: ArtifactRe
       parts: [
         { text: m.book, cache: true }, { text: m.rest, cache: true },
         { text: [
-          `${roleText(agent)}${methods(p, agent)}`, A.focus ? `For this, look first at the following. ${A.focus[agent]}` : '',
+          `${roleText(agent)}${methods(p, agent)}`, leadLine(agent, RESPONSIBLE[A.key]), A.focus ? `For this, look first at the following. ${A.focus[agent]}` : '',
           scopeNote(p) ? 'Only part of the book is supplied, by the user\'s choice. Judge it as that part.' : '',
           scope ? `You reviewed ${scope.base}. Since then: ${scope.why.join(' ') || 'nothing in it changed, but your issues were answered.'} Judge ${scope.items.join(', ') || 'only your earlier issues'} now, and whether the change contradicts anything else. Your judgment of the rest is on record and still stands.` : '',
           block('to_judge_one_by_one', judge.map((i) => i.id).join(', ')),
@@ -261,17 +263,19 @@ async function reviewOnce(ctx: Ctx, A: Adapter, agent: AgentKey, rev: ArtifactRe
           ...(serious(i) && i.items.length && i.items.every((x) => settledByUser.has(x)) && !i.source.length ? [`"${i.title}": the user has settled this. Quote a passage that was not considered, or make it a note.`] : []),
           ...ledgerFaults(p, raised(i), agent, rev, kept, A.key),
         ]),
+        ...(v.own_field.trim() ? [] : [NOT_CHECKED]), ...defers(v),
         ...(v.decision === 'revision' && !v.issues.length && !v.earlier_issues.some((e) => e.status === 'stands') ? ['You ask for a revision but name nothing that has to change.'] : []),
       ],
     });
   } catch (e) {
-    if (!(e instanceof AnswerRejected) || !e.answer || !e.problems.every((x) => x.startsWith(LEDGER_FAULT) || x.startsWith(EVIDENCE_FAULT))) throw e;
+    if (!(e instanceof AnswerRejected) || !e.answer || !e.problems.every(bearable)) throw e;
     a = e.answer as ReviewAnswer;
   }
   const named = hear(p, { artifact: A.key, agent, rev, mine, said: { earlier: a.earlier_issues, issues: a.issues.map(raised) }, quoted: (item, q) => inItem(items, item, q) });
   // An objection to something the user settled is for the user to answer, never for the agents to carry out.
   for (const i of issuesOf(p, A.key).filter((x) => named.includes(x.id) && x.status === 'open' && serious(x) && x.entries?.length && x.entries.every((y) => settledByUser.has(y)))) escalate(p, i, rev.id, 'You had settled this. The agent now quotes a passage against it.', 'Keep my decision');
-  const open = issuesOf(p, A.key).filter((i) => raisedBy(i).includes(agent) && blocking(i) && !i.confirmed?.includes(agent));
+  // Its own field only. A defect it proved in another field stands in the way as an issue, not through its vote.
+  const open = issuesOf(p, A.key).filter((i) => raisedBy(i).includes(agent) && blocking(i) && !i.confirmed?.includes(agent) && inField(agent, RESPONSIBLE[A.key], i.area));
   const kepts = (scope ? before!.verdicts.filter((v) => kept.includes(v.item) && !a.verdicts.some((x) => x.item === v.item)) : []).map((v) => ({ ...v, from: v.from ?? before!.revision }));
   const old = artifactReview(p, A.key, agent, rev.id);
   if (old) old.superseded = 'You asked for a new review of this revision.';
@@ -279,6 +283,7 @@ async function reviewOnce(ctx: Ctx, A: Adapter, agent: AgentKey, rev: ArtifactRe
   const late = presentOf(p, A)?.id !== rev.id;
   p.agents.artifactReviews.push({
     artifact: A.key, agent, revision: rev.id, at: now(), stated: a.decision, decision: open.length ? 'revision' : a.decision, summary: a.summary, checks: a.checks.filter((c) => keys.includes(c.check)), verdicts: [...a.verdicts, ...kepts], issues: named, ...(scope ? { scope } : {}), policy: POLICY.version, roles: ROLES_VERSION, position: positionOf(agent),
+    ...howGiven(RESPONSIBLE[A.key], open.length ? 'revision' : a.decision, a.own_field, defers(a)),
     ...(late ? { superseded: `${rev.id} changed before this answer arrived, so it cannot approve anything.` } : {}),
     ...(affirms(a.decision) && open.length ? { overruled: `The agent answered "${a.decision}", but its own ${open.map((i) => i.id).join(', ')} ${open.length === 1 ? 'is' : 'are'} not settled, so the app does not count it.` } : {}),
   });

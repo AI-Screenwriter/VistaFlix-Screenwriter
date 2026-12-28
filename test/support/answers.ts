@@ -45,7 +45,7 @@ const ROLES = { story: 'Core Story', cinema: 'Cinematic Storytelling', structure
 export const roleOf = (s: Seen) => Object.entries(ROLES).find(([, n]) => s.text.includes(`Your role: ${n}`))?.[0];
 export const earlier = (s: Seen) => [...(s.text.split('<your_earlier_issues>')[1]?.split('</your_earlier_issues>')[0] ?? '').matchAll(/^(A\d+) \[/gm)].map((m) => m[1]);
 export const noQuestion = { ask: '', why: '', scenes: [], source: [], options: [], recommended: 0 };
-export const approval = (s: Seen) => ({ decision: 'approved', summary: 'It holds.', areas: AREAS.map((area) => ({ area, works: true, note: 'Read and found sound.' })), earlier_issues: earlier(s).map((issue) => ({ issue, status: 'resolved', reason: 'The page now shows it.' })), issues: [], question: noQuestion });
+export const approval = (s: Seen) => ({ decision: 'approved', own_field: 'Compared with my own field.', summary: 'It holds.', areas: AREAS.map((area) => ({ area, works: true, note: 'Read and found sound.' })), earlier_issues: earlier(s).map((issue) => ({ issue, status: 'resolved', reason: 'The page now shows it.' })), issues: [], question: noQuestion });
 
 export const passage = (s: Seen) => {
   const t = s.text.split('The passage to read now')[1] ?? '';
@@ -57,7 +57,7 @@ export const within = (s: Seen, tag: string) => s.text.split(`<${tag}>`).slice(1
 export const councilOn = (s: Seen) => { const rev = s.text.match(/Review ((?:IR|BR|MR|OR|SB|TR|PR|DR|GR)\d+) now/)?.[1] ?? ''; return { rev, key: { IR: 'reading', BR: 'bible', MR: 'mandate', OR: 'outline', SB: 'beats', TR: 'treatment', PR: 'plan', DR: 'design', GR: 'guide' }[rev.slice(0, 2)] ?? '' }; };
 export const toJudge = (s: Seen) => within(s, 'to_judge_one_by_one').split(', ').filter((x) => x && x !== '(none)');
 export const councilApproval = (s: Seen) => ({
-  decision: 'approved', summary: 'It holds.', checks: [...s.system.matchAll(/^- (\w+): /gm)].map((m) => ({ check: m[1], holds: true, note: 'Checked.' })), verdicts: toJudge(s).map((item) => ({ item, agrees: true, note: 'It follows from the passage.' })),
+  decision: 'approved', own_field: 'Compared with my own field.', summary: 'It holds.', checks: [...s.system.matchAll(/^- (\w+): /gm)].map((m) => ({ check: m[1], holds: true, note: 'Checked.' })), verdicts: toJudge(s).map((item) => ({ item, agrees: true, note: 'It follows from the passage.' })),
   earlier_issues: earlier(s).map((issue) => ({ issue, status: 'resolved', reason: 'It is right now.' })), issues: [], gaps: [],
 });
 const quote = (t: string) => t.split(/\s+/).slice(0, 5).join(' ');
