@@ -3,7 +3,6 @@ name: Windows installer
 on:
   push:
     branches: [main, 'claude/**']
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -174,9 +173,10 @@ jobs:
           name: upgrade-from-${{ matrix.from }}
           path: test-results/upgrade/
 
-  # Publishes the installer that passed the jobs above, and no other file. Only for a version tag on main.
+  # Publishes the installer that passed the jobs above, and no other file. A merge to main publishes the version in
+  # package.json once. A version that is already published is left alone.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test, installer, upgrade]
     runs-on: windows-latest
     timeout-minutes: 20
@@ -186,33 +186,41 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
+      - name: See whether this version is published already
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $known = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/tags" --jq '.[].name')
+          if ($LASTEXITCODE) { throw 'The published versions could not be read' }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          if ($known -contains "v$v") { "Version $v is published already. Nothing is replaced." } else { "NEW=yes" >> $env:GITHUB_ENV }
       - uses: actions/download-artifact@v5
+        if: env.NEW == 'yes'
         with:
           name: VistaFlix-Screenwriter-Setup
           path: new
       - name: Publish
+        if: env.NEW == 'yes'
         shell: pwsh
         run: |
-          $v = (Get-Content package.json | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_NAME -ne "v$v") { throw "The tag $env:GITHUB_REF_NAME is not version $v" }
-          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
-          if ($LASTEXITCODE) { throw 'This commit is not on main' }
+          $v = $env:VERSION
           $file = "VistaFlix-Screenwriter-Setup-$v.exe"
           if (-not (Test-Path "new/$file")) { throw "No $file" }
           $hash = (Get-FileHash "new/$file" -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD/new/SHA256SUMS.txt", "$hash  $file`n")
           Copy-Item docs/USER-GUIDE.md new/
-          gh release create "v$v" "new/$file" new/SHA256SUMS.txt new/USER-GUIDE.md --verify-tag --title "VistaFlix Screenwriter $v" --notes-file "docs/releases/$v.md"
+          gh release create "v$v" "new/$file" new/SHA256SUMS.txt new/USER-GUIDE.md --target $env:GITHUB_SHA --title "VistaFlix Screenwriter $v" --notes-file "docs/releases/$v.md"
           if ($LASTEXITCODE) { throw 'The release was not created' }
+          $at = gh api "repos/$env:GITHUB_REPOSITORY/commits/v$v" --jq .sha
+          if ($at -ne $env:GITHUB_SHA) { throw "The tag points at $at" }
           "HASH=$hash" >> $env:GITHUB_ENV
           "FILE=$file" >> $env:GITHUB_ENV
       - name: Download it as a user does, and install that
+        if: env.NEW == 'yes'
         shell: pwsh
         run: |
           $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/$env:FILE"
-          Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP\$env:FILE"
+          Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP\$env:FILE" -MaximumRetryCount 6 -RetryIntervalSec 10
           $got = (Get-FileHash "$env:RUNNER_TEMP\$env:FILE" -Algorithm SHA256).Hash.ToLower()
           if ($got -ne $env:HASH) { throw "The download has checksum $got" }
           $p = Start-Process "$env:RUNNER_TEMP\$env:FILE" -ArgumentList '/S' -PassThru -Wait

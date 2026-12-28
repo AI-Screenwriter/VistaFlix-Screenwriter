@@ -97,7 +97,7 @@ npm run dist        # write dist\VistaFlix-Screenwriter-Setup-1.3.0.exe
 
 ### Release a version
 
-Set the version in `package.json`, write `docs/releases/<version>.md`, merge to `main`, then push the tag `v<version>` on that commit. The workflow builds the installer from the tagged commit, runs every check on it, and publishes that same file with its checksum. It then downloads the published file and installs it. It never replaces a release that exists.
+Set the version in `package.json`, write `docs/releases/<version>.md`, and merge to `main`. The workflow builds the installer from the merged commit, runs every check on it, tags that commit `v<version>` and publishes that same file with its checksum. It then downloads the published file and installs it. A version that is already published is never replaced.
 
 ### Why this stack
 
