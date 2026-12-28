@@ -119,6 +119,7 @@ jobs:
           - { from: 1.1.0, commit: 5734b646092fc600385c92285046262593f87e7f }
           - { from: 1.2.0, commit: 5faf0d28ca3ba134d49a8ad3885418a3849f7134 }
           - { from: 1.3.0, commit: fab553925f95d27153ad37056c88cb5a9a8d8845 }
+          - { from: 1.4.0, commit: d546f55b2d43fc0801988378c9565cc7e424dc0b }
     env:
       VFS_FROM: ${{ matrix.from }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -154,6 +155,12 @@ jobs:
           $env:TMP = $env:TEMP = "$env:RUNNER_TEMP\seed"
           Set-Location "$env:RUNNER_TEMP\old"
           npm run test:app
+          if ($LASTEXITCODE -and $env:VFS_FROM -eq '1.4.0') {
+            # 1.4.0 can move away from the page a person has just opened while an export starts. That trips its own
+            # test now and then. It is put right in this version, and the older program is left as it was published.
+            Remove-Item "$env:RUNNER_TEMP\seed\*" -Recurse -Force
+            npm run test:app
+          }
           if ($LASTEXITCODE) { throw 'the older version did not do its work' }
       - name: Put that work where a user has it, and leave a review unfinished
         shell: pwsh

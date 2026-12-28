@@ -1,6 +1,6 @@
 # VistaFlix Studio Screenwriter: user guide
 
-The app takes a book to a finished screenplay and a plain-English Editor Guide. Six agents do the work and approve each part before the next one begins. You do not have to approve anything along the way. You can stop, look, change, lock or overrule anything at any time.
+The app takes a book to a finished screenplay and a plain-English Editor Guide. Six experts work one after the other. Each hands on finished work, and the council of all six reviews it before the next one begins. You do not have to approve anything along the way. You can stop, look, change, lock or overrule anything at any time.
 
 ## Before you start
 
@@ -28,13 +28,26 @@ Select **Start the adaptation**, or **Start** on the overview. The window that o
 
 The app then works through this order by itself:
 
-1. Reads the whole book and settles what it means.
-2. Builds the story bible.
-3. Makes first designs of the people.
-4. Makes the adaptation plan, then dresses each person for each scene.
-5. Writes the screenplay.
-6. Reviews and corrects it until all six agents approve the same revision.
-7. Writes the Editor Guide from that revision, and reviews it.
+First the book is read, its meaning is settled, and the story bible is built. Then the six experts take their turns:
+
+| Turn | Expert | Makes |
+| --- | --- | --- |
+| 1 | Point of view and tone | The creative mandate: whose film it is, and the rules the others follow |
+| 2 | Core story | The story outline, and a decision for every part of the book: keep, combine, cut or invent |
+| 3 | Structure and continuity | The beat sheet and the timeline |
+| 4 | Internal to external | The visual treatment: what is seen and heard in place of what is thought |
+| 5 | Dialogue and subtext | The complete screenplay |
+| 6 | Visuals, wardrobe and choreography | The lookbook, wardrobe, movement notes and continuity sheets |
+
+The outline, beat sheet and treatment are also reviewed together as one adaptation plan before a scene is written. The sixth expert starts after the screenplay is approved. At the end the app checks the documents against each other and writes the Editor Guide.
+
+### How something is approved
+
+All six agents review the same revision. It is approved when at least **four** of them say yes and no proven serious defect is open. Three against three is not enough. An agent that has not answered counts as neither yes nor no, and the work waits for it.
+
+A yes can be "I approve", "acceptable within my expertise", or "I support the specialist". The page shows the count, such as "Approved by majority — 4/6", and what the others objected to.
+
+An objection can hold up a majority only if it quotes the book or the work, names the requirement that is broken, and says what would settle it. A matter of taste is written down and does not hold up the work.
 
 To look before it goes on, choose a stopping place beside the button: once the story bible, the plan or the screenplay is approved. **Continue** carries on from there.
 
@@ -42,19 +55,19 @@ The work also stops when a limit is reached, or when a choice is really yours. I
 
 ## 3. Look and change
 
-Each page of the preparation shows where the six agents stand on it, by revision, such as "Approved by all six agents, Revision BR002".
+Each page of the preparation shows where the six agents stand on it, by revision, such as "Approved by majority — 5/6, Revision BR002".
 
 | Page | What you can do there |
 | --- | --- |
 | Interpretation | See what each reading rests on and how firm it is. Use a different reading |
 | Story bible | Edit, add, lock or delete entries. Tick **I want this preserved** on what the film must keep |
-| Characters, wardrobe | See what the book says about how someone looks, apart from what the film chooses. Change, lock or turn down a feature, edit outfits, and see who wears what by scene and by story day |
-| Adaptation plan | Change the brief. Approve, turn down, edit, move or lock a scene. See what was left out and why, and which of four craft techniques are used |
+| Adaptation plan | Read the mandate, outline, beat sheet and treatment, each on its own tab. Edit or lock a point or a decision. Change the brief. Approve, turn down, edit, move or lock a scene. See what was left out and why, which craft techniques are used, and the record of every handoff |
+| Characters, wardrobe | See what the book says about how someone looks, apart from what the film chooses. Change, lock or turn down a feature, edit outfits, and see who wears what by scene and by story day. After the screenplay: the lookbook, movement notes and continuity sheets |
 
 - **Lock** keeps something exactly as it is. The agents may comment on it but never change it. What you edit yourself is locked for you where the page says so.
 - **Ask to reconsider** gives the agents your question. They take it up when the work continues.
 - **Have the six review it** asks for a review now.
-- **Accept as it stands** lets the work go on without all six. It is recorded as your decision, never as their approval.
+- **Accept as it stands** asks what you mean by it. **Only to look at later stages** opens the later pages, and the agents still do their review. **It is my final decision** lets the work go on without it. Neither is ever recorded as an approval by the agents.
 - **Build again** says what each choice makes again and what it keeps. Redoing everything is a separate choice marked **Full rebuild**, and is never the one chosen for you.
 
 A change ends the approval of what it touches. The next time the work continues, only that part and what depends on it is done again.
@@ -73,7 +86,7 @@ The guide names the screenplay revision it explains. If a scene changes later, i
 
 | Tab | What it is for |
 | --- | --- |
-| Agreement | Who approves which part. Choose an agent to read its latest review |
+| Agreement | Who approves which part, and with how many votes. Choose an agent to read its latest review |
 | Meetings | Every recorded review of every revision |
 | Review ledger | Every issue once: who raised it, what was tried, how it was settled and why. Ask for a revision, correct it by hand, or leave it as it is and say why |
 | Decisions | Questions for you, and what you decided |
@@ -81,7 +94,7 @@ The guide names the screenplay revision it explains. If a scene changes later, i
 | First findings | What each agent saw in the book on its own, and what it proposed |
 | Limits and cost | Rounds, spending, requests, minutes and web questions for one run, and what each agent has used |
 
-All six approving means that they found nothing serious. They share one model, so they can miss the same thing. Read the script yourself.
+An approval means that at least four of six said yes and nobody could prove a serious defect. They share one model, so they can miss the same thing. Read the script yourself.
 
 If you supplied only part of the book, questions about the rest are marked **Needs later source material**. They do not hold up approval.
 
@@ -99,9 +112,10 @@ Choose any of these:
 
 - **Screenplay:** PDF, Word, Fountain or Final Draft (.fdx).
 - **Editor Guide:** PDF or Word, for the whole film or for one scene.
+- **The experts' documents:** creative mandate, story outline and decisions, beat sheet and timeline, visual treatment, lookbook, movement notes, continuity sheets, handoff records.
 - **Supporting documents:** story bible, plan and source map, decisions, character designs, outfit catalog, costume sheet (also as a spreadsheet file), continuity, open issues, council report, production breakdown and shot notes.
 
-Each file names the revision and says whether all six approved it. Each is read back and compared before it is kept. The .fdx file has been checked by this app but not opened in Final Draft itself, so try it there before you rely on it.
+Each file names the revision and says how it was approved, with the number of votes. Each is read back and compared before it is kept. The .fdx file has been checked by this app but not opened in Final Draft itself, so try it there before you rely on it.
 
 ### The VistaFlix logo in exported files
 
@@ -141,7 +155,7 @@ This page lists every step with where it stands, and has the button for what com
 
 Projects are ordinary folders in `Documents\VistaFlix Screenwriter`. **Back up now** on the overview saves the project as one zip file in its `backups` folder. **Open a project file** in the library opens such a file on this or another computer, always as a separate project.
 
-Projects from earlier versions open as they are. Approvals by five agents stay on record as five-agent approvals. The app says what the sixth agent still has to review.
+Projects from earlier versions open as they are. Approvals by five agents, or by all six under the older rule, stay on record as what they were.
 
 Uninstalling the app leaves your projects and settings in place.
 
@@ -152,9 +166,11 @@ Uninstalling the app leaves your projects and settings in place.
 3. Run the new installer and keep the same folder. Do not uninstall the old version first.
 4. Open the app. Your projects, settings and saved key are still there.
 
-A project from before version 1.3.0 keeps its five approvals as five. **Continue** on the overview has all six agents finish the work, without writing the scenes again. A story bible or plan that you confirmed yourself stays marked as accepted by you.
+A project from before version 1.3.0 keeps its five approvals as five. **Continue** on the overview has the agents finish the work.
 
-There is no tested way back: an older version may not read a project correctly once version 1.3.0 has saved it. The copy from step 2 is the way to return.
+If you accepted a story bible or a plan yourself in an earlier version, that stays on record as yours, and the agents now do the review that did not take place. Your scenes, edits and locks are kept. A scene is written again only if its plan has to change, and the earlier version stays in its history. A plan that the agents had approved is not sent through the new steps. You can ask for them under **Build again**.
+
+There is no tested way back: an older version may not read a project correctly once version 1.5.0 has saved it. The copy from step 2 is the way to return.
 
 ## What leaves your computer
 

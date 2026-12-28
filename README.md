@@ -1,14 +1,14 @@
 # VistaFlix Studio Screenwriter
 
-A Windows desktop app that turns a whole book into a feature screenplay, and that screenplay into a plain-English Editor Guide for the people who cut the film. Six editorial agents read the book, agree on what it means, build a story bible, plan the film, design its people and their clothes, write the script, and review it until all six approve the same revision.
+A Windows desktop app that turns a whole book into a feature screenplay, and that screenplay into a plain-English Editor Guide for the people who cut the film. Six editorial agents read the book, settle what it means and build a story bible. Then they work one after the other, from the creative mandate to the finished screenplay and its designs. The council of all six reviews each handoff before the next expert starts.
 
 The work runs by itself from import to export. It stops at the place you choose, at a limit, or when a choice is really yours. You can inspect, edit, reject or lock anything, and overrule the agents.
 
-The app never calls a draft complete because it is long or well formatted. "Complete" means the chosen text was read, the interpretation, story bible, designs and plan are approved in their present form, every scene is written, all six agents approve this exact revision, the eleven further reviews leave no serious finding open, and the Editor Guide explains that same revision.
+The app never calls a draft complete because it is long or well formatted. "Complete" means the chosen text was read, the interpretation, story bible, designs and plan are approved in their present form, every scene is written, all six agents have reviewed this exact revision and at least four approve it with no proven serious defect open, the eleven further reviews leave no serious finding open, and the Editor Guide explains that same revision.
 
 ## Install
 
-1. Get `VistaFlix-Studio-Screenwriter-Setup-1.4.0.exe` from the [latest release](https://github.com/AI-Screenwriter/VistaFlix-Screenwriter/releases/latest). `SHA256SUMS.txt` beside it holds its checksum.
+1. Get `VistaFlix-Studio-Screenwriter-Setup-1.5.0.exe` from the [latest release](https://github.com/AI-Screenwriter/VistaFlix-Screenwriter/releases/latest). `SHA256SUMS.txt` beside it holds its checksum.
 2. Run it and choose a folder. It installs for your Windows account and needs no administrator rights.
 3. The installer is not signed with a publisher certificate, so Windows SmartScreen may say it protected your PC. Select **More info**, then **Run anyway**, if you got the file from this repository.
 4. Open the app, go to **Settings**, choose the AI service and save your key.
@@ -43,13 +43,27 @@ Text inside a book is always treated as source material. The prompts mark it as 
 | Point of View, Tone and Emotional Fidelity Director | Whose experience the audience shares, what they know, and what they feel |
 | Character Design, Costume and Visual Continuity Director | How people look, what they wear and why, and that marks, injuries and clothes carry from scene to scene |
 
+They work in this order. Each starts from the approved work of the one before:
+
+| Position | Expert | Hands on |
+| --- | --- | --- |
+| 1 | Point of View, Tone | Creative Mandate and Lens Brief |
+| 2 | Core Story | Stripped Story Outline and Adaptation Decision Register |
+| 3 | Structure, Pacing and Continuity | Scene-by-Scene Beat Sheet and Timeline |
+| 4 | Cinematic Storytelling and Externalization | Visual Scene Treatment. The assembled plan is then reviewed as a whole |
+| 5 | Dialogue, Character Voice and Subtext | The complete playable screenplay |
+| 6 | Character Design, Costume and Visual Continuity | Lookbook, wardrobe bible, movement notes and continuity sheets, after the screenplay is approved |
+
 They are six roles, not six subscriptions. One service and one model answer for all of them, each in its own request, with its own duties. Ordinary code in `src/engine` runs the work. No seventh agent manages it.
 
 1. Each agent studies the book alone. Only when all six are in does each see what the others propose, and reply.
-2. Every part of the work has numbered revisions: interpretation (IR), story bible (BR), plan (PR), designs (DR), screenplay (V) and Editor Guide (GR). All six review one revision separately, item by item.
-3. A serious objection has to quote the text or the book, and the app looks the quotation up. A dispute about a fact goes back to the passages. A dispute of taste that the book cannot settle goes to you. Nothing is settled by a vote.
-4. Corrections are kept small. A change ends the approval of the revision it touches. All six then judge what changed, and their judgment of the rest is kept.
-5. The next part begins only when all six approve the present one, or when you accept it as it stands. That is recorded as your decision, never as their approval. Neither is reaching a limit.
+2. Every part of the work has numbered revisions: interpretation (IR), story bible (BR), mandate (MR), outline (OR), beat sheet (SB), treatment (TR), plan (PR), designs (DR), screenplay (V) and Editor Guide (GR). All six review one revision separately, item by item.
+3. A revision is approved when all six outcomes are on record, at least four are a yes, and no proven critical or major defect is open. The threshold never goes down, and a missing or failed answer is not a yes. Three to three is not an approval.
+4. An objection can hold up a majority only if it names the broken requirement, quotes the text or the book, and says what would settle it. The app looks the quotation up. A preference stays on record as a reservation. A dispute about a fact goes back to the passages, however many voted for it.
+5. Corrections are kept small. A change ends the approval of the revision it touches. All six then judge what changed, and their judgment of the rest is kept.
+6. The next part begins only when the present one is approved, or when you take it as your final decision. That is recorded as a manual override, never as an approval. Neither is reaching a limit. Opening the later pages only to look at them approves nothing.
+
+One function in `src/shared/approval.ts` counts the votes for the engine, the window, retries and exports. [How approval and the handoffs work](docs/ORDERED-AUTHORSHIP.md) has the details, and what happens to projects from earlier versions.
 
 An agent cannot approve while its own serious issue is open. Agreement is an editorial check, not proof that a script is perfect: the six share a model, so they can share a blind spot.
 
@@ -90,7 +104,7 @@ npm run dev         # run from source
 npm test            # engine tests
 npm run build       # build the app
 npm run test:app    # drive the real window from import to export
-npm run dist        # write dist\VistaFlix-Studio-Screenwriter-Setup-1.4.0.exe
+npm run dist        # write dist\VistaFlix-Studio-Screenwriter-Setup-1.5.0.exe
 ```
 
 `npm run example` rebuilds the bundled example by running the real engine over prepared answers. `npm run licenses` refreshes [THIRD-PARTY.md](THIRD-PARTY.md). Exact versions of every dependency are in `package-lock.json`.
@@ -123,19 +137,19 @@ A project is a folder of JSON files written atomically through a journal, plus t
 
 ## The example
 
-**Open the example** loads a short film adapted from Ambrose Bierce's "An Occurrence at Owl Creek Bridge" (1890, public domain), from source to a script and an Editor Guide that all six agents approve. Real objections were raised and settled on the way, and four small ones are left open. Its answers were written by Claude during development, not by a live run of the app, and the app says so. The exported files are in [example/output](example/output).
+**Open the example** loads a short film adapted from Ambrose Bierce's "An Occurrence at Owl Creek Bridge" (1890, public domain), from source to a script, the experts' documents and an Editor Guide, all approved. On the way one objection of taste is outvoted and kept on record, and a proven defect is corrected before the work goes on. Its answers were written by Claude during development, not by a live run of the app, and the app says so. The exported files are in [example/output](example/output).
 
 ## Test results
 
-Version 1.4.0, on GitHub's Windows Server machines, for every push:
+Version 1.5.0, on GitHub's Windows Server machines, for every push:
 
 | Checked | How |
 | --- | --- |
-| Engine | 115 tests. They cover import, the automatic run and its stopping places, six separate approvals for each part, quotations looked up, disputes, no approval over an open serious issue, limits, locks, outfits and marks followed from scene to scene, exact dialogue in the Editor Guide, outdated guide parts, research that never sends book text, the life of a skill, and exports that match the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, reopened issues, and approvals after a change and after its undoing |
+| Engine | 141 tests. They cover import, the automatic run and its stopping places, the order of the six experts, four-of-six approval with proven blockers, three-to-three splits and missing answers, overrides, quotations looked up, disputes, no approval over an open serious issue, limits, locks, outfits and marks followed from scene to scene, exact dialogue in the Editor Guide, outdated guide parts, research that never sends book text, the life of a skill, and exports that match the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, reopened issues, and approvals after a change and after its undoing |
 | Installer | The real `.exe` installs, starts from its Start menu shortcut in its own window without a terminal, and uninstalls without touching projects |
 | Every control | In the installed program, a script opens every page and tab of the example and presses the buttons there, more than 500 of them, and the first two of each kind in long lists. Each has to do something or say why it cannot |
-| Installed program | 25 steps in the real window, from import to export: key encryption, text recognition on a scanned page, six approvals of each part, edits and locks, a forced shutdown, the warning before a second charge, a decision, a correction, the Editor Guide, an edit that withdraws approvals, one chosen step done again, dark mode and a small window |
-| Update | Versions 1.1.0, 1.2.0 and 1.3.0 are installed with projects, a saved key and an unfinished review, then this installer runs over them. Books, scene versions, reviews, answers, exports, backups, settings and the key have to be as they were. Windows has to list one app, with one shortcut in each place. The review is resumed, and an old project goes on to six approvals and an Editor Guide |
+| Installed program | 25 steps in the real window, from import to export: key encryption, text recognition on a scanned page, the review of each handoff, edits and locks, a forced shutdown, the warning before a second charge, looking ahead without approving, a decision, a correction, the Editor Guide, an edit that withdraws approvals, one chosen step done again, dark mode and a small window |
+| Update | Versions 1.1.0, 1.2.0, 1.3.0 and 1.4.0 are installed with projects, a saved key and an unfinished review, then this installer runs over them. Books, scene versions, reviews, answers, exports, backups, settings and the key have to be as they were. Windows has to list one app, with one shortcut in each place. The review is resumed, and an old project goes on to approval by the council and an Editor Guide |
 | Exports | Each screenplay and Editor Guide file is read back and compared with the script. The VistaFlix logo, label and watermark are looked for on every page of every PDF and Word file |
 
 In all of these a local stand-in answers for the AI service. The **test-results** artifact of each run holds the screenshots.

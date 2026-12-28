@@ -38,7 +38,7 @@ const service = await fakeService(async (r) => {
   if (kind === 'agentReview' && roleOf(r) === 'dialogue' && !objected) {
     objected = true;
     const scene = r.text.match(/\[(SC\d+)\]\n/)![1];
-    return { ...approval(r), decision: 'revision', summary: 'One line does the work of the scene for it.', issues: [{ area: 'dialogue', severity: 'major', title: 'The narrator explains the scene', scenes: [scene], quotes: [{ scene, quote: `INT. ROOM ${scene} - DAY` }], source: [], problem: 'He says aloud what we can already see.', effect: 'The audience stops looking.', correction: 'Cut the line.', affected: [], needs_later_source: false, same_as: '', ground: 'none', what_changed: '' }] };
+    return { ...approval(r), decision: 'revision', summary: 'One line does the work of the scene for it.', issues: [{ area: 'dialogue', severity: 'major', requirement: 'character-knowledge', title: 'The narrator explains the scene', scenes: [scene], quotes: [{ scene, quote: `INT. ROOM ${scene} - DAY` }], source: [], problem: 'He says aloud what we can already see.', effect: 'The audience stops looking.', correction: 'Cut the line.', affected: [], needs_later_source: false, same_as: '', ground: 'none', what_changed: '' }] };
   }
   if (kind === 'agentReview' && roleOf(r) === 'tone' && !contested) {
     contested = true;
@@ -224,7 +224,17 @@ try {
     }
     const s = await call<any>('snapshot', (await call<{ id: string }[]>('library'))[0].id);
     assert.equal(s.status.complete, true, s.status.outstanding.join(' '));
-    assert.deepEqual(Object.values<any>(s.councils).map((c) => c.approvals.length), [6, 6, 6, 6, 6]);
+    // One agent of the example kept a preference about the outline. It passed with five, and says so.
+    assert.deepEqual(Object.fromEntries(Object.entries<any>(s.councils).map(([k, c]) => [k, c.approvals.length])), { reading: 6, bible: 6, mandate: 6, outline: 5, beats: 6, treatment: 6, plan: 6, design: 6, guide: 6 });
+    await nav('plan');
+    await w.getByRole('tab', { name: '2. Outline' }).click();
+    await at('council-outline').getByText('Approved by majority \u2014 5/6').first().waitFor();
+    await shot('02-outline');
+    for (const [t, n] of [['1. Mandate', 'mandate'], ['3. Beat sheet', 'beats'], ['4. Treatment', 'treatment'], ['Handoffs', 'handoffs']]) { await w.getByRole('tab', { name: t }).click(); await w.waitForTimeout(100); await shot(`02-${n}`); }
+    await nav('design');
+    for (const t of ['Lookbook', 'Movement notes', 'Continuity sheets']) { await w.getByRole('tab', { name: t }).click(); await w.waitForTimeout(100); await shot(`02-${t.toLowerCase().replace(' ', '-')}`); }
+    // Each expert worked from what the one before had approved, in this order.
+    assert.deepEqual(s.handoffs.records.filter((r: any) => r.position).map((r: any) => r.position), [1, 2, 3, 4, 5, 6]);
   });
 
   await step('has no button that does nothing', async () => {
@@ -270,7 +280,7 @@ try {
   await step('explains an unavailable button instead of ignoring the click', async () => {
     await nav('plan');
     await press('accept-plan');
-    await w.getByText('All six agents already approve it.').first().waitFor();
+    await w.getByText('The council already approved it.').first().waitFor();
     await click('build-again');
     await press('again-go');
     await w.getByText('First choose what to make again.').first().waitFor();
@@ -358,11 +368,21 @@ try {
     await w.locator('[data-testid=must-preserve]:checked').waitFor();
     await w.locator('[data-testid=council-bible]:not([data-state=approved])').waitFor();
     await shot('07-bible');
+    // Looking ahead is not a decision. The later stages open, and the bible still waits for its review.
+    await click('accept-bible');
+    await press('accept-go');
+    await w.getByText('First say what you mean by it.').first().waitFor();
+    await click('purpose-inspect');
+    await click('accept-go');
+    await w.getByText('You opened the later stages to look at them.', { exact: false }).first().waitFor();
+    const look = (await snap()).councils.bible;
+    assert.deepEqual([look.approved, look.purpose], [false, 'inspect']);
+    await shot('07-looking-ahead');
     const b = (await snap()).bible;
     assert.ok(b.entries.some((e: any) => e.summary === 'Corrected by the user.' && e.mustPreserve), 'a second quick change undid the first');
   });
 
-  await step('plans and designs the film without a click, and writes nothing before six approve', async () => {
+  await step('hands the work from expert to expert without a click, and writes nothing before the plan is approved', async () => {
     await nav('plan');
     await w.getByRole('tab', { name: /Brief/ }).click();
     await at('runtime').fill('6');
@@ -378,9 +398,11 @@ try {
     await at('stop-after').selectOption('plan');
     await sent('prepare', 'next');
     const s = await snap();
-    for (const k of ['reading', 'bible', 'plan']) assert.equal(s.councils[k].state, 'approved', `${k}: ${s.councils[k].why.join(' ')}`);
-    // First designs come before the plan. The wardrobe follows it scene by scene, and is approved before writing.
+    for (const k of ['reading', 'bible', 'mandate', 'outline', 'beats', 'treatment', 'plan']) assert.equal(s.councils[k].state, 'approved', `${k}: ${s.councils[k].why.join(' ')}`);
+    assert.deepEqual(s.handoffs.records.filter((r: any) => r.position && r.outcome === 'approved').map((r: any) => r.artifact), ['mandate', 'outline', 'beats', 'treatment']);
+    // First designs come before the plan. The wardrobe and the lookbook wait for the approved screenplay.
     assert.ok(s.design.characters.length > 0);
+    assert.equal(s.design.looks.length, 0);
     assert.equal(s.approvedPlan.brief?.runtime ?? s.brief.runtime, 6);
     assert.equal(s.bible.entries.filter((e: any) => e.summary === 'Corrected by the user.').length, 1);
     assert.equal(s.drafts.length, 0);
@@ -496,14 +518,14 @@ try {
     await nav('agents');
     await w.getByRole('tab', { name: /Agreement/ }).click();
     await w.locator('[data-testid=agent-structure][data-status=Reviewing]').waitFor({ timeout: 60_000 });
-    assert.equal(await at('agent-tone').getAttribute('data-status'), 'Waiting its turn');
+    assert.equal(await at('agent-design').getAttribute('data-status'), 'Waiting its turn');
     await shot('12-agents-working');
     await finished('prepare', since);
     slow = 0;
     s = await snap();
     assert.equal(s.consensus.approved, true, s.consensus.why.join(' '));
     assert.equal(s.consensus.approvals.length, 6);
-    assert.equal(s.councils.design.state, 'approved', s.councils.design.why.join(' '));
+    assert.notEqual(s.councils.design.state, 'approved', 'the final designs were approved before the screenplay was');
     assert.equal(s.agents.issues.find((x: any) => x.id === 'A001').status, 'resolved');
     assert.equal(s.guide, null, 'went on past the place it was asked to stop');
     assert.equal(s.status.complete, false, 'complete without an Editor Guide');
@@ -527,6 +549,9 @@ try {
     const s = await snap();
     assert.equal(s.councils.guide.state, 'approved', s.councils.guide.why.join(' '));
     assert.equal(s.guide.sections.length, s.approvedPlan.scenes.length);
+    assert.equal(s.councils.design.state, 'approved', s.councils.design.why.join(' '));
+    assert.equal(s.design.movement.length, s.approvedPlan.scenes.length);
+    assert.deepEqual([s.derived.packageGaps, s.derived.documentFaults], [[], []]);
     assert.equal(s.status.complete, true, s.status.outstanding.join(' '));
     await w.getByText('The screenplay and its Editor Guide are finished.', { exact: false }).first().waitFor();
     // Every spoken line in the guide is the line in the screenplay, letter for letter.
@@ -614,7 +639,7 @@ try {
     const x = await call<{ folder: string; files: { name: string; checks: string }[]; revision: { id: string; approved: boolean; scriptHash: string } }>('lastExport', project);
     for (const f of x.files) assert.ok(statSync(path.join(x.folder, f.name)).size > 200, `${f.name} is empty`);
     for (const e of ['.pdf', '.docx', '.fountain', '.fdx', '.csv']) assert.ok(x.files.some((f) => f.name.endsWith(e)), `no ${e}`);
-    for (const e of ['Editor Guide GR\\d+\\.pdf', 'Editor Guide GR\\d+\\.docx', 'Character Design Bible', 'Wardrobe and Outfit Catalog', 'Costume Continuity Sheet', 'Story Bible']) assert.ok(x.files.some((f) => new RegExp(e).test(f.name)), `no ${e}`);
+    for (const e of ['Editor Guide GR\\d+\\.pdf', 'Editor Guide GR\\d+\\.docx', 'Character Design Bible', 'Wardrobe and Outfit Catalog', 'Costume Continuity Sheet', 'Story Bible', 'Creative Mandate', 'Decision Register', 'Beat Sheet', 'Visual Scene Treatment', 'Lookbook', 'Movement Notes', 'Scene Continuity Sheets', 'Handoff Records']) assert.ok(x.files.some((f) => new RegExp(e).test(f.name)), `no ${e}`);
     console.log(`      ${x.files.map((f) => f.name).join(', ')}`);
     const s = await snap();
     assert.deepEqual([x.revision.id, x.revision.approved], [s.consensus.revision, true]);
