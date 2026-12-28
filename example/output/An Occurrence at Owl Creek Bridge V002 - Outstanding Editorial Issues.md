@@ -1,18 +1,20 @@
 # Outstanding Editorial Issues
 
-An Occurrence at Owl Creek Bridge. Complete, 15 smaller findings open. Screenplay revision: V002, approved by all five editorial agents. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
 
 ## Where the project stands
 
-Every paragraph of the chosen text was read, the plan is approved, every scene is written, the ten reviews leave no serious finding open, and all five editorial agents approve the same present revision. Smaller points that are still open are listed below.
+Every paragraph of the chosen text was read, the plan is approved, every scene is written, the reviews leave no serious finding open, all six agents approve the same present revision, and the Editor Guide for that revision is approved. Smaller points that are still open are listed below.
 
 ## Unsettled interpretations
 
 **I010, uncertain:** The scout may be baiting a trap, or only keeping up his disguise. Nobody can tell which, and the film should not either. Other readings: He may only be keeping up his disguise by talking as a Confederate would.
 
+**I013, uncertain:** The heightened senses are both joy and a sign that the escape is not real. Other readings: The narrator offers a bodily cause: the shock has refined his senses.
+
 ## Raised by the editorial agents
 
-### A001  Why he is not in uniform
+### A004  Why he is not in uniform
 
 **Status:** Note. Open. Core Story and Adaptation Strategist
 
@@ -22,7 +24,7 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 **Suggested correction:** A half-line about having been refused, begun and dropped.
 
-### A003  The light jumps from dawn to day
+### A006  The light jumps from dawn to day
 
 **Status:** Note. Open. Structure, Pacing and Continuity Architect
 
@@ -32,7 +34,7 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 **Suggested correction:** Say in the production notes that it is meant.
 
-### A005  The brand spends SC004 early
+### A007  The brand spends SC004 early
 
 **Status:** Minor. Open. Point of View, Tone and Emotional Fidelity Director
 
@@ -42,7 +44,7 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 **Suggested correction:** Show the mud coming away and not the letters.
 
-### A006  "I'm late" is close to clever
+### A008  "I'm late" is close to clever
 
 **Status:** Note. Open. Dialogue, Character Voice and Subtext Editor
 
@@ -152,6 +154,18 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 ## Dialogue
 
+### He explains himself on the road
+
+**Severity:** major. Revised. The review was run again afterwards and did not report it.
+
+**Scenes:** SC009
+
+**Problem:** He says where he is going, why, and that he has won. Nobody is there to hear it.
+
+**Impact:** It asks for sympathy at the moment when we should be uneasy.
+
+**Suggested correction:** Cut the speech.
+
 ### "I'm late" is close to clever
 
 **Severity:** note
@@ -163,6 +177,32 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 **Impact:** Some viewers will hear the writer.
 
 **Suggested correction:** Try it on the day with and without the line.
+
+## Appearance and wardrobe
+
+### His shoes become boots
+
+**Severity:** major. Revised. The review was run again afterwards and did not report it.
+
+**Scenes:** SC009
+
+**Problem:** SC001 makes us look at his polished shoes. On the road he is wearing boots.
+
+**Impact:** We are listening to his feet at that moment.
+
+**Suggested correction:** Call them shoes.
+
+### The coat is torn and then whole
+
+**Severity:** minor
+
+**Scenes:** SC008, SC010
+
+**Problem:** He tears the coat on the way ashore and arrives home with it whole.
+
+**Impact:** It belongs to the dream and is a clue. A costume department may take it for a mistake.
+
+**Suggested correction:** Keep it, and mark it as meant in the wardrobe records.
 
 ## Format and completeness
 

@@ -2,7 +2,7 @@
 const f = (severity: string, title: string, scenes: string[], problem: string, impact: string, evidence: [string, string][], correction: string, affected: string[] = []) =>
   ({ severity, title, scenes, problem, impact, evidence: evidence.map(([scene, quote]) => ({ scene, quote })), correction, affected });
 
-/** The ten reviews of the revision that all five agents approved. */
+/** The app's reviews of the approved screenplay. */
 export const reviews: Record<string, { summary: string; findings: object[] }> = {
   fidelity: {
     summary: 'The order of telling, the plank, the watch, the gate and the ending all stand. The loss is Farquhar\'s shame at not serving, which now rests on one look at a uniform.',
@@ -39,5 +39,21 @@ export const reviews: Record<string, { summary: string; findings: object[] }> = 
   dialogue: {
     summary: 'Spare and distinct. The night road is now silent and better for it. One line near the end is a little neat.',
     findings: [f('note', '"I\'m late" is close to clever', ['SC010'], 'It answers the watch a little neatly.', 'Some viewers will hear the writer.', [['SC010', 'I\'m late.']], 'Try it on the day with and without the line.')],
+  },
+  appearance: {
+    summary: 'The page agrees with the wardrobe records in all but one place. The marks of the rope grow in the right order, and the scout\'s shirt stays hidden until it should be seen.',
+    findings: [f('minor', 'The coat is torn and then whole', ['SC008', 'SC010'], 'He tears the coat on the way ashore and arrives home with it whole.', 'It belongs to the dream and is a clue. A costume department may take it for a mistake.', [['SC010', 'His coat is whole.']], 'Keep it, and mark it as meant in the wardrobe records.')],
+  },
+};
+
+/** The same two reviews of the first draft, before the night road was corrected. */
+export const firstReviews: typeof reviews = {
+  dialogue: {
+    summary: 'Spare and distinct, except for one speech on the night road that is made to nobody.',
+    findings: [f('major', 'He explains himself on the road', ['SC009'], 'He says where he is going, why, and that he has won. Nobody is there to hear it.', 'It asks for sympathy at the moment when we should be uneasy.', [['SC009', 'I must get home to my wife and children.']], 'Cut the speech.'), ...reviews.dialogue.findings as ReturnType<typeof f>[]],
+  },
+  appearance: {
+    summary: 'The marks of the rope grow in the right order, and the scout\'s shirt stays hidden until it should be seen. His shoes do not survive the escape.',
+    findings: [f('major', 'His shoes become boots', ['SC009'], 'SC001 makes us look at his polished shoes. On the road he is wearing boots.', 'We are listening to his feet at that moment.', [['SC009', 'His boots strike the road.']], 'Call them shoes.'), ...reviews.appearance.findings as ReturnType<typeof f>[]],
   },
 };

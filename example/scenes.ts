@@ -43,7 +43,7 @@ export const roadFirst = `${ROAD_START}
   @FARQUHAR
   "I must get home to my wife and children. It is only a little farther. I have beaten them all.
   ${ROAD_END}`;
-export const roadRevised = `${ROAD_START}${ROAD_END}`;
+export const roadRevised = `${ROAD_START}${ROAD_END.replace('His boots strike', 'His shoes strike')}`;
 
 export const scenes: Record<string, ReturnType<typeof scene>> = {
   SC001: scene(`
@@ -280,7 +280,7 @@ export const scenes: Record<string, ReturnType<typeof scene>> = {
 
   SC009: scene(roadFirst,
     [['417', 'A wilderness without a road.'], ['418', 'The straight road, the stars, the whispers.'], ['419', 'The neck, the eyes, the tongue, no ground underfoot.'], ['26', 'The watch, heard again.']], [], 'A day of walking, as he believes', [['Farquhar', 'Neck swollen, eyes fixed open, steps silent.'], ['Watch', 'Ticks once and is not heard again.']], [['Audience', 'His body is not behaving like that of a man who got away.']], ['His silent steps'], ['Impossible sight', 'The groove round his neck', 'The slowing tick'],
-    ['Road to a vanishing point, dead center', 'The collar that will not close', 'Boots moving in silence'], ['A perfectly straight empty road between towering black trees converging to a single point, oversized golden stars in unfamiliar constellations overhead, one small figure standing in the center, symmetrical composition, utterly still'],
+    ['Road to a vanishing point, dead center', 'The collar that will not close', 'His feet moving in silence'], ['A perfectly straight empty road between towering black trees converging to a single point, oversized golden stars in unfamiliar constellations overhead, one small figure standing in the center, symmetrical composition, utterly still'],
     ['Footsteps drop out in the middle of a stride', 'Whispering that is never words', 'One tick, and a wait that is never answered'], ['Torn coat', 'Pocket watch'], ['Neck makeup, second stage', 'Star field added in post']),
 
   SC010: scene(`

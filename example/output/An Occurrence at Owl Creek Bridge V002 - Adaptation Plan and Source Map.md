@@ -1,6 +1,6 @@
 # Adaptation Plan and Source Map
 
-An Occurrence at Owl Creek Bridge. Complete, 15 smaller findings open. Screenplay revision: V002, approved by all five editorial agents. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
 
 **Status:** Approved, version 1
 
@@ -22,7 +22,13 @@ Show exactly how he will die and nothing of why.
 
 **Inner life made visible:** The narrator's joke about manners becomes the captain's courtesy over the watch.
 
+**What the audience feels:** We understand how he will die, and like his face before we know anything else.
+
+**Appearance and wardrobe:** The gold watch chain and the polished shoes have to be seen. Good frock coat.
+
 **Why:** Two book scenes are one continuous action, so they are played as one. The watch is given to us early because the film needs it known before it is heard.
+
+**Gained:** The mechanism is clear without a word about it.
 
 **Cost:** The narrator's commentary, and the long description of the ground.
 
@@ -44,7 +50,13 @@ _Book scenes: B001, B002. c02.p0002 "Some loose boards laid upon the ties"; c02.
 
 **Inner life made visible:** The wish to escape becomes a glance along a route: hands, water, bank, trees.
 
+**What the audience feels:** We hear time slow down, and want him to try.
+
+**Appearance and wardrobe:** The chain trembles. One thumb goes under the cord.
+
 **Why:** The book states the plan in words. Said aloud it would announce the ending, so the film shows only where he looks.
+
+**Gained:** The wish is seen and never spoken.
 
 **Cost:** The exact list of steps, which a reader can check against the third part.
 
@@ -68,7 +80,13 @@ Show why he is there, and what he does not know.
 
 **Inner life made visible:** His vanity and his politics are played: he does not look at the man who could save him.
 
+**What the audience feels:** We like him, and we see him refuse to hear.
+
+**Appearance and wardrobe:** Isom ends with mud on one sleeve. The soldier shows nothing blue.
+
 **Why:** The conversation is kept nearly whole. Isom is new. The book names slavery once and shows no one who lived under it. Giving one such man the knowledge that matters makes Farquhar's blindness part of the plot.
+
+**Gained:** A cause, a warning and a judgment in one scene.
 
 **Cost:** The purity of a scene for three people. A reader will notice someone who is not in the book.
 
@@ -92,7 +110,13 @@ _Book scenes: B005. c03.p0009 "a civilian and student of hanging"; c03.p0010 "wo
 
 **Emotional purpose:** A cold drop.
 
+**What the audience feels:** We know, and Farquhar does not.
+
+**Appearance and wardrobe:** The gray jacket comes off over a blue shirt.
+
 **Why:** The book tells it in one flat sentence. One image and two words keep the flatness.
+
+**Gained:** One image in place of a sentence of telling.
 
 **Cost:** The shock of hearing it from the narrator.
 
@@ -116,7 +140,13 @@ Make the audience want it to be true.
 
 **Inner life made visible:** His feeling of watching himself becomes the way he looks at his own hands.
 
+**What the audience feels:** We believe that the rope broke, and breathe when he does.
+
+**Appearance and wardrobe:** The noose leaves a dark groove round his neck.
+
 **Why:** The two passages are one breath of action.
+
+**Gained:** One unbroken action.
 
 **Cost:** His comic objection to being shot after being hanged and drowned.
 
@@ -136,7 +166,13 @@ _Book scenes: B007, B008. c04.p0003 "The cord fell away"; c04.p0002 "a gleam of 
 
 **Inner life made visible:** Heightened sense becomes sound: gnats, wings, a fish passing.
 
+**What the audience feels:** We share his joy at seeing, then his fear at being seen.
+
+**Appearance and wardrobe:** Wet clothes. The groove can be seen.
+
 **Why:** One continuous look, from what is nearest to what can kill him.
+
+**Gained:** The first clue passes for happiness.
 
 **Cost:** Some of the insects.
 
@@ -156,7 +192,13 @@ _Book scenes: B009, B010. c04.p0004 "the leaves and the veining of each leaf"; c
 
 **Inner life made visible:** His tactical reasoning becomes one quick look back and a well-timed dive.
 
+**What the audience feels:** We are frightened, and notice that he enjoys it.
+
+**Appearance and wardrobe:** Wet clothes. A bullet in the collar.
+
 **Why:** Volley and cannon build one rise. Kept apart, they repeat.
+
+**Gained:** One rising attack in place of two.
 
 **Cost:** His thoughts on the officer's tactics, which show his vanity at work.
 
@@ -174,7 +216,13 @@ _Book scenes: B011, B012. c04.p0009 "met shining bits of metal, singularly flatt
 
 **Emotional purpose:** Ecstasy.
 
+**What the audience feels:** We are as happy as he is.
+
+**Appearance and wardrobe:** Coat torn, right hand scraped, sand in his hair.
+
 **Why:** It needs nothing changed.
+
+**Gained:** The height of joy before the unease.
 
 **Cost:** Nothing significant.
 
@@ -184,7 +232,7 @@ _Book scenes: B013. c04.p0015 "It looked like diamonds, rubies, emeralds"_
 
 **Treatment:** Combined, about 1 min
 
-**What happens:** A road runs dead straight to a point between black trees. The stars are gold and wrong. His collar will not close over his neck. He looks down: his boots make no sound.
+**What happens:** A road runs dead straight to a point between black trees. The stars are gold and wrong. His collar will not close over his neck. He looks down: his steps make no sound.
 
 **Dramatic purpose:** The last clues.
 
@@ -192,7 +240,13 @@ _Book scenes: B013. c04.p0015 "It looked like diamonds, rubies, emeralds"_
 
 **Inner life made visible:** The symptoms are seen on his body and heard as missing sound.
 
+**What the audience feels:** We suspect, and he will not.
+
+**Appearance and wardrobe:** The neck has swollen past the collar. The eyes stay open. Coat torn, mud dried.
+
 **Why:** The day in the forest and the night road make one passage. The day alone would only repeat that he is tired.
+
+**Gained:** A day and a night in one image.
 
 **Cost:** The sense of a whole day going by.
 
@@ -210,7 +264,13 @@ _Book scenes: B014, B015. c04.p0018 "like a diagram in a lesson in perspective";
 
 **Emotional purpose:** Fulfilment cut off.
 
+**What the audience feels:** We have what we wanted, for an inch.
+
+**Appearance and wardrobe:** His coat is whole again. She wears the dress from the gate, without a crease.
+
 **Why:** It is already a film scene.
+
+**Gained:** Nothing needs to be added.
 
 **Cost:** Nothing significant.
 
@@ -228,7 +288,13 @@ _Book scenes: B016. c04.p0020 "As he is about to clasp her he feels a stunning b
 
 **Emotional purpose:** Cold and quiet.
 
+**What the audience feels:** We understand how he will die, and like his face before we know anything else.
+
+**Appearance and wardrobe:** The gold watch chain and the polished shoes have to be seen. Good frock coat.
+
 **Why:** The book needs one sentence. The film adds the driftwood, so an audience can measure how little time went by.
+
+**Gained:** The mechanism is clear without a word about it.
 
 **Cost:** The bluntness of a single line.
 
@@ -244,7 +310,17 @@ _Book scenes: B017. c04.p0021 "swung gently from side to side beneath the timber
 
 **What happens:** The paragraph on his family, his politics, his reasons for not serving and his longing for distinction.
 
+**What it did in the book:** It turns an unknown man on a plank into one with a cause and a weakness, and it makes our pity uneasy.
+
+**Where that survives:** His envy, his cause and his household are played in SC003. That something kept him from enlisting does not survive.
+
+**What is at risk:** Some viewers may take him for a man who avoided the war.
+
+**Smaller substitute considered:** A half-line about having been refused, begun and dropped. It was weighed and left out, because the look at the uniform says most of it.
+
 **Why:** It is telling, not a scene. What matters in it is played at the gate: his eagerness, his envy of the uniform, and the man he does not listen to.
+
+**Gained:** The film never stops to explain him.
 
 **Cost:** We never learn that something kept him from enlisting, only that he is not in uniform.
 
