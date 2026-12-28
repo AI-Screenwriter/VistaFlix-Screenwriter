@@ -126,7 +126,7 @@ function Panel({ running, show }: { running: boolean; show(t: Tab): void }) {
               </button>
               <div className="agent-foot">
                 <span><Tag tone={st.tone}>{st.text}</Tag>{cur && <span className="hint"> {cur.revision}</span>}</span>
-                <span className="hint">{plural(mine.filter((i) => unsettled(i)).length, 'open issue')}{use ? `, ${money(use.cost)}` : ''}</span>
+                <span className="hint">{plural(mine.filter((i) => unsettled(i)).length, 'open issue')}{use ? `, ${s.usage.unknownCost ? plural(use.calls, 'request') : money(use.cost)}` : ''}</span>
               </div>
             </li>
           );

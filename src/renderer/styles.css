@@ -346,3 +346,14 @@ dialog p { margin-bottom: 12px; }
 .options input { accent-color: var(--blue-fill); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 1180px) { .flow { columns: 1; } }
+.areas td:nth-child(2) { width: 84px; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; margin: 8px 0 18px; padding-bottom: 14px; }
+.sides h4 { margin: 0; padding: 8px 18px; font-size: 13px; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
+.sides > :nth-child(2) { border-left: 1px solid var(--line); }
+.sides .script { font-size: 13px; margin: 0; padding: 0 18px; max-width: none; min-width: 0; }
+.sides .script.right { border-left: 1px solid var(--line); }
+.sides .script > p, .sides .script > p:first-child { padding-top: 1.1em; }
+.sides .script > p.dialogue, .sides .script > p.parenthetical { padding-top: 0; }
+.sides .script .character { margin-left: 14ch; } .sides .script .parenthetical { margin-left: 10ch; padding-top: 0; } .sides .script .dialogue { margin-left: 6ch; padding-top: 0; }
+.fold { grid-column: 1 / -1; text-align: center; font-size: 12.5px; color: var(--muted); padding: 8px 0 2px; }
+.proposal { max-width: 1100px; }

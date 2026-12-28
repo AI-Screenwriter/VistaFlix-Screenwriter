@@ -1,3 +1,4 @@
+import { Fragment, useState } from 'react';
 import { diffArrays, diffWordsWithSpace } from 'diff';
 import type { ScriptElement, SceneDraft } from '../shared/types';
 
@@ -17,10 +18,12 @@ export function ScriptPage({ elements, no, mark }: { elements: ScriptElement[]; 
   );
 }
 
-/** Shows what a new version changes, word by word where a line was reworded. */
-export function ScriptDiff({ before, after }: { before: ScriptElement[]; after: ScriptElement[] }) {
+type DiffRow = { type: string; how?: 'ins' | 'del'; words?: [string, 'ins' | 'del' | null][]; text: string };
+
+/** What a new version changes, word by word where a line was reworded. */
+function diffRows(before: ScriptElement[], after: ScriptElement[]): DiffRow[] {
   const parts = diffArrays(before, after, { comparator: (a, b) => a.type === b.type && a.text === b.text });
-  const rows: { type: string; how?: 'ins' | 'del'; words?: [string, 'ins' | 'del' | null][]; text: string }[] = [];
+  const rows: DiffRow[] = [];
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
     if (!p.added && !p.removed) { rows.push(...p.value.map((e) => ({ type: e.type, text: e.text }))); continue; }
@@ -40,6 +43,11 @@ export function ScriptDiff({ before, after }: { before: ScriptElement[]; after: 
       i++;
     } else rows.push(...p.value.map((e) => ({ type: e.type, text: e.text, how: p.added ? 'ins' as const : 'del' as const })));
   }
+  return rows;
+}
+
+export function ScriptDiff({ before, after }: { before: ScriptElement[]; after: ScriptElement[] }) {
+  const rows = diffRows(before, after);
   return (
     <div className="script diff">
       {rows.map((r, i) => (
@@ -48,6 +56,43 @@ export function ScriptDiff({ before, after }: { before: ScriptElement[]; after: 
             : r.how === 'ins' ? <ins>{r.text}</ins> : r.how === 'del' ? <del>{r.text}</del> : r.text}
         </p>
       ))}
+    </div>
+  );
+}
+
+/** The scene before and after, line against line. Long stretches that did not change are folded away. */
+export function SideBySide({ before, after, names }: { before: ScriptElement[]; after: ScriptElement[]; names: [string, string] }) {
+  const [all, setAll] = useState(false);
+  const rows = diffRows(before, after);
+  // A removed line and the new line that takes its place share a row.
+  const pairs: { l?: DiffRow; r?: DiffRow; same: boolean }[] = [];
+  let k = 0;
+  while (k < rows.length) {
+    const x = rows[k];
+    if (!x.how) { pairs.push({ l: x, r: x, same: !x.words }); k++; continue; }
+    const dels: DiffRow[] = [];
+    const adds: DiffRow[] = [];
+    for (; k < rows.length && rows[k].how; k++) (rows[k].how === 'del' ? dels : adds).push(rows[k]);
+    for (let i = 0; i < Math.max(dels.length, adds.length); i++) pairs.push({ l: dels[i], r: adds[i], same: false });
+  }
+  const near = (i: number) => pairs.slice(Math.max(0, i - 2), i + 3).some((p) => !p.same);
+  const cell = (r: DiffRow | undefined, side: 'ins' | 'del') => r && (
+    <p className={r.type}>{r.words ? r.words.filter(([, h]) => !h || h === side).map(([t, h], j) => (h === 'ins' ? <ins key={j}>{t}</ins> : h === 'del' ? <del key={j}>{t}</del> : <span key={j}>{t}</span>)) : r.how === 'ins' ? <ins>{r.text}</ins> : r.how === 'del' ? <del>{r.text}</del> : r.text}</p>
+  );
+  let hidden = 0;
+  const out = pairs.map((p, i) => {
+    if (!all && p.same && !near(i)) { hidden++; return null; }
+    const gap = hidden;
+    hidden = 0;
+    return <Fragment key={i}>{gap > 0 && <p className="fold">{gap} unchanged {gap === 1 ? 'line' : 'lines'}</p>}<div className="script diff">{cell(p.l, 'del')}</div><div className="script diff right">{cell(p.r, 'ins')}</div></Fragment>;
+  });
+  const folded = pairs.filter((p, i) => p.same && !near(i)).length;
+  return (
+    <div className="sides">
+      <h4>{names[0]}</h4><h4>{names[1]}</h4>
+      {out}
+      {hidden > 0 && <p className="fold">{hidden} unchanged {hidden === 1 ? 'line' : 'lines'}</p>}
+      {folded > 0 && <p className="fold"><button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show only what changed' : 'Show the whole scene'}</button></p>}
     </div>
   );
 }

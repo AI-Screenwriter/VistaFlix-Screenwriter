@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { REVIEWS } from '../../shared/labels';
 import { agentName } from '../../shared/agents';
 import type { Finding, ReviewKind, RevisionProposal } from '../../shared/types';
-import { now, ScriptDiff, ScriptPage } from '../script';
+import { now, ScriptPage, SideBySide } from '../script';
 import { act, busyWhy, engine, go, launch, question, use, useSnap } from '../store';
 import { Btn, Check, Empty, Head, Row, Tabs, Tag, when } from '../ui';
 
@@ -122,10 +122,10 @@ export function Proposal({ p }: { p: RevisionProposal }) {
     <article className="proposal">
       <div className="row between"><h2>{p.findingId ? `${p.findingId}: ${s.review.findings.find((f) => f.id === p.findingId)?.title ?? ''}` : p.issues?.length ? p.issues.map((i) => s.agents.issues.find((x) => x.id === i)?.title ?? i).join('; ') : 'Revision you asked for'}</h2><Tag tone={p.status === 'accepted' ? 'green' : p.status === 'proposed' ? 'blue' : 'ink'}>{PSTATE[p.status]}</Tag></div>
       {p.agent && <p className="hint">{p.id} by the {agentName(p.agent)}, from {p.revision}{p.automatic ? '. Applied inside the approved plan' : ''}</p>}
-      <p className="muted">{p.instruction}</p>
+      {!p.automatic && <p className="muted">{p.instruction}</p>}
       {!!p.changesApproved?.length && <div className="callout amber"><strong>This would change something you approved.</strong><ul>{p.changesApproved.map((c) => <li key={c.what}>{c.what} {c.why}</li>)}</ul></div>}
       {p.affected.length > 0 && <p>Also check after this change: <SceneLinks ids={p.affected} /></p>}
-      {p.scenes.map((x) => { const base = s.drafts.find((d) => d.sceneId === x.sceneId)?.versions.find((v) => v.v === x.baseVersion); return <section key={x.sceneId}><h3>{x.sceneId}</h3><p>{x.changeNote}</p><div className="paper mini"><ScriptDiff before={base?.elements ?? []} after={x.elements} /></div></section>; })}
+      {p.scenes.map((x) => { const base = s.drafts.find((d) => d.sceneId === x.sceneId)?.versions.find((v) => v.v === x.baseVersion); return <section key={x.sceneId}><h3>{x.sceneId}</h3><p>{x.changeNote}</p><SideBySide before={base?.elements ?? []} after={x.elements} names={[`Before, version ${x.baseVersion}`, p.status === 'accepted' ? 'After' : 'Proposed']} /></section>; })}
       {p.status === 'proposed' && <div className="row"><Btn kind="primary" why={busy} testid="accept" onClick={() => act(() => engine.acceptRevision(id, p.id), 'Accepted as a new version')}>Accept</Btn><Btn why={busy} testid="reject" onClick={async () => { const n = p.agent && p.issues?.length ? await question({ title: 'Turn this change down?', body: 'The scene stays as it is. The agents are told your reason.', input: { label: 'Why', long: true, required: true }, confirm: 'Turn down' }) : ''; if (n !== null) await act(() => engine.rejectRevision(id, p.id, n)); }}>Turn down</Btn></div>}
     </article>
   );
