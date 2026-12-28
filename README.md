@@ -1,12 +1,14 @@
 # VistaFlix-Screenwriter
 
-A Windows desktop app that takes a whole book and works with you to turn it into a feature screenplay. It reads the full text in order, builds a story bible linked to the passages it rests on, proposes a scene-by-scene plan with the cost of every cut, and writes the script only after you approve that plan. Five editorial agents study the book, challenge each other's ideas, and review the script until all five approve the same revision or something needs your decision. Ten further reviews look for what is still wrong with it.
+A Windows desktop app that turns a whole book into a feature screenplay, and that screenplay into a plain-English Editor Guide for the people who cut the film. Six editorial agents read the book, agree on what it means, build a story bible, plan the film, design its people and their clothes, write the script, and review it until all six approve the same revision.
 
-The app never calls a draft complete because it is long or well formatted. "Complete" means the chosen text was read, you approved the plan, every scene is written, all five agents approve this exact revision, and the ten reviews have been run and leave no serious finding open.
+The work runs by itself from import to export. It stops at the place you choose, at a limit, or when a choice is really yours. You can inspect, edit, reject or lock anything, and overrule the agents.
+
+The app never calls a draft complete because it is long or well formatted. "Complete" means the chosen text was read, the interpretation, story bible, designs and plan are approved in their present form, every scene is written, all six agents approve this exact revision, the eleven further reviews leave no serious finding open, and the Editor Guide explains that same revision.
 
 ## Install
 
-1. Get `VistaFlix-Screenwriter-Setup-1.2.0.exe`. Each run of the **Windows installer** workflow, under Actions, keeps one as an artifact.
+1. Get `VistaFlix-Screenwriter-Setup-1.3.0.exe`. Each run of the **Windows installer** workflow, under Actions, keeps one as an artifact.
 2. Run it and choose a folder. It installs for your Windows account and needs no administrator rights.
 3. The installer is not signed with a publisher certificate, so Windows SmartScreen may say it protected your PC. Select **More info**, then **Run anyway**, if you got the file from this repository.
 4. Open the app, go to **Settings**, choose the AI service and save your key.
@@ -28,7 +30,7 @@ A whole novel is read, then checked again against itself, planned, drafted and r
 
 Text inside a book is always treated as source material. The prompts mark it as such, and nothing in it can operate the app.
 
-## The five editorial agents
+## The six editorial agents
 
 | Agent | Looks after |
 | --- | --- |
@@ -37,21 +39,29 @@ Text inside a book is always treated as source material. The prompts mark it as 
 | Structure, Pacing and Continuity Architect | Turning points, escalation, chronology, setups and payoffs |
 | Dialogue, Character Voice and Subtext Editor | Distinct voices, subtext, and lines an actor can speak |
 | Point of View, Tone and Emotional Fidelity Director | Whose experience the audience shares, what they know, and what they feel |
+| Character Design, Costume and Visual Continuity Director | How people look, what they wear and why, and that marks, injuries and clothes carry from scene to scene |
 
-They are five roles, not five subscriptions. One service and one model answer for all of them, each in its own request, with its own duties. Ordinary code in `src/engine/agents` runs the work. No sixth agent manages it.
+They are six roles, not six subscriptions. One service and one model answer for all of them, each in its own request, with its own duties. Ordinary code in `src/engine` runs the work. No seventh agent manages it.
 
-1. Each agent studies the book alone. Only when all five are in does each see what the others propose, and reply.
-2. A dispute about a fact goes back to the original passages. A dispute of taste goes to you. Nothing is settled by a vote.
-3. Each scene is written by the agent it suits best, by a fixed rule.
-4. All five review one numbered revision separately, through the same ten-area checklist. A serious objection has to quote the script or the book, and the app looks the quotation up.
-5. Corrections are kept small. A change to the script, plan, brief, bible or a decision ends the five approvals. All five then read the new revision and judge the scenes the change touches. Their judgment of the other scenes is kept.
-6. The run ends when all five approve the same revision, when something needs you, or at your limit on rounds, spending or requests. Then the app names the open issues and the decision to take first.
+1. Each agent studies the book alone. Only when all six are in does each see what the others propose, and reply.
+2. Every part of the work has numbered revisions: interpretation (IR), story bible (BR), plan (PR), designs (DR), screenplay (V) and Editor Guide (GR). All six review one revision separately, item by item.
+3. A serious objection has to quote the text or the book, and the app looks the quotation up. A dispute about a fact goes back to the passages. A dispute of taste that the book cannot settle goes to you. Nothing is settled by a vote.
+4. Corrections are kept small. A change ends the approval of the revision it touches. All six then judge what changed, and their judgment of the rest is kept.
+5. The next part begins only when all six approve the present one, or when you accept it as it stands. That is recorded as your decision, never as their approval. Neither is reaching a limit.
 
-An agent cannot approve while its own serious issue is open. Agreement is an editorial check, not proof that a script is perfect: the five share a model, so they can share a blind spot.
+An agent cannot approve while its own serious issue is open. Agreement is an editorial check, not proof that a script is perfect: the six share a model, so they can share a blind spot.
 
-Each round is at least five requests that carry the whole script and, where it fits, the book. The limits at first are 3 rounds, $15 and 60 requests for each run, and you can change them.
+What you lock or write yourself is never changed by the agents. Projects made with five agents keep those approvals as five-agent approvals, and the app asks for what the sixth still has to review.
 
 If you supply only part of a book, the agents judge that part. Anything that depends on the rest is marked "Needs later source material".
+
+## The Editor Guide
+
+The guide is made from the approved screenplay and tied to its revision. Each scene has the same parts: details, goal, what to show, actions, dialogue, delivery, sound, editing notes and continuity. The app copies the spoken lines from the screenplay itself, and the outfit ids from the wardrobe records, so neither can drift. It measures reading level, with a target near fifth grade, and lists long sentences. When a scene changes, its part of the guide is marked out of date.
+
+## Research and skills
+
+With Anthropic, the agents may look up public facts on the web, if you allow it for the project. The app does not send a question that names the book or quotes it. Results keep their sources and are never treated as facts of the story. A way of working learned from research can become a skill. It moves from candidate to validated to active only after checks of its evidence, examples and conflicts, and a review by the agents. You can retire it.
 
 ## Checkpoints and the shared review ledger
 
@@ -62,7 +72,7 @@ Every finished step is saved when it finishes: each passage read, each agent's s
 - **A request that was cut off is not repeated silently.** Each request is recorded before it leaves. If the line drops or the app dies, the service may already have charged for it, and requests of this kind cannot be looked up afterwards. The app says what it knows, counts an estimate against your limit, and waits for your agreement. It retries by itself only after a clear refusal.
 - **Unfinished text is kept apart.** You can read what had arrived. The app never uses it as an answer.
 
-The agents share one ledger. Each issue has an id, the passages and scenes it concerns, who raised it, what was proposed and answered, how it was settled and why, and the revisions involved. Every agent is given it before objecting or revising, except for what the others have just said about the revision it is reading, so that five reviews stay five opinions.
+The agents share one ledger. Each issue has an id, the passages and scenes it concerns, who raised it, what was proposed and answered, how it was settled and why, and the revisions involved. Every agent is given it before objecting or revising, except for what the others have just said about the revision it is reading, so that six reviews stay six opinions.
 
 - Two agents with the same concern share one issue, and each has to confirm that it is solved.
 - A settled issue is reopened only for a passage not considered before, a change to the scenes, a contradiction or a new decision by you. The app checks that the ground is real. Earlier agreement never outranks the book.
@@ -78,7 +88,7 @@ npm run dev         # run from source
 npm test            # engine tests
 npm run build       # build the app
 npm run test:app    # drive the real window from import to export
-npm run dist        # write dist\VistaFlix-Screenwriter-Setup-1.2.0.exe
+npm run dist        # write dist\VistaFlix-Screenwriter-Setup-1.3.0.exe
 ```
 
 `npm run example` rebuilds the bundled example by running the real engine over prepared answers. `npm run licenses` refreshes [THIRD-PARTY.md](THIRD-PARTY.md). Exact versions of every dependency are in `package-lock.json`.
@@ -94,9 +104,10 @@ Electron, TypeScript and React. The hard parts of this app are document formats 
 | `src/engine/ingest` | EPUB, DOCX, TXT and PDF readers, OCR, chapter detection, coverage checks |
 | `src/engine/ai` | The service interface, prompts, answer checking, retries, saved answers |
 | `src/engine/checkpoints.ts`, `requests.ts` | What is finished, outdated or next, and the record of every request |
-| `src/engine/pipeline` | Reading, cross-check, story bible, plan, drafting, continuity, review and revision |
-| `src/engine/agents` | The five roles, their separate studies, disputes, reviews, corrections, the shared ledger and the agreement check |
-| `src/engine/screenplay`, `exports` | Page layout and the PDF, DOCX, Fountain and FDX writers with their read-back checks |
+| `src/engine/pipeline` | The automatic run, reading, interpretation, story bible, plan, craft techniques, designs and wardrobe, drafting, review and the Editor Guide |
+| `src/engine/agents` | The six roles, their separate studies, disputes, reviews, corrections, the shared ledger and the agreement check |
+| `src/engine/skills` | Web research and the skills library |
+| `src/engine/screenplay`, `exports` | Page layout and the PDF, DOCX, Fountain, FDX, Editor Guide and report writers with their read-back checks |
 | `src/engine/status.ts` | The single place that decides how finished a project is |
 | `src/main`, `src/preload` | The window, Windows dialogs, key encryption, and the short list of calls the window may make |
 | `src/renderer` | The interface |
@@ -106,30 +117,33 @@ A project is a folder of JSON files written atomically through a journal, plus t
 
 ## The example
 
-**Open the example** loads a short film adapted from Ambrose Bierce's "An Occurrence at Owl Creek Bridge" (1890, public domain), from source to a script that all five agents approve, with one dispute settled by the book and one by a decision. Its answers were written by Claude during development, not by a live run of the app, and the app says so. The exported files are in [example/output](example/output).
+**Open the example** loads a short film adapted from Ambrose Bierce's "An Occurrence at Owl Creek Bridge" (1890, public domain), from source to a script and an Editor Guide that all six agents approve. Real objections were raised and settled on the way, and four small ones are left open. Its answers were written by Claude during development, not by a live run of the app, and the app says so. The exported files are in [example/output](example/output).
 
 ## Test results
 
-Version 1.2.0, on GitHub's Windows Server machines, for every push:
+Version 1.3.0, on GitHub's Windows Server machines, for every push:
 
 | Checked | How |
 | --- | --- |
-| Engine | 77 tests. 17 cover the agents: separate requests, quotations looked up, disputes, no approval over an open serious issue, limits, and an export that matches the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, linked and reopened issues, circular corrections, escalation, and approvals after a change and after its undoing |
+| Engine | 111 tests. They cover import, the automatic run and its stopping places, six separate approvals for each part, quotations looked up, disputes, no approval over an open serious issue, limits, locks, outfits and marks followed from scene to scene, exact dialogue in the Editor Guide, outdated guide parts, research that never sends book text, the life of a skill, and exports that match the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, reopened issues, and approvals after a change and after its undoing |
 | Installer | The real `.exe` installs, starts from its Start menu shortcut in its own window without a terminal, and uninstalls without touching projects |
-| Installed program | 20 steps in the real window, from import to export: key encryption, text recognition on a scanned page, a forced shutdown, the warning before a second charge, one chosen step done again, the five agents, a decision, a correction, agreement, the ledger, dark mode and a small window |
-| Exports | Each PDF, DOCX, Fountain and FDX file is read back and compared with the script |
+| Every control | In the installed program, a script opens every page and tab of the example and presses the buttons there, more than 500 of them, and the first two of each kind in long lists. Each has to do something or say why it cannot |
+| Installed program | 24 steps in the real window, from import to export: key encryption, text recognition on a scanned page, six approvals of each part, edits and locks, a forced shutdown, the warning before a second charge, a decision, a correction, the Editor Guide, an edit that withdraws approvals, one chosen step done again, dark mode and a small window |
+| Exports | Each screenplay and Editor Guide file is read back and compared with the script |
 
 In all of these a local stand-in answers for the AI service. The **test-results** artifact of each run holds the screenshots.
 
 ## Known limitations
 
 - **No live AI run yet.** The connection code has been tested against a local server that speaks the same protocol, not against a paid service. The quality of what a live model writes, real costs and real timing are unproven.
+- **Web research has not been run against the live web**, for the same reason.
 - **The Final Draft file has not been opened in Final Draft.** The app checks its structure and reads it back. Open one there before you rely on it.
 - The app cannot ask the service whether an interrupted request was charged. It estimates, and says so.
 - Whether two concerns are the same is judged by the agents and by matching words and quotations. Two wordings of one problem can still be listed twice.
-- The five agents share one model. Separate roles and requests reduce shared mistakes and do not remove them.
+- The six agents share one model. Separate roles and requests reduce shared mistakes and do not remove them.
 - The installer is unsigned, so SmartScreen warns about it.
 - Text recognition reads printed English. Handwriting and other languages are not supported.
+- Reading level is a formula over words and syllables. It cannot prove that every sentence is clear to every reader.
 - PDFs with several columns, footnotes or sidebars can come out in the wrong order. EPUB is the better source when you have a choice.
 - Coverage checks find gaps in numbering, repeats and sudden endings. They cannot notice a passage that is missing without a trace.
 - Books protected by DRM cannot be opened.

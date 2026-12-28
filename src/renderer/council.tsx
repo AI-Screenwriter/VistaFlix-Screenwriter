@@ -91,18 +91,18 @@ export function BuildAgain({ what, options, small }: { what: string; options: Ag
   const s = useSnap();
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
-  const o = options[at];
+  const o: Again | undefined = options[at];
   return (
     <>
-      <Btn small={small} testid="build-again" why={busyWhy(s)} onClick={() => { setAt(Math.max(0, options.findIndex((x) => !x.why))); setOpen(true); }}>Build again</Btn>
+      <Btn small={small} testid="build-again" why={busyWhy(s)} onClick={() => { setAt(options.findIndex((x) => !x.why && !x.full)); setOpen(true); }}>Build again</Btn>
       {open && (
         <Dialog title={`Build again: ${what}`} onClose={() => setOpen(false)}>
           <fieldset className="options">
             <legend className="sr">What to make again</legend>
-            {options.map((x, i) => <label key={x.label} className="check"><input type="radio" name="again" checked={i === at} data-testid={`again-${i}`} onChange={() => setAt(i)} /><span><strong>{x.label}</strong> {x.full && <Tag tone="amber">Full rebuild</Tag>}<br /><span className="muted">{x.what}</span></span></label>)}
+            {options.map((x, i) => <label key={x.label} className="check"><input type="radio" name="again" checked={i === at} data-testid={`again-${i}`} onChange={() => setAt(i)} /><span><strong>{x.label}</strong> {x.full && <Tag tone="amber">Full rebuild</Tag>}<br /><span className="muted">{x.what}</span>{x.why && <><br /><span className="hint">Not available now: {x.why}</span></>}</span></label>)}
           </fieldset>
-          <p className="hint">What you wrote, decided or locked is kept in every case. Answers already saved are used again unless you choose to have a part made again.</p>
-          <div className="row end"><Btn onClick={() => setOpen(false)}>Cancel</Btn><Btn kind="primary" testid="again-go" why={o.why} onClick={async () => { setOpen(false); await launch(o.kind, o.args, o.title); }}>Continue</Btn></div>
+          {!o?.full && <p className="hint">What you wrote, decided or locked is kept. Answers already saved are used again where they still fit.</p>}
+          <div className="row end"><Btn onClick={() => setOpen(false)}>Cancel</Btn><Btn kind="primary" testid="again-go" why={o ? o.why : 'First choose what to make again.'} onClick={async () => { if (!o) return; setOpen(false); await launch(o.kind, o.args, o.title); }}>Continue</Btn></div>
         </Dialog>
       )}
     </>

@@ -429,7 +429,7 @@ export async function runCouncil(ctx: Ctx, A: Adapter, again = false): Promise<A
     progress.log(text, status === 'approved' ? 'info' : 'warn');
     return status;
   };
-  const askUser = () => { const n = openQuestions(p, A.key).length; return end('waiting', `${name}: ${n === 1 ? '1 decision needs' : `${n} decisions need`} you before the agents can go on.`, `Settle ${n === 1 ? 'it' : 'them'} under Editorial agents, Decisions, then continue. The agents carry on from here.`); };
+  const askUser = () => { const n = openQuestions(p, A.key).length; return end('waiting', `${name}: ${n === 1 ? '1 decision needs' : `${n} decisions need`} you before the agents can go on.`, `Settle ${n === 1 ? 'it' : 'them'} under Editorial council, Decisions, then continue. The agents carry on from here.`); };
   try {
     for (;;) {
       if (openQuestions(p, A.key).length) return await askUser();

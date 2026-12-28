@@ -71,7 +71,7 @@ export async function prepare(ctx: Ctx): Promise<Outcome> {
       await buildGuide(ctx);
       if (consensus(p).approved) break;
       // Writing the guide showed that a scene is unclear. That is settled in the scene, never in the guide.
-      if (round === 2) throw new Hold({ state: 'waiting', text: 'The Editor Guide keeps finding parts of the screenplay that cannot be explained.', next: 'Read the open issues under Editorial agents, settle them, then continue.' });
+      if (round === 2) throw new Hold({ state: 'waiting', text: 'The Editor Guide keeps finding parts of the screenplay that cannot be explained.', next: 'Read the open issues under Editorial council, settle them, then continue.' });
       progress.log('Part of the screenplay could not be explained in plain words without making something up. The agents look at that scene again.', 'warn');
       await screenplay(ctx, agree, last);
     }

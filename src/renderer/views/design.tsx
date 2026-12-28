@@ -86,7 +86,7 @@ function Person({ c, outfit }: { c: CharacterDesign; outfit?: string }) {
       {edit === '' ? <Feature c={c} f={{ feature: free[0], value: '', why: '', origin: 'choice', refs: [] }} free={free} done={() => setEdit(null)} /> : <Btn small why={busy ?? (free.length ? undefined : 'Every feature is already described.')} onClick={() => setEdit('')}>Add a feature</Btn>}
       {c.rejected.length > 0 && <details><summary>Turned down ({c.rejected.length})</summary><ul className="plain">{c.rejected.map((r, i) => <li key={i}><strong>{r.feature}</strong> {r.value} <span className="muted">{r.why}</span></li>)}</ul></details>}
 
-      <div className="row between"><h3>What they wear</h3><Btn small why={busy} testid="add-outfit" onClick={() => setDress(blank())}>Add an outfit</Btn></div>
+      <div className="row between under"><h3>What they wear</h3><Btn small why={busy} testid="add-outfit" onClick={() => setDress(blank())}>Add an outfit</Btn></div>
       {dress && !dress.id && <OutfitForm from={dress} done={() => setDress(null)} />}
       {outfits.map((o) => (dress?.id === o.id ? <OutfitForm key={o.id} from={o} done={() => setDress(null)} /> : <OutfitCard key={o.id} o={o} open={o.id === outfit} edit={() => setDress(o)} looks={looks} />))}
       {!outfits.length && !dress && <p className="muted">No outfit yet.</p>}

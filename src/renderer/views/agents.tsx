@@ -72,7 +72,10 @@ export function AgentsView() {
 
 function status(s: ProjectSnapshot, k: AgentKey, running: boolean): { text: string; tone: Tone; busy?: boolean } {
   const j = s.job;
-  if (running && j!.agent === k) return { text: j!.kind === 'study' ? 'Studying the book' : !['agents', 'agentReview', 'agentRevise'].includes(j!.kind) ? j!.operation || 'Working' : j!.operation.startsWith('Correcting') ? 'Correcting scenes' : j!.operation.startsWith('Checking') ? 'Checking the source' : 'Reviewing', tone: 'blue', busy: true };
+  if (running && j!.agent === k) {
+    const o = j!.operation;
+    return { text: o.startsWith('Independent first') ? 'Studying the book' : o.startsWith('Correcting') ? o : /review/i.test(o) ? 'Reviewing' : o || 'Working', tone: 'blue', busy: true };
+  }
   if (j?.status === 'failed' && j.agent === k && PANEL_JOBS.includes(j.kind)) return { text: 'Stopped by a problem', tone: 'red' };
   const all = s.agents.reviews.filter((r) => r.agent === k);
   const cur = s.consensus.revision && all.find((r) => r.revision === s.consensus.revision && !r.superseded);
@@ -336,7 +339,7 @@ function Decisions() {
       {!open.length && <Empty title="Nothing is waiting for you">When the agents cannot settle something from the book, or a choice trades one good thing for another, it is put to you here. They do not vote on it.</Empty>}
       {done.length > 0 && <h2>What you decided</h2>}
       {done.map((q) => <Decided key={q.id} q={q} />)}
-      {(plan.length > 0 || film.length > 0) && <h2>Changes to the book that you approved</h2>}
+      {(plan.length > 0 || film.length > 0) && <h2>Major changes to the book in this film</h2>}
       <ul className="plain">
         {film.map((e) => <li key={e.id}><button type="button" className="link" onClick={() => go('bible', { entry: e.id })}>{e.title}</button> {e.filmChange!.text}</li>)}
         {plan.map((x) => <li key={x.id}><button type="button" className="link" onClick={() => go('plan', { item: x.id })}>{x.id} {x.heading}</button> <span className="muted">{TREATMENT_LABEL[x.treatment]}.</span> {x.explanation}</li>)}

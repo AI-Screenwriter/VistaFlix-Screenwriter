@@ -16,7 +16,7 @@ The third part is told as fact, with every sign that it is not left in plain vie
 
 **Why it matters:** It is the whole design of the story.
 
-**At risk in an adaptation:** A camera seems to vouch for what it shows. Without fair clues the ending feels like a cheat.
+**At risk in an adaptation:** The clues have to be placed in every scene of the escape, and played down in each.
 
 **What has to survive:** The audience believes in the escape, and could have known better. The last image has force only if we wanted it to be false. If it is lost: A twist that surprises and means nothing. What else could carry it: Another kind of false comfort, as long as every sign is in plain view.
 
@@ -36,7 +36,7 @@ The narrator describes a killing in the language of good manners.
 
 **Why it matters:** It keeps the reader from taking either side.
 
-**At risk in an adaptation:** It goes when the narrator goes.
+**At risk in an adaptation:** Actors have to play it straight.
 
 **Related:** E012, E013
 
@@ -54,7 +54,7 @@ Seconds stretch as death comes near. A watch sounds like a hammer on an anvil.
 
 **Why it matters:** It makes a long escape inside one instant believable.
 
-**At risk in an adaptation:** Ordinary slow motion would look like style and not like dying.
+**At risk in an adaptation:** It needs a sound designer from the start.
 
 **What has to survive:** Time slows for him before the drop, and the audience can notice it. It prepares the ending fairly. If it is lost: The ending would come from nowhere. What else could carry it: Sound, water or light. It need not be the watch and the driftwood.
 

@@ -23,7 +23,7 @@ writeFileSync(path.join(root, 'THIRD-PARTY.md'), `# Software and fonts used by V
 
 These packages are part of the installed app. Electron also contains Chromium and Node.js; their notices are in \`LICENSES.chromium.html\` in the folder where the app is installed.
 
-The screenplay font is Courier Prime by Quote-Unquote Apps, under the SIL Open Font License 1.1. English text recognition uses the Tesseract language data, under the Apache License 2.0. The built-in example adapts "An Occurrence at Owl Creek Bridge" by Ambrose Bierce (1890), which is in the public domain.
+The screenplay font is Courier Prime by Quote-Unquote Apps, and the Editor Guide font is Source Sans 3 by Adobe, both under the SIL Open Font License 1.1. English text recognition uses the Tesseract language data, under the Apache License 2.0. The built-in example adapts "An Occurrence at Owl Creek Bridge" by Ambrose Bierce (1890), which is in the public domain.
 
 | Package | Version | License |
 | --- | --- | --- |

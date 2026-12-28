@@ -657,10 +657,10 @@ The book describes one face, one coat and almost nothing else. Two things matter
 
 | Agent | Requests | Tokens in | Tokens out | Cost |
 |---|---|---|---|---|
-| Core Story and Adaptation Strategist | 22 | 300,397 | 10,233 | $0.00 |
-| Cinematic Storytelling and Externalization Specialist | 25 | 327,507 | 18,502 | $0.00 |
-| Structure, Pacing and Continuity Architect | 21 | 304,320 | 7,897 | $0.00 |
-| Dialogue, Character Voice and Subtext Editor | 23 | 336,738 | 9,983 | $0.00 |
-| Point of View, Tone and Emotional Fidelity Director | 17 | 269,936 | 8,291 | $0.00 |
-| Character Design, Costume and Visual Continuity Director | 24 | 377,031 | 14,822 | $0.00 |
+| Core Story and Adaptation Strategist | 23 | 315,985 | 10,428 | $0.00 |
+| Cinematic Storytelling and Externalization Specialist | 26 | 337,909 | 18,643 | $0.00 |
+| Structure, Pacing and Continuity Architect | 25 | 351,576 | 8,521 | $0.00 |
+| Dialogue, Character Voice and Subtext Editor | 24 | 347,117 | 10,147 | $0.00 |
+| Point of View, Tone and Emotional Fidelity Director | 18 | 280,370 | 8,319 | $0.00 |
+| Character Design, Costume and Visual Continuity Director | 24 | 376,890 | 14,822 | $0.00 |
 

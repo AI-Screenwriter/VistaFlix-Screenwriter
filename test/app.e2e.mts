@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { _electron, type ElectronApplication, type Page } from 'playwright';
-import { approval, kindOf, mechanical, roleOf } from './support/answers';
+import { approval, kindOf, mechanical, roleOf, scenesIn } from './support/answers';
 import { docx, epub, scanned, txt } from './support/books';
 import { fakeService } from './support/fakeService';
 import { root } from './support/harness';
@@ -34,15 +34,16 @@ let studied = 0;
 const service = await fakeService(async (r) => {
   const kind = kindOf(r);
   if (['draft', 'agentReview'].includes(kind) && slow) await new Promise((ok) => setTimeout(ok, slow));
-  // One agent objects to the first scene, and the agent asked to correct it says the choice is the user's.
+  // One agent objects to the first scene. Another has a question that only the user can answer.
   if (kind === 'agentReview' && roleOf(r) === 'dialogue' && !objected) {
     objected = true;
     const scene = r.text.match(/\[(SC\d+)\]\n/)![1];
     return { ...approval(r), decision: 'revision', summary: 'One line does the work of the scene for it.', issues: [{ area: 'dialogue', severity: 'major', title: 'The narrator explains the scene', scenes: [scene], quotes: [{ scene, quote: `INT. ROOM ${scene} - DAY` }], source: [], problem: 'He says aloud what we can already see.', effect: 'The audience stops looking.', correction: 'Cut the line.', affected: [], needs_later_source: false, same_as: '', ground: 'none', what_changed: '' }] };
   }
-  if (kind === 'fix' && !contested) {
+  if (kind === 'agentReview' && roleOf(r) === 'tone' && !contested) {
     contested = true;
-    return { scenes: [], addressed: [], contested: [{ issues: ['A001'], kind: 'creative', decision: 'Keep the narrator\'s line, or let the picture carry it?', why: 'The line is close to the book. The silence is stronger on screen.', source: [], options: [{ label: 'Keep the line', consequence: 'Closer to the book, and plainer.' }, { label: 'Let the picture carry it', consequence: 'Stronger, and a little less clear.' }], recommended: 1 }], changes_approved: [], undoes: [], affected: [] };
+    const scene = r.text.match(/\[(SC\d+)\]\n/)![1];
+    return { ...approval(r), decision: 'needs-input', summary: 'The ending could go two ways.', question: { ask: 'Should the narrator be seen at the end?', why: 'The brief does not say how closely the film should stay with him.', scenes: [scene], source: [], options: [{ label: 'Keep him in view', consequence: 'Closer to the book, and plainer.' }, { label: 'Let the empty room carry it', consequence: 'Stronger, and a little less clear.' }], recommended: 1 } };
   }
   const a = mechanical(r) as any;
   // Asked a second time, this agent notices something else.
@@ -121,6 +122,77 @@ async function newProject(name: string, book: string) {
   await choose(book);
   await job('ingest', () => click('choose-book'));
 }
+const VIEWS = ['library', 'overview', 'recovery', 'import', 'reader', 'readings', 'bible', 'design', 'plan', 'script', 'guide', 'review', 'export', 'agents', 'research', 'settings'];
+async function freshExample() {
+  await nav('library');
+  await click('example');
+  await w.waitForSelector('.stage-list');
+}
+/**
+ * Presses every button on every page and tab of the example, one at a time, and lists those that did nothing.
+ * "Something" is a change in the window, a Windows dialog, or a page or folder opened outside the app.
+ */
+async function sweep(): Promise<[number, string[]]> {
+  await app.evaluate(({ dialog, shell }) => {
+    const g = globalThis as any; g.outside = 0;
+    dialog.showOpenDialog = (async () => { g.outside++; return { canceled: true, filePaths: [] }; }) as never;
+    dialog.showSaveDialog = (async () => { g.outside++; return { canceled: true, filePath: '' }; }) as never;
+    shell.openPath = (async () => { g.outside++; return ''; }) as never;
+    shell.openExternal = (async () => { g.outside++; }) as never;
+    shell.showItemInFolder = (() => { g.outside++; }) as never;
+  });
+  const outside = () => app.evaluate(() => (globalThis as any).outside as number);
+  const dead: string[] = [];
+  let pressed = 0;
+  const buttons = 'main button, main summary';
+  const settle = async () => {
+    for (let i = 0; i < 4 && (await w.locator('dialog[open], [role=dialog]').count()); i++) { await w.keyboard.press('Escape'); await w.waitForTimeout(40); }
+  };
+  const clear = async (to: string) => {
+    await settle();
+    await nav(to);
+    await w.waitForTimeout(30);
+    // An open form asks before it is left. The sweep always leaves it.
+    const leave = w.getByRole('button', { name: 'Discard changes' });
+    if (await leave.isVisible().catch(() => false)) await leave.click();
+  };
+  for (const v of VIEWS) {
+    await clear('library');
+    await freshExample();
+    await nav(v);
+    const tabs = await w.locator('main .tabs').first().getByRole('tab').allInnerTexts().catch(() => [] as string[]);
+    for (const t of tabs.length ? tabs.map((x) => x.replace(/\s*\d+$/, '')) : ['']) {
+      const reach = async () => {
+        await clear(v === 'settings' ? 'library' : 'settings');
+        if (!(await at(`nav-${v}`).count())) await freshExample();
+        await nav(v);
+        if (t) await w.getByRole('tab', { name: t }).first().click();
+      };
+      await reach();
+      const names = await w.locator(buttons).evaluateAll((all) => all.map((b) => ((b as HTMLElement).checkVisibility() && !b.closest('[role=tablist]') ? `${b.getAttribute('data-testid') ?? ''}|${(b.textContent ?? '').replace(/[\dA-Z]*\d+/g, '#').trim().slice(0, 30)}|${b.className}` : '')));
+      // Rows of one list work alike. The first two of each kind are pressed.
+      const kinds = new Map<string, number>();
+      for (const [i, name] of names.entries()) {
+        const k = name.includes('|item') ? 'list row' : name.replace(/#/g, '');
+        if (!name || (kinds.get(k) ?? 0) > 1) continue;
+        kinds.set(k, (kinds.get(k) ?? 0) + 1);
+        await reach();
+        const b = w.locator(buttons).nth(i);
+        if (!(await b.isVisible().catch(() => false))) continue;
+        const selected = await b.evaluate((x) => x.getAttribute('aria-current') === 'true' || (x.getAttribute('aria-pressed') === 'true' && !!x.closest('.seg')));
+        if (selected) continue;
+        const was = await outside();
+        await w.evaluate(() => { const g = window as any; g.moved = 0; g.eye?.disconnect(); g.eye = new MutationObserver((l) => { g.moved += l.length; }); g.eye.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); });
+        await b.click({ force: true, timeout: 3000 }).catch((e) => { dead.push(`${v} ${t}: ${name} could not be pressed, ${String(e).slice(0, 80)}`); });
+        pressed++;
+        for (let n = 0; n < 40 && !(await w.evaluate(() => (window as any).moved)) && (await outside()) === was; n++) await w.waitForTimeout(25);
+        if (!(await w.evaluate(() => (window as any).moved)) && (await outside()) === was) dead.push(`${v} ${t}: ${name}`);
+      }
+    }
+  }
+  await settle();
+  return [pressed, dead];
+}
 const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.isFile() ? [path.join(d, e.name)] : []));
 
 /** Files that contain the key in readable form. A file the browser engine holds locked is skipped until the app has closed. */
@@ -139,17 +211,47 @@ try {
   await step('opens the built-in example and shows every screen', async () => {
     await click('example');
     await w.waitForSelector('.stage-list');
-    for (const v of ['overview', 'recovery', 'import', 'reader', 'readings', 'bible', 'plan', 'script', 'review', 'agents', 'export', 'settings']) {
+    for (const v of VIEWS) {
       await nav(v);
       await w.waitForTimeout(160);
       await shot(`02-example-${v}`);
     }
+    const s = await call<any>('snapshot', (await call<{ id: string }[]>('library'))[0].id);
+    assert.equal(s.status.complete, true, s.status.outstanding.join(' '));
+    assert.deepEqual(Object.values<any>(s.councils).map((c) => c.approvals.length), [6, 6, 6, 6, 6]);
+  });
+
+  await step('has no button that does nothing', async () => {
+    const [n, dead] = await sweep();
+    console.log(`      ${n} buttons pressed`);
+    assert.deepEqual(dead, []);
+    assert.ok(n > 300, `only ${n} buttons were found`);
+  });
+
+  await step('shows the screenplay and the Editor Guide as two views of one scene', async () => {
+    await freshExample();
+    await nav('script');
+    await click('scene-SC003');
+    await click('view-guide');
+    await w.locator('.plain-guide h2', { hasText: 'SC003' }).waitFor();
+    for (const l of ['Scene details', 'Scene goal', 'What to show', 'What happens, in order', 'Sound', 'Editing notes', 'Continuity']) assert.ok(await w.locator('.plain-guide h3', { hasText: l }).count(), `no ${l}`);
+    assert.match(await w.locator('.plain-guide').innerText(), /Action 1[\s\S]*Dialogue[\s\S]*Delivery/i);
+    await shot('02-guide-scene');
+    await click('show-whole');
+    assert.equal(await w.locator('.plain-guide[data-scene]').count(), 11);
+    await click('view-script');
+    await w.locator('.paper.plain-guide').first().waitFor({ state: 'detached' });
   });
 
   await step('explains an unavailable button instead of ignoring the click', async () => {
     await nav('plan');
-    await press('approve-plan');
-    await w.getByText('This plan is already approved.').first().waitFor();
+    await press('accept-plan');
+    await w.getByText('All six agents already approve it.').first().waitFor();
+    await click('build-again');
+    await press('again-go');
+    await w.getByText('First choose what to make again.').first().waitFor();
+    assert.equal(await at('launch').isVisible(), false);
+    await w.keyboard.press('Escape');
   });
 
   await step('saves the service settings and keeps the key encrypted', async () => {
@@ -195,25 +297,34 @@ try {
   await step('imports a text book and reads all of it', async () => {
     await newProject('Harbor', file('harbor.txt', txt()));
     await shot('06-import');
-    await nav('overview');
-    await sent('read', 'next');
+    await job('read', async () => { await w.getByRole('button', { name: 'Only read the book' }).click(); await at('launch').waitFor(); });
     const s = await snap();
     assert.ok(Object.values(s.derived.readChapters).every((x) => x === 1));
   });
 
-  await step('has five agents study the book separately', async () => {
+  await step('six agents settle the interpretation and the story bible, then stop where asked', async () => {
     await nav('overview');
-    await sent('study', 'next');
-    const a = (await snap()).agents;
-    assert.equal(new Set(a.studies.map((x: any) => x.agent)).size, 5);
+    await at('stop-after').selectOption('bible');
+    await sent('prepare', 'next');
+    const s = await snap();
+    assert.equal(new Set(s.agents.studies.map((x: any) => x.agent)).size, 6);
+    for (const k of ['reading', 'bible']) {
+      assert.equal(s.councils[k].state, 'approved', s.councils[k].why.join(' '));
+      const by = s.agents.artifactReviews.filter((r: any) => r.artifact === k && r.revision === s.councils[k].revision && r.decision === 'approved').map((r: any) => r.agent);
+      assert.equal(new Set(by).size, 6, `${k} is called approved without six reviews`);
+    }
+    assert.equal(s.plan, null);
+    await at('outcome').waitFor();
     await nav('agents');
     await w.getByRole('tab', { name: /First findings/ }).click();
     await shot('06-agents-findings');
+    await w.getByRole('tab', { name: /Meetings/ }).click();
+    await at('meeting-part').selectOption('bible');
+    await at('meeting').waitFor();
+    await shot('06-meeting');
   });
 
-  await step('builds the story bible, takes a correction, and waits for confirmation', async () => {
-    await nav('overview');
-    await sent('bible', 'next');
+  await step('takes a correction to the story bible, and withdraws the approval of the old text', async () => {
     await nav('bible');
     await click('edit-entry');
     await at('entry-summary').fill('Corrected by the user.');
@@ -221,42 +332,60 @@ try {
     await w.getByText('Corrected by the user.').first().waitFor();
     await at('must-preserve').click();
     await w.locator('[data-testid=must-preserve]:checked').waitFor();
+    await w.locator('[data-testid=council-bible]:not([data-state=approved])').waitFor();
     await shot('07-bible');
-    await click('confirm-bible');
-    await at('confirm-bible').and(w.locator('[aria-disabled=true]')).waitFor();
     const b = (await snap()).bible;
-    assert.ok(b.confirmedAt);
     assert.ok(b.entries.some((e: any) => e.summary === 'Corrected by the user.' && e.mustPreserve), 'a second quick change undid the first');
   });
 
-  await step('makes a plan and writes nothing before it is approved', async () => {
+  await step('plans and designs the film without a click, and writes nothing before six approve', async () => {
     await nav('plan');
+    await w.getByRole('tab', { name: /Brief/ }).click();
     await at('runtime').fill('6');
     await at('audience').fill('Adults');
     await at('genre').fill('Drama');
     await at('tone').fill('Plain');
     await click('save-brief');
-    await w.locator('[data-testid=make-plan][aria-disabled=false]').waitFor();
-    await sent('plan', 'make-plan');
+    await w.locator('[data-testid=save-brief][aria-disabled=true]').waitFor();
     await nav('script');
     await press('write');
-    assert.equal(await at('launch').isVisible(), false);
-    assert.equal((await snap()).drafts.length, 0);
+    assert.equal(await at('launch').isVisible(), false, 'offered to write without a plan');
+    await nav('overview');
+    await at('stop-after').selectOption('plan');
+    await sent('prepare', 'next');
+    const s = await snap();
+    for (const k of ['reading', 'bible', 'plan']) assert.equal(s.councils[k].state, 'approved', `${k}: ${s.councils[k].why.join(' ')}`);
+    // First designs come before the plan. The wardrobe follows it scene by scene, and is approved before writing.
+    assert.ok(s.design.characters.length > 0);
+    assert.equal(s.approvedPlan.brief?.runtime ?? s.brief.runtime, 6);
+    assert.equal(s.bible.entries.filter((e: any) => e.summary === 'Corrected by the user.').length, 1);
+    assert.equal(s.drafts.length, 0);
+    await nav('plan');
+    await w.getByRole('tab', { name: /Craft techniques/ }).click();
+    assert.equal(await w.locator('[data-testid^=technique-CT]').count(), 4);
+    await shot('08-plan');
+  });
+
+  await step('lets the user change and lock a person, an outfit and what is worn in a scene', async () => {
+    await nav('design');
+    const hair = w.locator('[data-testid="feature-Hair"]');
+    await hair.locator('[data-testid=edit-feature]').click();
+    await at('feature-value').fill('White and cropped short');
+    await click('save-feature');
+    await hair.getByText('Locked', { exact: true }).waitFor();
+    await w.locator('details.outfit summary').first().click();
+    await click('edit-outfit');
+    await at('outfit-name').fill('The long grey coat');
+    await click('save-outfit');
+    await w.getByText('The long grey coat').first().waitFor();
+    await shot('08-design');
+    const { design, councils } = await snap();
+    assert.ok(design.characters[0].film.find((f: any) => f.feature === 'Hair').locked);
+    assert.notEqual(councils.design.state, 'approved', 'a changed design kept its old approvals');
     await nav('plan');
     await w.getByRole('tab', { name: /Scenes/ }).click();
-    await press('approve-plan');
-    assert.equal((await snap()).approvedPlan ?? null, null, 'approved with decisions still open');
-    await shot('08-plan-waiting');
-    await w.getByRole('button', { name: 'Agree to all minor items' }).click({ force: true });
-    for (const x of (await snap()).plan.scenes.filter((y: any) => y.major)) { await click(`item-${x.id}`); await click('agree'); await w.waitForTimeout(150); }
-    if ((await snap()).plan.omissions.length) {
-      await w.getByRole('tab', { name: /Left out/ }).click();
-      await w.getByRole('button', { name: 'Agree to all minor items' }).click({ force: true });
-    }
-    await w.locator('[data-testid=approve-plan][aria-disabled=false]').waitFor();
-    await click('approve-plan');
-    await w.getByRole('button', { name: 'Approved' }).waitFor();
-    assert.ok((await snap()).approvedPlan);
+    await click('lock');
+    await w.locator('[data-testid=lock][aria-pressed=true]').waitFor();
   });
 
   await step('keeps finished scenes when the program is killed, and asks before paying twice', async () => {
@@ -270,9 +399,10 @@ try {
       await open();
       await harbor();
     } else console.log('      no key can be stored on this system, so the warning about a second charge is not tested');
-    await nav('script');
+    await nav('overview');
+    await at('stop-after').selectOption('screenplay');
     slow = 700;
-    await click('write');
+    await click('next');
     if (paid) await at('consent').check();
     await click('launch');
     for (let i = 0; i < 300 && !(await snap()).drafts.length; i++) await w.waitForTimeout(100);
@@ -308,67 +438,21 @@ try {
     } else await click('resume');
     // The interrupted run stays on record until the app has taken the click up.
     for (let i = 0; i < 100 && (await snap()).job.status === 'interrupted'; i++) await w.waitForTimeout(100);
-    await finished('draft', since);
+    await finished('prepare', since, 400);
     const s = await snap();
     assert.equal(s.drafts.length, s.approvedPlan.scenes.length);
+    assert.equal(s.design.characters[0].film.find((f: any) => f.feature === 'Hair').value, 'White and cropped short', 'a locked feature was changed');
+    assert.equal(s.review.runs.length, 11);
+    assert.equal(s.status.complete, false, 'complete before the agents agreed');
     assert.ok(service.seen.filter((r) => kindOf(r) === 'draft').length <= asked + s.approvedPlan.scenes.length - before + 1, 'finished scenes were asked for again');
   });
 
-  await step('shows every checkpoint, and does one chosen step again', async () => {
-    await nav('recovery');
-    await w.getByRole('button', { name: 'Show every step' }).click();
-    const states = Object.fromEntries((await snap()).recovery.steps.map((x: any) => [x.id, x.state]));
-    assert.equal(states['study:cinema'], 'done');
-    assert.equal(states['draft:SC001'], 'done');
-    const before = service.seen.length;
-    await sent('study', 'again-study:cinema');
-    const kinds = service.seen.slice(before).map((r) => `${kindOf(r)} ${roleOf(r)}`);
-    assert.deepEqual(kinds, ['study cinema', 'challenge story', 'challenge structure', 'challenge dialogue', 'challenge tone']);
-    // What was made from the earlier findings is marked, not thrown away.
-    await w.locator('[data-testid="step-bible"][data-state=outdated]').waitFor();
-    await shot('10-recovery');
-    await click('keep-bible');
-    await click('question-ok');
-    await w.locator('[data-testid="step-bible"][data-state=done]').waitFor();
-  });
-
-  await step('saves an edit as a new version and asks before losing one', async () => {
-    await nav('script');
-    await click('edit-scene');
-    const line = w.locator('.editing textarea').nth(1);
-    await line.fill('THE NARRATOR, 40, stands at the window with the lamp out.');
-    await nav('export');
-    await w.getByRole('button', { name: 'Keep editing' }).click();
-    await click('save-scene');
-    await click('question-ok');
-    await w.getByText('with the lamp out').first().waitFor();
-    assert.equal((await snap()).drafts[0].current, 2);
-    await shot('11-script');
-  });
-
-  await step('runs the ten reviews, which is not yet the end', async () => {
-    await nav('review');
-    await w.getByRole('tab', { name: /The ten reviews/ }).click();
-    await sent('review', 'run-reviews');
-    const s = await snap();
-    assert.equal(s.review.runs.length, 10);
-    await shot('12-review');
-    assert.equal(s.status.complete, false, 'complete before the agents agreed');
-  });
-
-  await step('runs the five agents, stops for a decision, and carries it out', async () => {
-    await nav('agents');
-    slow = 500;
-    const since = new Date().toISOString();
-    await click('run-agents');
-    await click('launch');
-    await w.locator('[data-testid=agent-structure][data-status=Reviewing]').waitFor();
-    assert.equal(await at('agent-tone').getAttribute('data-status'), 'Waiting its turn');
-    await shot('12-agents-working');
-    await finished('agents', since);
-    slow = 0;
+  await step('stops for a decision only the user can make, and carries it out', async () => {
     let s = await snap();
     assert.equal(s.agents.runs.at(-1).status, 'waiting');
+    assert.equal(s.agents.questions.filter((q: any) => !q.answer).length, 1);
+    await nav('agents');
+    await w.getByRole('tab', { name: /Agreement/ }).click();
     assert.equal(await at('consensus').getAttribute('data-approved'), 'false');
     await shot('12-agents-waiting');
     await press('run-agents');
@@ -380,12 +464,27 @@ try {
     await shot('12-agents-decision');
     await click('decide');
     await w.getByText('Nothing is waiting for you').waitFor();
-    await sent('agents', 'run-agents');
+    await nav('overview');
+    slow = 500;
+    const since = new Date().toISOString();
+    await click('next');
+    await click('launch');
+    await nav('agents');
+    await w.getByRole('tab', { name: /Agreement/ }).click();
+    await w.locator('[data-testid=agent-structure][data-status=Reviewing]').waitFor({ timeout: 60_000 });
+    assert.equal(await at('agent-tone').getAttribute('data-status'), 'Waiting its turn');
+    await shot('12-agents-working');
+    await finished('prepare', since);
+    slow = 0;
     s = await snap();
     assert.equal(s.consensus.approved, true, s.consensus.why.join(' '));
-    assert.equal(s.agents.issues[0].status, 'resolved');
+    assert.equal(s.consensus.approvals.length, 6);
+    assert.equal(s.councils.design.state, 'approved', s.councils.design.why.join(' '));
+    assert.equal(s.agents.issues.find((x: any) => x.id === 'A001').status, 'resolved');
+    assert.equal(s.guide, null, 'went on past the place it was asked to stop');
+    assert.equal(s.status.complete, false, 'complete without an Editor Guide');
     await w.getByRole('tab', { name: /Scene changes/ }).click();
-    await w.getByText('The correction for A001 is on the page.').waitFor();
+    await w.locator('ins', { hasText: 'The correction for A001 is on the page.' }).first().waitFor();
     await shot('12-agents-change');
     await w.getByRole('tab', { name: /Agreement/ }).click();
     await w.locator('[data-testid=agent-dialogue] .agent').click();
@@ -397,36 +496,101 @@ try {
     await shot('12-agents-ledger');
   });
 
-  await step('withdraws all five approvals after an edit, and earns the word complete again', async () => {
-    const s1 = await snap();
-    const id = s1.approvedPlan.scenes[1].id;
-    const d = s1.drafts.find((x: any) => x.sceneId === id);
-    await call('saveScene', project, id, [...d.versions.at(-1).elements, { type: 'action', text: 'The lamp goes out.' }], 'A late change');
+  await step('writes the Editor Guide from the approved screenplay', async () => {
     await nav('overview');
-    let s = await snap();
+    await at('stop-after').selectOption('');
+    await sent('prepare', 'next');
+    const s = await snap();
+    assert.equal(s.councils.guide.state, 'approved', s.councils.guide.why.join(' '));
+    assert.equal(s.guide.sections.length, s.approvedPlan.scenes.length);
+    assert.equal(s.status.complete, true, s.status.outstanding.join(' '));
+    await w.getByText('The screenplay and its Editor Guide are finished.', { exact: false }).first().waitFor();
+    // Every spoken line in the guide is the line in the screenplay, letter for letter.
+    for (const g of s.guide.sections) {
+      const d = s.drafts.find((x: any) => x.sceneId === g.scene);
+      assert.deepEqual(g.lines.map((l: any) => l.text), d.versions.find((v: any) => v.v === d.current).elements.filter((e: any) => e.type === 'dialogue').map((e: any) => e.text));
+    }
+    await nav('guide');
+    await shot('13-guide');
+  });
+
+  await step('keeps the user\'s wording in the guide, and locks it', async () => {
+    await nav('guide');
+    await click('edit-guide');
+    await at('guide-goal').fill('Show a person who waits for news.');
+    await click('save-guide');
+    await w.getByText('Show a person who waits for news.').first().waitFor();
+    const g = (await snap()).guide.sections[0];
+    assert.equal(g.locked, true);
+    await sent('council', 'review-guide');
+    assert.equal((await snap()).councils.guide.state, 'approved');
+    assert.equal((await snap()).guide.sections[0].goal, 'Show a person who waits for news.');
+  });
+
+  await step('saves an edit as a new version, asks before losing one, and withdraws the approvals', async () => {
+    const scenes = (await snap()).approvedPlan.scenes;
+    const id = scenes[1].id;
+    await nav('script');
+    await click(`scene-${id}`);
+    await click('edit-scene');
+    await w.locator('.editing textarea').nth(1).fill('THE NARRATOR, 40, stands at the window with the lamp out.');
+    await nav('export');
+    await w.getByRole('button', { name: 'Keep editing' }).click();
+    await click('save-scene');
+    await click('question-ok');
+    await w.getByText('with the lamp out').first().waitFor();
+    const s = await snap();
+    assert.ok(s.drafts.find((d: any) => d.sceneId === id).current > 1);
     assert.equal(s.consensus.approvals.length, 0);
     assert.equal(s.status.complete, false);
     assert.deepEqual(s.consensus.affected, [id]);
+    await shot('11-script');
+    await nav('guide');
+    await click(`guide-${id}`);
+    await w.getByText('OUT OF DATE.').first().waitFor();
+    await shot('13-guide-outdated');
     await nav('recovery');
     await w.locator('[data-testid="step-review:tone"][data-state=outdated]').waitFor();
     await shot('12-outdated-approvals');
-    await nav('agents');
-    await sent('agents', 'run-agents');
-    s = await snap();
+  });
+
+  await step('brings only what changed up to date, and earns the word complete again', async () => {
+    const id = (await snap()).approvedPlan.scenes[1].id;
+    const before = service.seen.length;
+    await nav('overview');
+    await sent('prepare', 'next');
+    const s = await snap();
     assert.equal(s.consensus.approved, true);
     assert.deepEqual(s.agents.reviews.at(-1).scope.scenes, [id]);
     assert.equal(s.status.complete, true, s.status.outstanding.join(' '));
+    assert.ok(!service.seen.slice(before).some((r) => ['read', 'bible', 'structure', 'cast', 'draft'].includes(kindOf(r))), 'finished work was paid for again');
+    assert.deepEqual(service.seen.slice(before).filter((r) => kindOf(r) === 'guide').flatMap((r) => scenesIn(r).map((x) => x.id)), [id]);
+    assert.equal(s.guide.sections[0].goal, 'Show a person who waits for news.');
     await nav('overview');
     await w.getByText(/^Complete/).first().waitFor();
   });
 
+  await step('shows every checkpoint, and does one chosen step again', async () => {
+    await nav('recovery');
+    await w.getByRole('button', { name: 'Show every step' }).click();
+    const states = Object.fromEntries((await snap()).recovery.steps.map((x: any) => [x.id, x.state]));
+    assert.ok(Object.values(states).every((x) => x === 'done'), JSON.stringify(states));
+    const before = service.seen.length;
+    await sent('study', 'again-study:cinema');
+    const kinds = service.seen.slice(before).map((r) => `${kindOf(r)} ${roleOf(r)}`);
+    assert.equal(kinds[0], 'study cinema');
+    assert.deepEqual(kinds.filter((k) => k.startsWith('challenge')).sort(), ['challenge design', 'challenge dialogue', 'challenge story', 'challenge structure', 'challenge tone']);
+    await shot('10-recovery');
+  });
+
   await step('exports and checks every file', async () => {
     await nav('export');
-    for (const l of ['Production breakdown', 'Shot and video notes']) await w.getByLabel(l).check();
+    for (const l of ['Production breakdown', 'Visual production notes']) await w.getByLabel(l).check();
     await job('export', () => click('export'));
     const x = await call<{ folder: string; files: { name: string; checks: string }[]; revision: { id: string; approved: boolean; scriptHash: string } }>('lastExport', project);
     for (const f of x.files) assert.ok(statSync(path.join(x.folder, f.name)).size > 200, `${f.name} is empty`);
     for (const e of ['.pdf', '.docx', '.fountain', '.fdx', '.csv']) assert.ok(x.files.some((f) => f.name.endsWith(e)), `no ${e}`);
+    for (const e of ['Editor Guide GR\\d+\\.pdf', 'Editor Guide GR\\d+\\.docx', 'Character Design Bible', 'Wardrobe and Outfit Catalog', 'Costume Continuity Sheet', 'Story Bible']) assert.ok(x.files.some((f) => new RegExp(e).test(f.name)), `no ${e}`);
     console.log(`      ${x.files.map((f) => f.name).join(', ')}`);
     const s = await snap();
     assert.deepEqual([x.revision.id, x.revision.approved], [s.consensus.revision, true]);
@@ -455,7 +619,7 @@ try {
     await click('save-settings');
     await w.waitForFunction(() => document.querySelector('[data-testid="save-settings"]')?.getAttribute('title') === 'Nothing has changed.');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1080, 680));
-    for (const v of ['recovery', 'script', 'plan', 'review', 'agents', 'bible', 'settings']) {
+    for (const v of VIEWS) {
       await nav(v);
       await w.waitForTimeout(160);
       await shot(`14-dark-${v}`);

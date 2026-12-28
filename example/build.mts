@@ -88,8 +88,8 @@ s = await go();
 if (s.job!.outcome!.state !== 'finished') { console.log(JSON.stringify(s.councils, null, 1)); throw new Error('The example did not reach the end'); }
 console.log(`${s.stats!.pages} pages, ${s.stats!.minutesLow} to ${s.stats!.minutesHigh} minutes`, s.stats!.scenePages.map((x) => `${x.sceneId} ${x.eighths}/8`).join(', '));
 if (!s.consensus.approved || s.agents.revisions.length !== 2) throw new Error('The six agents were expected to agree on the second revision');
-// Two reviews found faults in the scene that was then corrected, so they are run again.
-s = await run(app, id, 'review', { kinds: ['dialogue', 'appearance'] });
+// The reviews were made on the first revision. They are run again on the approved one.
+s = await run(app, id, 'review', { kinds: REVIEWS.map((r) => r.key) });
 console.log(s.status.headline, s.status.outstanding);
 for (const f of s.review.findings) console.log(f.id, f.review, f.severity, f.status, f.title, f.evidence.every((e) => e.verified) ? '' : 'QUOTE NOT FOUND');
 
