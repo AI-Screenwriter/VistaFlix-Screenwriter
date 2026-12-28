@@ -442,6 +442,7 @@ try {
     await w.emulateMedia({ colorScheme: null });
     await w.getByLabel('Appearance').selectOption('dark');
     await click('save-settings');
+    await w.waitForFunction(() => document.querySelector('[data-testid="save-settings"]')?.getAttribute('title') === 'Nothing has changed.');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1080, 680));
     for (const v of ['recovery', 'script', 'plan', 'review', 'agents', 'bible', 'settings']) {
       await nav(v);
