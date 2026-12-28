@@ -55,7 +55,7 @@ export function AgentsView() {
   return (
     <>
       <Head title="Editorial council" note="Six separate roles challenge each part of the work until all of them approve the same revision, or until something needs you.">
-        <Btn why={busyWhy(s) ?? (!s.agents.studies.length ? 'The agents have not worked on this project yet.' : undefined)} testid="export-agents" onClick={async () => { await runLocal('export', { script: s.drafts.length ? ['pdf', 'fdx'] : [], reports: ['agents', 'decisions', 'issues'], sourceMap: false, sceneNumbers: false, writer: '', contact: '' }); await go('export'); }}>Export draft and reports</Btn>
+        <Btn why={busyWhy(s) ?? (!s.agents.studies.length ? 'The agents have not worked on this project yet.' : undefined)} testid="export-agents" onClick={async () => { await go('export'); await runLocal('export', { script: s.drafts.length ? ['pdf', 'fdx'] : [], reports: ['agents', 'decisions', 'issues'], sourceMap: false, sceneNumbers: false, writer: '', contact: '' }); }}>Export draft and reports</Btn>
         {early && !s.bible
           ? <Btn kind="primary" testid="run-study" why={studyWhy} onClick={() => launch('study')}>{s.agents.studies.length ? 'Finish first findings' : 'Start first findings'}</Btn>
           : <Btn kind="primary" testid="run-agents" why={why} onClick={() => launch('agents')}>{run?.status === 'running' ? 'Carry on' : s.agents.reviews.length ? 'Review the screenplay again' : 'Review the screenplay'}</Btn>}

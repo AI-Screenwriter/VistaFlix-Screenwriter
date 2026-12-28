@@ -249,6 +249,24 @@ try {
     await w.locator('.paper.plain-guide').first().waitFor({ state: 'detached' });
   });
 
+  await step('stays on the page a person opens while an export starts', async () => {
+    await freshExample();
+    project = (await call<{ id: string }[]>('library'))[0].id;
+    await nav('agents');
+    // On a slow computer the answer that the job has started comes late. Here it always does.
+    await app.evaluate(({ ipcMain }) => {
+      const all = (ipcMain as any)._invokeHandlers as Map<string, (...x: any[]) => Promise<unknown>>;
+      const was = all.get('engine')!;
+      all.set('engine', async (...x) => { const r = await was(...x); if (x[1] === 'startJob') { all.set('engine', was); await new Promise((ok) => setTimeout(ok, 700)); } return r; });
+    });
+    await job('export', async () => {
+      await click('export-agents');
+      await click('nav-reader');
+    });
+    await w.waitForTimeout(1000);
+    assert.equal(await at('nav-reader').getAttribute('aria-current'), 'page', 'the app moved to another page by itself');
+  });
+
   await step('explains an unavailable button instead of ignoring the click', async () => {
     await nav('plan');
     await press('accept-plan');
