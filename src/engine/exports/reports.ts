@@ -89,7 +89,7 @@ function continuity(P: Project): Block[] {
 
 function issues(P: Project): Block[] {
   const st = P.snapshot().status;
-  const out: Block[] = [h1('Where the project stands'), { t: 'p', text: st.complete ? 'All checks have passed.' : 'The project is not complete.' }, ...st.outstanding.map((t): Block => ({ t: 'li', text: t }))];
+  const out: Block[] = [h1('Where the project stands'), { t: 'p', text: st.complete ? 'Every paragraph of the chosen text was read, the plan is approved, every scene is written, and all ten reviews of the present version leave no serious finding open. Smaller points that are still open are listed below.' : 'The project is not complete.' }, ...p('', st.partOnly ?? ''), ...st.outstanding.map((t): Block => ({ t: 'li', text: t }))];
   const src = P.issues.filter((i) => !i.resolution || i.resolution.action === 'accepted');
   if (src.length) out.push(h1('Source text'), ...src.map((i): Block => ({ t: 'li', text: `${i.message}${i.resolution ? ` Accepted: ${i.resolution.note || 'no note'}` : ''}` })));
   const unsure = P.records.interpretations.filter((i) => i.question || i.basis === 'uncertain' || i.basis === 'conflicting');
@@ -99,7 +99,7 @@ function issues(P: Project): Block[] {
   for (const r of REVIEWS) {
     const fs = P.review.findings.filter((f) => f.review === r.key && f.status !== 'dismissed');
     if (!fs.length) continue;
-    out.push(h1(r.label), ...fs.flatMap((f) => [h2(`${f.title}`), ...p('Severity', `${f.severity}${f.status === 'revised' ? ', revised and waiting for a fresh review' : ''}`), ...p('Scenes', f.scenes.join(', ')), ...p('Problem', f.problem), ...p('Impact', f.impact), ...p('Suggested correction', f.correction), ...p('Also affects', f.affected.join(', '))]));
+    out.push(h1(r.label), ...fs.flatMap((f) => [h2(`${f.title}`), ...p('Severity', `${f.severity}${f.status === 'revised' ? `. ${f.statusNote ?? 'Revised'}` : ''}`), ...p('Scenes', f.scenes.join(', ')), ...p('Problem', f.problem), ...p('Impact', f.impact), ...p('Suggested correction', f.correction), ...p('Also affects', f.affected.join(', '))]));
   }
   return out;
 }

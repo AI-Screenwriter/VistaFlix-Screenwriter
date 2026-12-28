@@ -42,7 +42,8 @@ export function parseTxt(buf: Uint8Array): { blocks: Block[]; title: string; aut
   const { text: raw, encoding } = decodeText(buf);
   const text = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\f/g, '\n\n');
   const title = text.slice(0, 4000).match(/^Title:\s*(.+)$/m)?.[1]?.trim() ?? '';
-  const author = text.slice(0, 4000).match(/^Author:\s*(.+)$/m)?.[1]?.trim() ?? '';
+  const author = text.slice(0, 4000).match(/^Author:\s*(.+)$/m)?.[1]?.trim()
+    ?? text.split('\n').filter((l) => l.trim()).slice(0, 8).join('\n').match(/^[ \t]*by[ \t]+((?:\p{Lu}[\p{L}.'-]*[ \t]*){2,5})$/mu)?.[1]?.trim() ?? '';
   const s = text.match(PG_START);
   const e = text.match(PG_END);
   const from = s ? s.index! + s[0].length : 0;

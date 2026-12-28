@@ -105,6 +105,7 @@ export async function ocrBook(project: Project, progress: Progress, makeReader: 
       }, progress.check);
     } finally {
       await reader.close();
+      progress.step('Recognizing text', 'Finished', done, total);
     }
   }
   const hints = (await readJson<CoverageHints>(hintsFile(project))) ?? {};

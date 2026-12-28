@@ -442,6 +442,8 @@ export interface StageStatus {
 
 export interface ProjectStatus {
   headline: string;
+  /** Set when the user left story chapters out, so the work covers only part of the book. */
+  partOnly?: string;
   complete: boolean;
   outstanding: string[];
   stages: StageStatus[];
@@ -470,6 +472,9 @@ export interface ProjectSnapshot {
   review: ReviewState;
   flags: ImpactFlag[];
   status: ProjectStatus;
+  /** The plan as approved, which is what the scenes are written from. */
+  approvedPlan: Plan | null;
+  derived: { planBlockers: string[]; unpreserved: string[]; behindPlan: string[]; currentReviews: ReviewKind[]; readChapters: Record<string, number> };
   stats: ScriptStats | null;
   usage: { input: number; output: number; cachedInput: number; cost: number; unknownCost: boolean; calls: number };
   job: Job | null;

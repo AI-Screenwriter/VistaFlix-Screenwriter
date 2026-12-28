@@ -7,6 +7,11 @@ import type {
   ReviewState, SceneDraft, SourceIssue, SourceRef, UsageEntry,
 } from '../shared/types';
 import { exists, readJson, writeAtomic, writeJson } from './files';
+import { REVIEWS } from '../shared/labels';
+import { needsDraft } from './pipeline/draft';
+import { planBlockers, unpreserved } from './pipeline/plan';
+import { unreadParagraphs } from './pipeline/read';
+import { reviewIsCurrent } from './pipeline/review';
 import { projectStatus } from './status';
 import { currentScript, scriptStats } from './screenplay/script';
 import { fold, now, pad, UserError, words } from './util';
@@ -38,6 +43,18 @@ type Parts = {
 export type Part = keyof Parts;
 
 /** One project is one folder. Nothing here reads or writes outside it. */
+export const LEFT_OUT = 'Left out by you';
+
+/** Says so when the user has chosen to work from part of the book. */
+export function scopeNote(p: { book: Book | null }): string | undefined {
+  const all = p.book?.chapters ?? [];
+  const out = all.filter((c) => c.excluded && c.excludeReason === LEFT_OUT);
+  if (!out.length) return undefined;
+  const used = all.filter((c) => !c.excluded);
+  const names = used.length <= 4 ? used.map((c) => `"${c.title}"`).join(', ') : `${used.length} sections`;
+  return `This project covers only part of the book: ${names}. You left out ${out.length} other section${out.length === 1 ? '' : 's'}.`;
+}
+
 export class Project implements Parts {
   meta!: ProjectMeta;
   book: Book | null = null;
@@ -255,14 +272,14 @@ export class Project implements Parts {
   }
 
   /** Restores a backup as a separate project, so the present state is never overwritten. */
-  static async restoreCopy(zipFile: string, root: string): Promise<Project> {
+  static async restoreCopy(zipFile: string, root: string, suffix = ' (restored)'): Promise<Project> {
     const zip = await JSZip.loadAsync(await fs.readFile(zipFile)).catch(() => {
       throw new UserError('That file is not a readable backup.');
     });
     const metaFile = zip.file('project.json');
     if (!metaFile) throw new UserError('That zip file is not a VistaFlix Screenwriter project backup.');
     const meta = JSON.parse(await metaFile.async('string')) as ProjectMeta;
-    const p = await Project.create(root, `${meta.name} (restored)`, meta.spendLimit);
+    const p = await Project.create(root, `${meta.name}${suffix}`, meta.spendLimit);
     const id = p.meta.id;
     const name = p.meta.name;
     for (const f of Object.values(zip.files)) {
@@ -297,6 +314,14 @@ export class Project implements Parts {
       issues: this.issues, records: this.records, bible: this.bible, brief: this.brief, plan: this.plan, drafts: this.drafts,
       review: this.review, flags: this.flags,
       status: projectStatus(this),
+      approvedPlan: this.approvedPlan,
+      derived: {
+        planBlockers: this.plan ? planBlockers(this) : [],
+        unpreserved: this.plan ? unpreserved(this).map((e) => e.id) : [],
+        behindPlan: (this.approvedPlan?.scenes ?? []).filter((s) => this.drafts.some((d) => d.sceneId === s.id) && needsDraft(this, s)).map((s) => s.id),
+        currentReviews: this.drafts.length ? REVIEWS.filter((r) => reviewIsCurrent(this, r.key)).map((r) => r.key) : [],
+        readChapters: this.readChapters(),
+      },
       stats: this.drafts.length ? scriptStats(currentScript(this)) : null,
       usage: {
         input: u.reduce((s, x) => s + x.input + x.cachedInput + x.cacheWrite, 0),
@@ -306,6 +331,17 @@ export class Project implements Parts {
       },
       job: this.job,
     };
+  }
+
+  /** Share of each chapter's story paragraphs that a finished reading covers. */
+  private readChapters(): Record<string, number> {
+    const unread = new Set(this.records.units.length ? unreadParagraphs(this) : this.storyParagraphs().map((x) => x.p.id));
+    const out: Record<string, number> = {};
+    for (const c of this.book?.chapters ?? []) {
+      const story = c.excluded ? [] : c.paragraphs.filter((x) => !x.excluded && x.kind !== 'break');
+      out[c.id] = story.length ? story.filter((x) => !unread.has(x.id)).length / story.length : 0;
+    }
+    return out;
   }
 
   libraryItem(): LibraryItem {

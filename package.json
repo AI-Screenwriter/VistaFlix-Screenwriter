@@ -1,1 +1,105 @@
-{"name":"vistaflix-screenwriter","version":"1.0.0","private":true,"devDependencies":{"@types/node":"^26.6.12","@types/react":"^19.3.4","@types/react-dom":"^19.3.0","@vitejs/plugin-react":"^6.4.0","electron":"^45.8.2","electron-builder":"^26.18.0","electron-vite":"^6.0.0","playwright":"1.66","react":"^19.3.1","react-dom":"^19.3.1","typescript":"^7.1.2","vite":"^8.4.6","vitest":"^5.1.2"},"dependencies":{"@anthropic-ai/sdk":"^1.25.0","@pdf-lib/fontkit":"^1.1.1","@tesseract.js-data/eng":"^1.0.0","@xmldom/xmldom":"^0.9.12","ajv":"^8.21.0","diff":"^10.0.1","docx":"^9.21.0","jszip":"^3.10.2","parse5":"^8.1.1","pdf-lib":"^1.17.1","pdfjs-dist":"^6.5.438","tesseract.js":"^7.0.0","tesseract.js-core":"^7.0.0"}}
+{
+  "name": "vistaflix-screenwriter",
+  "productName": "VistaFlix Screenwriter",
+  "version": "1.0.0",
+  "description": "Adapts a whole book into a feature screenplay, with every choice linked to its source",
+  "author": "AI-Screenwriter",
+  "private": true,
+  "main": "out/main/index.mjs",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "electron-vite build",
+    "example": "tsx example/build.mts",
+    "test:app": "tsx test/app.e2e.mts",
+    "dist": "electron-vite build && electron-builder --win nsis --x64 --publish never",
+    "licenses": "node scripts/third-party.mjs"
+  },
+  "build": {
+    "appId": "com.vistaflix.screenwriter",
+    "productName": "VistaFlix Screenwriter",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**",
+      "package.json",
+      "!node_modules/pdfjs-dist/{build,web,types,image_decoders}/**",
+      "!**/*.map",
+      "!**/*.d.ts"
+    ],
+    "asarUnpack": [
+      "node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "assets",
+        "to": "assets"
+      },
+      {
+        "from": "THIRD-PARTY.md",
+        "to": "THIRD-PARTY.md"
+      },
+      {
+        "from": "docs/USER-GUIDE.md",
+        "to": "USER-GUIDE.md"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "VistaFlix Screenwriter",
+      "artifactName": "VistaFlix-Screenwriter-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "executableName": "vistaflix-screenwriter"
+    }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@napi-rs/canvas": "^1.2.1",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@xmldom/xmldom": "^0.9.12",
+    "ajv": "^8.21.0",
+    "diff": "^10.0.1",
+    "docx": "^9.21.0",
+    "jszip": "^3.10.2",
+    "parse5": "^8.1.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource-variable/literata": "^6.0.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "playwright": "1.66",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,7 +1,7 @@
 import type { ProjectStatus, StageStatus } from '../shared/types';
 import { REVIEWS } from '../shared/labels';
 import { openBlocking } from './ingest/coverage';
-import type { Project } from './project';
+import { scopeNote, type Project } from './project';
 import { planBlockers, planIsApproved } from './pipeline/plan';
 import { needsDraft } from './pipeline/draft';
 import { reviewIsCurrent } from './pipeline/review';
@@ -73,8 +73,10 @@ export function projectStatus(p: Project): ProjectStatus {
   else if (todo.length) add('review', 'Review', 'attention', serious.length ? n(serious.length, 'serious finding') : 'Needs another look', todo);
   else add('review', 'Review', 'done', 'No serious findings open');
 
+  const partOnly = scopeNote(p);
   const complete = stages.every((s) => s.state === 'done');
+  const minor = p.review.findings.filter((f) => f.status === 'open').length;
   const at = stages.find((s) => s.state !== 'done');
   const outstanding = stages.flatMap((s) => (s.state === 'done' || s.state === 'locked' ? [] : s.blockers.length ? s.blockers : [`${s.label}: ${s.detail}.`]));
-  return { complete, outstanding, stages, headline: complete ? 'Complete' : drafted ? `Drafted, ${n(outstanding.length, 'matter')} outstanding` : `${at!.label}: ${at!.detail}` };
+  return { complete, outstanding, stages, ...(partOnly ? { partOnly } : {}), headline: complete ? `Complete${partOnly ? ' for the chosen part' : ''}${minor ? `, ${n(minor, 'smaller finding')} open` : ''}` : drafted ? `Drafted, ${n(outstanding.length, 'matter')} outstanding` : `${at!.label}: ${at!.detail}` };
 }

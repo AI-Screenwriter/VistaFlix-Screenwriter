@@ -118,11 +118,15 @@ export function split(script: ScriptScene[], room: number): ScriptScene[][] {
 
 type NewFinding = Pick<Finding, 'severity' | 'title' | 'problem' | 'impact' | 'correction' | 'scenes' | 'affected' | 'evidence'>;
 
-/** Replaces open findings of this review. Findings the user dismissed stay dismissed. */
+/** Replaces the open findings of this review. Findings the user dismissed stay dismissed. */
 function store(p: Project, kind: ReviewKind, hash: string, summary: string, found: NewFinding[]) {
-  const kept = p.review.findings.filter((f) => f.review !== kind || f.status === 'dismissed');
-  const known = new Set(kept.filter((f) => f.review === kind).map((f) => `${f.title.toLowerCase()}|${[...f.scenes].sort().join()}`));
-  const fresh = found.filter((f) => !known.has(`${f.title.toLowerCase()}|${[...f.scenes].sort().join()}`))
+  const key = (f: { title: string; scenes: string[] }) => `${f.title.toLowerCase()}|${[...f.scenes].sort().join()}`;
+  const again = new Set(found.map(key));
+  // A revised finding that does not come back stays on record as solved.
+  const kept = p.review.findings.filter((f) => f.review !== kind || f.status === 'dismissed' || (f.status === 'revised' && !again.has(key(f))));
+  for (const f of kept) if (f.review === kind && f.status === 'revised') f.statusNote = 'Revised. The review was run again afterwards and did not report it.';
+  const known = new Set(kept.filter((f) => f.review === kind).map(key));
+  const fresh = found.filter((f) => !known.has(key(f)))
     .map((f): Finding => ({ id: p.nextId('R'), review: kind, status: 'open', at: now(), ...f }));
   p.review.findings = [...kept, ...fresh];
   p.review.runs = [...p.review.runs.filter((r) => r.review !== kind), { review: kind, at: now(), scriptHash: hash, summary }];
@@ -151,7 +155,7 @@ export function formatReview(p: Project, script: ScriptScene[], hash: string) {
   if (st.minutesHigh < target * 0.85 || st.minutesLow > target * 1.15) {
     found.push({ severity: 'major', title: 'The length is far from the target runtime', problem: `The script is ${st.pages} pages, roughly ${st.minutesLow} to ${st.minutesHigh} minutes. The target is ${target}.`, impact: 'Runtime affects budget, scheduling and pace.', correction: 'Change the target in the brief, or revise the longest or thinnest scenes.', scenes: script.slice(0, 1).map((s) => s.sceneId), affected: [], evidence: [] });
   }
-  store(p, 'formatting', hash, `${st.scenes} scenes, ${st.pages} pages, estimated ${st.minutesLow} to ${st.minutesHigh} minutes. ${found.length ? `${found.length} points to look at.` : 'No format problems found.'}`, found);
+  store(p, 'formatting', hash, `${st.scenes} scenes, ${st.pages} pages, estimated ${st.minutesLow} to ${st.minutesHigh} minutes. ${found.length ? `${found.length} ${found.length === 1 ? 'point' : 'points'} to look at.` : 'No format problems found.'}`, found);
 }
 
 export const reviewIsCurrent = (p: Project, kind: ReviewKind) => p.review.runs.some((r) => r.review === kind && r.scriptHash === scriptHash(currentScript(p)));

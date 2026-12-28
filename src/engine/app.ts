@@ -18,7 +18,7 @@ import { addVersion, clearFlags, draftScreenplay } from './pipeline/draft';
 import { approvePlan, buildPlan, itemHash, recommendBrief, reworkItem } from './pipeline/plan';
 import { readBook, reviseInterpretation } from './pipeline/read';
 import { acceptRevision, proposeRevision, refreshContinuity, reviewScreenplay } from './pipeline/review';
-import { Project } from './project';
+import { LEFT_OUT, Project } from './project';
 import { elementProblems } from './screenplay/validate';
 import { now, UserError } from './util';
 
@@ -143,6 +143,17 @@ export class App {
     return p.meta.id;
   }
 
+  /** Opens a project file made on this or another computer, as a new project. */
+  async openProjectFile(file: string): Promise<string> {
+    const p = await Project.restoreCopy(String(file), this.settings.projectsRoot, '');
+    // Whoever opens it decides afresh whether its text may be sent anywhere.
+    delete p.meta.consent;
+    if (p.job) p.job = null;
+    await p.save('meta', 'job');
+    this.attach(p);
+    return p.meta.id;
+  }
+
   project(id: string): Project {
     const p = this.open.get(id);
     if (!p) throw new UserError('That project is not open.');
@@ -207,7 +218,7 @@ export class App {
     if (ch) {
       ch.excluded = !include;
       if (include) delete ch.excludeReason;
-      else ch.excludeReason = 'Left out by you';
+      else ch.excludeReason = LEFT_OUT;
       await this.sourceChanged(p, ch.paragraphs.map((x) => x.id), `"${ch.title}" was ${include ? 'added to' : 'left out of'} the story text.`);
       return;
     }

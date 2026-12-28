@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { PdfPage } from './pdf';
 import { unpacked } from './pdf';
 
-const require = createRequire(import.meta.url);
+const nodeRequire = createRequire(import.meta.url);
 
 export interface OcrReader {
   read(png: Buffer): Promise<NonNullable<PdfPage['ocr']>>;
@@ -13,12 +13,12 @@ export interface OcrReader {
 /** English OCR that runs on this computer. No page image leaves the machine. */
 export async function createOcr(): Promise<OcrReader> {
   const { createWorker } = await import('tesseract.js');
-  const langPath = path.join(path.dirname(unpacked(require.resolve('@tesseract.js-data/eng/package.json'))), '4.0.0');
+  const langPath = path.join(path.dirname(unpacked(nodeRequire.resolve('@tesseract.js-data/eng/package.json'))), '4.0.0');
   const worker = await createWorker('eng', 1, {
     langPath,
     gzip: true,
     cacheMethod: 'none',
-    workerPath: unpacked(path.join(path.dirname(require.resolve('tesseract.js/package.json')), 'src/worker-script/node/index.js')),
+    workerPath: unpacked(path.join(path.dirname(nodeRequire.resolve('tesseract.js/package.json')), 'src/worker-script/node/index.js')),
   });
   return {
     async read(png) {

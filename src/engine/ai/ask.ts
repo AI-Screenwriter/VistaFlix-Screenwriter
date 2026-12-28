@@ -2,7 +2,7 @@ import { Ajv, type ValidateFunction } from 'ajv';
 import path from 'node:path';
 import type { ProviderSettings } from '../../shared/types';
 import { readJson, writeJson } from '../files';
-import type { Project } from '../project';
+import { scopeNote, type Project } from '../project';
 import { now, sha, stable, tokens, UserError } from '../util';
 import type { Progress } from '../ingest';
 import type { Provider, Request } from './provider';
@@ -52,12 +52,14 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
   const { project, settings, signal, progress } = ctx;
   progress.check();
   const gen = project.meta.generations[q.stage] ?? 0;
-  const key = sha(stable({ gen, system: q.system, parts: q.parts.map((p) => p.text), schema: q.schema }), 32);
+  const part = scopeNote(project);
+  const system = part ? `${q.system}\n\nThe user is adapting only part of this book, by choice. Treat the text you are given as all there is. Do not use what you may know about the rest of the book, do not invent what the missing chapters settle, and call a question that this part leaves open exactly that.` : q.system;
+  const key = sha(stable({ gen, system, parts: q.parts.map((p) => p.text), schema: q.schema }), 32);
   const file = path.join(project.dir, 'calls', q.stage, `${key}.json`);
   const saved = await readJson<{ answer: T }>(file).catch(() => null);
   if (saved) return saved.answer;
 
-  const size = tokens(q.system) + q.parts.reduce((n, p) => n + tokens(p.text), 0);
+  const size = tokens(system) + q.parts.reduce((n, p) => n + tokens(p.text), 0);
   if (size > inputBudget(settings)) {
     throw new UserError(
       `"${q.label}" needs about ${Math.round(size / 1000)}k tokens of input, more than ${settings.model} can take in one request.`,
@@ -78,7 +80,7 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
       throw new UserError(`This project has reached its spending limit of $${limit.toFixed(2)}.`, 'Raise the limit in the project settings, then resume. Finished work is saved.');
     }
     const r = await ctx.provider.complete({
-      system: q.system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal, onOutput: (n) => progress.pulse?.(n),
+      system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal, onOutput: (n) => progress.pulse?.(n),
     });
     await project.addUsage({
       at: now(), stage: q.stage, label: q.label, provider: settings.kind, model: r.model,

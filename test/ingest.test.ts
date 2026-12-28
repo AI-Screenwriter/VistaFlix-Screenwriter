@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { openBlocking } from '../src/engine/ingest/coverage';
-import { CHAPTERS, docx, epub, pdf, scanned, txt } from './support/books';
+import { CHAPTERS, docx, epub, fancyPdf, pdf, scanned, txt } from './support/books';
 import { makeApp, run, tmp } from './support/harness';
 
 async function load(name: string, data: string | Uint8Array) {
@@ -90,5 +90,39 @@ describe('scanned pages', () => {
     expect(text.indexOf('keeper')).toBeLessThan(text.indexOf('She went home'));
     expect(p.storyParagraphs().some((x) => x.p.ocr)).toBe(true);
     expect(p.issues.some((i) => i.kind === 'scanned')).toBe(false);
+  });
+});
+
+describe('decorated PDF pages', () => {
+  it('closes up spaced headings and joins large first letters to their word', async () => {
+    const { p } = await load('fancy.pdf', await fancyPdf());
+    expect(p.book!.chapters.map((c) => c.title)).toEqual(['CHAPTER 1 - MARA', 'CHAPTER 2 - TOM', 'CHAPTER 3 - MARA']);
+    const at = (c: number, n: number) => p.book!.chapters[c].paragraphs[n].text;
+    expect(at(0, 1)).toBe('Not now. Not yet.');
+    expect(at(0, 2)).toBe('The clock over the harbor was slow by nine minutes and everybody in the town knew it was.');
+    expect(at(1, 1)).toMatch(/^I looked for her along the whole of the sea wall and found only/);
+    expect(at(2, 1)).toMatch(/^"The boat is gone," he said when I came up the steps/);
+  });
+});
+
+describe('working from part of a book', () => {
+  it('says so instead of passing for the whole book', async () => {
+    const { app, id } = await load('book.txt', txt());
+    expect(app.snapshot(id).status.partOnly).toBeUndefined();
+    await app.setIncluded(id, app.snapshot(id).book!.chapters.at(-1)!.id, false);
+    expect(app.snapshot(id).status.partOnly).toMatch(/only part of the book.*left out 1 other section\./);
+  });
+});
+
+describe('project files', () => {
+  it('opens a project file as a new project that has to ask for consent again', async () => {
+    const { app, id, p } = await load('book.txt', txt());
+    await app.consent(id);
+    const copy = await app.openProjectFile(await p.backup('manual'));
+    expect(copy).not.toBe(id);
+    expect(app.snapshot(copy).meta.name).toBe(app.snapshot(id).meta.name);
+    expect(app.snapshot(copy).meta.consent).toBeUndefined();
+    expect(app.snapshot(copy).book!.words).toBe(app.snapshot(id).book!.words);
+    await expect(app.openProjectFile(__filename)).rejects.toThrow(/not a readable backup/);
   });
 });

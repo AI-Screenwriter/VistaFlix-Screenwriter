@@ -1,0 +1,97 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the installer
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Install it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/*Setup*.exe
+          "$($setup.Name) $([math]::Round($setup.Length / 1MB)) MB"
+          Get-FileHash $setup.FullName -Algorithm SHA256 | Format-List
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'VistaFlix Screenwriter.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The program was not installed' }
+          foreach ($s in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\VistaFlix Screenwriter.lnk", "$([Environment]::GetFolderPath('Desktop'))\VistaFlix Screenwriter.lnk") { if (-not (Test-Path $s)) { throw "No shortcut at $s" } }
+          "VFS_APP=$($exe.FullName)" >> $env:GITHUB_ENV
+
+      - name: Start it from its shortcut, the way a person does
+        shell: pwsh
+        run: |
+          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\VistaFlix Screenwriter.lnk"
+          $w = $null
+          for ($i = 0; $i -lt 60 -and -not $w; $i++) { Start-Sleep -Milliseconds 500; $w = Get-Process 'VistaFlix Screenwriter' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } }
+          if (-not $w) { throw 'No window appeared' }
+          "Window: $($w.MainWindowTitle)"
+          Add-Type -TypeDefinition 'public class Pe { public static int Subsystem(string f) { var b = System.IO.File.ReadAllBytes(f); int pe = System.BitConverter.ToInt32(b, 0x3c); return System.BitConverter.ToUInt16(b, pe + 0x5c); } }'
+          if ([Pe]::Subsystem($env:VFS_APP) -ne 2) { throw 'The program would open a terminal' }
+          'It is a window program and opens no terminal.'
+          $w.CloseMainWindow() | Out-Null
+          if (-not $w.WaitForExit(15000)) { throw 'It did not close' }
+
+      - name: Drive the installed program through the whole workflow
+        run: npm run test:app
+
+      - name: Uninstall it and check that projects would survive
+        shell: pwsh
+        run: |
+          $keep = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'VistaFlix Screenwriter'
+          New-Item -ItemType Directory -Force $keep | Out-Null
+          Set-Content "$keep\keep.txt" 'mine'
+          $un = Get-ChildItem (Split-Path $env:VFS_APP) -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $un.FullName -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path $env:VFS_APP); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $env:VFS_APP) { throw 'The program is still there' }
+          if (-not (Test-Path "$keep\keep.txt")) { throw 'Uninstalling removed a project' }
+          'Removed. Projects are untouched.'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: test-results/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VistaFlix-Screenwriter-Setup
+          path: dist/*Setup*.exe
+          compression-level: 0

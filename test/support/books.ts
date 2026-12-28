@@ -84,3 +84,23 @@ export async function scanned(lines: string[]) {
   typed(['She went home when the lamps were lit, and told nobody.']);
   return Buffer.from(await d.save());
 }
+
+/** The look of many trade paperbacks: spaced-out headings, a large first letter, running heads. */
+export async function fancyPdf() {
+  const d = await PDFDocument.create();
+  const f = await d.embedFont(StandardFonts.TimesRoman);
+  const chapter = (heading: string, cap: string, lines: [string, boolean?][], quote = '') => {
+    const p = d.addPage([432, 648]);
+    p.drawText(cap, { x: quote ? 68 : 63, y: 339, size: 45, font: f });
+    if (quote) p.drawText(quote, { x: 59, y: 350, size: 18, font: f });
+    p.drawText([...heading.replace(/ /g, '')].join(' '), { x: 140, y: 468, size: 15, font: f });
+    lines.forEach(([t, indent], i) => p.drawText(t, { x: (i < 2 ? 112 : 63) + (indent ? 15 : 0), y: 349 - i * 15, size: 10, font: f }));
+    const q = d.addPage([432, 648]);
+    q.drawText('A WRITER', { x: 54, y: 602, size: 9, font: f });
+    lines.slice(2).forEach(([t], i) => q.drawText(`Later, ${t.toLowerCase()}`, { x: 54 + (i ? 0 : 15), y: 574 - i * 15, size: 10, font: f }));
+  };
+  chapter('CHAPTER 1 - MARA', 'N', [['ot now. Not yet.'], ['The clock over the harbor was slow by', true], ['nine minutes and everybody in the town knew it was.'], ['She looked up at it anyway, because looking was a habit.', true], ['It was cold.']]);
+  chapter('CHAPTER 2 - TOM', 'I', [['looked for her along the whole of the sea wall and'], ['found only the bucket she had left behind'], ['on the steps, with the rope still wet from the water.'], ['Nobody had seen her go, or nobody would say so to me.', true]]);
+  chapter('CHAPTER 3 - MARA', 'T', [['he boat is gone," he said when I'], ['came up the steps with the lamp in my hand'], ['and the salt drying white along both of my sleeves.'], ['I told him that it was only the tide, and that was a lie.', true]], '"');
+  return Buffer.from(await d.save());
+}
