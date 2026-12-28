@@ -61,6 +61,15 @@ async function step(name: string, f: () => Promise<void>) {
     results.push({ name, ok: false, ms: Date.now() - t });
     await w?.screenshot({ path: path.join(shots, 'failure.png') }).catch(() => {});
     console.log(`FAIL  ${name}`);
+    // What the window was showing, so that a failure on another machine can be understood from its log.
+    const seen = await w?.evaluate(() => ({
+      dialog: document.querySelector('dialog, [role=dialog]')?.textContent ?? null,
+      notices: [...document.querySelectorAll('[role=status], [role=alert], .notice')].map((x) => x.textContent),
+      buttons: [...document.querySelectorAll('.btn.primary')].map((x) => ({ id: (x as HTMLElement).dataset.testid, title: x.getAttribute('title'), off: x.getAttribute('aria-disabled') })),
+      picks: [...document.querySelectorAll('select')].map((x) => x.value),
+      visible: document.visibilityState,
+    })).catch((x) => String(x));
+    console.log(`      the window showed: ${JSON.stringify(seen)}`);
     throw e;
   }
 }
