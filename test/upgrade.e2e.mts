@@ -124,8 +124,8 @@ try {
   if (phase === 'before') {
     await open();
     assert.equal(await version(), from);
-    const settings = await call('getSettings');
-    if (win) assert.equal(settings.hasKey, true, 'the older version does not see its key');
+    // Changing the service's address removes the key, and one of the older tests ends that way. The user then enters it again.
+    if (win && !(await call('getSettings')).hasKey) await call('setKey', SECRET);
     const all = await call<any[]>('library');
     // The restored copy of the finished project gets an edit and a review that never ends.
     const main = all.find((p) => p.name === 'Harbor' && path.basename(p.dir) === 'Harbor');
@@ -151,6 +151,8 @@ try {
     const held: Record<string, unknown> = {};
     for (const p of all) held[p.id] = await holdings(p.id);
     assert.equal((held[copy.id] as any).job.status, 'interrupted');
+    const settings = await call('getSettings');
+    if (win) assert.equal(settings.hasKey, true, 'the older version does not see its key');
     await app.close();
     writeFileSync(notes, JSON.stringify({ settings, held, main: main.id, copy: copy.id, edited: d.sceneId, fixed: fixed() }));
     says(`${from} holds ${all.length} projects, ${Object.keys(fixed()).length} files that must not change, and one unfinished review`);
