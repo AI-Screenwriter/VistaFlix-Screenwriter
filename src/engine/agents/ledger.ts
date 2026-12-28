@@ -1,5 +1,6 @@
-import type { AgentIssue, AgentKey, AgentQuestion, AreaKey, ArtifactKey, LedgerEntry, ReopenGround, SourceRef } from '../../shared/types';
+import type { AgentIssue, AgentKey, AgentQuestion, AreaKey, ArtifactKey, Council, LedgerEntry, ReopenGround, Requirement, SourceRef } from '../../shared/types';
 import { agentName, agentShort, GROUND_LABEL, ISSUE_STATUS_LABEL, raisedBy, serious, unsettled } from '../../shared/agents';
+import { blocking, proven } from '../../shared/approval';
 import { ARTIFACT_LABEL } from '../../shared/labels';
 import { block } from '../ai/prompts';
 import type { Project } from '../project';
@@ -11,6 +12,8 @@ import { fold, now, uniq } from '../util';
  * the revision under review is held back, so that six reviews stay six opinions.
  */
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** Said of every objection that is set aside only because the user took the whole as it stands. */
+export const TAKEN = 'You accepted the ';
 /** What an issue is about: scenes of the screenplay, or items of an earlier artifact. */
 export const about = (i: { scenes: string[]; entries?: string[] }) => [...i.scenes, ...(i.entries ?? [])];
 export const issuesOf = (p: Project, artifact?: ArtifactKey) => p.agents.issues.filter((i) => i.artifact === artifact);
@@ -22,7 +25,7 @@ const who = (by: LedgerEntry['by']) => (by === 'user' ? 'The user' : by === 'app
 export function note(i: AgentIssue, by: LedgerEntry['by'], revision: string, kind: NonNullable<LedgerEntry['kind']>, text: string) {
   i.history.push({ at: now(), by, revision, kind, text });
 }
-export function settle(i: AgentIssue, status: 'resolved' | 'withdrawn' | 'set-aside', by: LedgerEntry['by'], revision: string, text: string) {
+export function settle(i: AgentIssue, status: 'resolved' | 'withdrawn' | 'set-aside' | 'reserved', by: LedgerEntry['by'], revision: string, text: string) {
   i.status = status;
   i.resolution = { at: now(), revision, by, text };
 }
@@ -71,10 +74,30 @@ export const LEDGER_RULES = `The review_ledger is the shared record of what has 
 
 export interface Raised {
   area: AreaKey; severity: AgentIssue['severity']; title: string; problem: string; effect: string; correction: string; scenes: string[]; entries?: string[]; affected: string[]; quotes: { scene: string; quote: string }[]; source: { pid: string; quote: string }[];
-  needs_later_source: boolean; same_as: string; ground: 'none' | ReopenGround; what_changed: string;
+  requirement?: Requirement; needs_later_source: boolean; same_as: string; ground: 'none' | ReopenGround; what_changed: string;
 }
-export const SETTLED: AgentIssue['status'][] = ['resolved', 'withdrawn', 'set-aside', 'later'];
+export const SETTLED: AgentIssue['status'][] = ['resolved', 'withdrawn', 'set-aside', 'later', 'reserved'];
 export const LEDGER_FAULT = 'Ledger: ';
+export const EVIDENCE_FAULT = 'Evidence: ';
+
+/**
+ * What is missing before an objection can hold anything up. The agent is asked to supply it. If it cannot, its
+ * review is still taken in, and the point stays on record as a reservation without stopping the work.
+ */
+export function evidenceFaults(p: Project, x: Raised, quoted: (where: string, quote: string) => boolean): string[] {
+  const say = (t: string) => `${EVIDENCE_FAULT}"${x.title}": ${t}`;
+  const lost = [...x.source.filter((r) => !p.checkRef(r).verified).map((r) => say(`the words "${cut(r.quote, 80)}" are not in ${r.pid}.`)), ...x.quotes.filter((q) => !quoted(q.scene, q.quote)).map((q) => say(`the words "${cut(q.quote, 80)}" are not in ${q.scene}.`))];
+  if (!serious(x) || x.requirement === 'preference') return lost;
+  return [
+    ...lost, ...(x.source.length + x.quotes.length ? [] : [say(`it is ${x.severity} and has to quote the book or the words that show it. If nothing shows it, it is a preference or a minor point.`)]),
+    ...(x.effect.trim() && x.correction.trim() ? [] : [say('say what it would do, and what would settle it.')]),
+  ];
+}
+
+/** Once four have said yes and nothing proven is open, what is left stays on record as dissent and is not argued again without new ground. */
+export function reserveRest(p: Project, artifact: ArtifactKey | undefined, rev: string, c: Pick<Council, 'approvals'>) {
+  for (const i of issuesOf(p, artifact)) if (serious(i) && unsettled(i) && !blocking(i)) settle(i, 'reserved', 'app', rev, `${c.approvals.length} of 6 approved ${rev} with this on record. ${i.requirement === 'preference' ? 'It is a creative preference.' : proven(i) ? '' : 'The app could not find the evidence given for it.'}`.trim());
+}
 
 const bag = (s: string) => new Set(fold(s).match(/[\p{L}\p{N}']{4,}/gu) ?? []);
 export function alike(a: string, b: string): number {
@@ -167,7 +190,7 @@ export function hear(p: Project, o: { artifact?: ArtifactKey; agent: AgentKey; r
       note(i, agent, rev.id, 'solved', `Confirmed solved in ${rev.id}. ${e.reason}`);
       i.confirmed = uniq([...(i.confirmed ?? []), agent]);
       if (raisedBy(i).every((x) => i.confirmed!.includes(x))) settle(i, 'resolved', agent, rev.id, e.reason);
-      else if (!i.history.some((h) => h.revision === rev.id && h.kind === 'stands')) i.status = 'revised';
+      else if (!i.history.some((h) => h.revision === rev.id && h.by !== agent && ['stands', 'reopened', 'linked'].includes(h.kind ?? ''))) i.status = 'revised';
     } else {
       if (i.status === 'revised') i.failed = (i.failed ?? 0) + 1;
       i.status = 'open';
@@ -180,7 +203,7 @@ export function hear(p: Project, o: { artifact?: ArtifactKey; agent: AgentKey; r
     const scenes = uniq(x.scenes);
     const i: AgentIssue = {
       id: p.nextId('A'), agent, revision: rev.id, history: [], ...(artifact ? { artifact, entries: uniq(x.entries ?? []) } : {}),
-      area: x.area, severity: x.severity, title: x.title, problem: x.problem, effect: x.effect, correction: x.correction, scenes, affected: uniq(x.affected).filter((s) => !scenes.includes(s)),
+      area: x.area, severity: x.severity, ...(x.requirement ? { requirement: x.requirement } : {}), title: x.title, problem: x.problem, effect: x.effect, correction: x.correction, scenes, affected: uniq(x.affected).filter((s) => !scenes.includes(s)),
       evidence: x.quotes.map((y) => ({ sceneId: y.scene, quote: y.quote, verified: o.quoted(y.scene, y.quote) })), refs: x.source.map((y) => p.checkRef(y)), status: x.needs_later_source ? 'later' : 'open',
     };
     note(i, agent, rev.id, 'raised', `Raised on ${rev.id}.`);
@@ -191,6 +214,7 @@ export function hear(p: Project, o: { artifact?: ArtifactKey; agent: AgentKey; r
     if (!raisedBy(i).includes(agent)) i.also = [...(i.also ?? []), agent];
     i.confirmed = (i.confirmed ?? []).filter((k) => k !== agent);
     if (RANK.indexOf(x.severity) < RANK.indexOf(i.severity)) i.severity = x.severity;
+    if (i.requirement === 'preference' && x.requirement) i.requirement = x.requirement;
     i.scenes = uniq([...i.scenes, ...x.scenes]);
     if (artifact) i.entries = uniq([...(i.entries ?? []), ...(x.entries ?? [])]);
     i.affected = uniq([...i.affected, ...x.affected]).filter((s) => !i.scenes.includes(s));
@@ -214,7 +238,7 @@ export function hear(p: Project, o: { artifact?: ArtifactKey; agent: AgentKey; r
     if (twin.status === 'later' && x.needs_later_source) { named.push(twin.id); continue; }
     if (faults.length) {
       note(twin, agent, rev.id, 'challenge', `Raised this again without new ground: ${x.problem}`);
-      if (serious(x)) { join(twin, x); escalate(p, twin, rev.id, `${agentName(agent)} still objects, but names nothing new. It was settled: ${twin.resolution?.text ?? ''}`, 'Keep it settled'); }
+      named.push(twin.id);
       continue;
     }
     const ground = x.ground as ReopenGround;

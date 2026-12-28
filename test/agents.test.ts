@@ -126,7 +126,7 @@ describe('agreement on one exact revision', () => {
     // On the revision where it is raised nobody else hears of it. Afterwards it is in the ledger that all six read.
     for (const r of reviews.slice(0, KEYS.length)) expect(r.text).not.toContain('UNIQUE-OBJECTION');
     for (const r of reviews.slice(KEYS.length)) expect(r.text.split('<review_ledger>')[1]).toContain('UNIQUE-OBJECTION');
-    expect(earlier(reviews[KEYS.length + 3])).toEqual(['A001']);
+    expect(earlier(reviews[KEYS.length + KEYS.indexOf('dialogue')])).toEqual(['A001']);
     expect(roleOf(asked(s.seen, 'fix')[0])).toBe('dialogue');
     expect(x.agents.issues[0]).toMatchObject({ status: 'resolved', agent: 'dialogue', scenes: [scene] });
     expect(x.agents.issues[0].evidence[0].verified).toBe(true);
@@ -156,7 +156,7 @@ describe('agreement on one exact revision', () => {
     const x = await run(app, id, 'agents');
     expect(x.consensus.approved).toBe(true);
     expect(x.agents.issues.filter((i) => i.status === 'open').length).toBe(1);
-    expect(x.agents.runs.at(-1)!.outcome!.text).toMatch(/1 minor reservation/);
+    expect(x.agents.runs.at(-1)!.outcome!.text).toMatch(/1 reservation stays/);
   });
 
   it('stops at the budget of the run without agreement, and carries on when it is raised', async () => {

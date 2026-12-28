@@ -1,5 +1,5 @@
 import type { AgentKey, ArtifactKey, Checkpoint, InputKey, JobKind, ProviderSettings, Recovery, Step } from '../shared/types';
-import { AGENTS } from '../shared/agents';
+import { AGENTS, DECISION_LABEL } from '../shared/agents';
 import { ARTIFACT_LABEL, REVIEWS, TECHNIQUES } from '../shared/labels';
 import { ADAPTERS } from './agents/artifacts';
 import { artifactReview, presentOf } from './agents/council';
@@ -121,14 +121,14 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
     const rev = here ? presentOf(p, A) : null;
     // What the user accepted as it stands needs no reviews, and any that exist speak for themselves.
     const own = here ? A.accepted?.(p) : undefined;
-    if (own) add(`accepted-${k}`, k, 'Accepted by you as it stands', { done: true, at: own });
-    if (own && !p.agents.artifactReviews.some((r) => r.artifact === k)) return;
+    if (own) add(`accepted-${k}`, k, own.purpose === 'final' ? 'Accepted by you as it stands' : 'Accepted by you before the agents had finished. They still review it', { done: true, at: own.at });
+    if (own?.purpose === 'final' && !p.agents.artifactReviews.some((r) => r.artifact === k)) return;
     for (const x of AGENTS) {
       const cur = rev ? artifactReview(p, k, x.key, rev.id) : undefined;
       const last = p.agents.artifactReviews.filter((r) => r.artifact === k && r.agent === x.key).at(-1);
       add(`council-${k}:${x.key}`, k, `Review of the ${ARTIFACT_LABEL[k].toLowerCase()}${rev ? `, ${rev.id}` : ''}`, {
         agent: x.key, done: !!last, at: (cur ?? last)?.at, out: !cur && last && here ? last.superseded ?? `It read ${last.revision}. Only what changed since is reviewed again.` : undefined,
-        detail: cur ? { approved: 'Approved', revision: 'Revision required' }[cur.decision] : undefined, ...(cur ? { rerun: ['council', { artifact: k, agent: x.key }] as [JobKind, Record<string, unknown>] } : {}),
+        detail: cur ? DECISION_LABEL[cur.decision] : undefined, ...(cur ? { rerun: ['council', { artifact: k, agent: x.key }] as [JobKind, Record<string, unknown>] } : {}),
       });
     }
     const id = `mend-${k}`;
@@ -215,7 +215,7 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
       const d = changesSince(p, last.revision);
       out = last.superseded && last.revision === rev?.id ? last.superseded : `It read ${last.revision}. ${d ? `Since then ${d.why.join(' ')}${d.kept.length ? ` Its judgment of ${d.kept.join(', ')} is kept.` : ''}` : 'What changed since cannot be traced, so it reads everything again.'}`;
     }
-    add(`review:${x.key}`, 'agents', rev ? `Review of ${rev.id}` : 'Review of the screenplay', { agent: x.key, done: !!cur || !!last, at: (cur ?? last)?.at, out, detail: cur ? { approved: 'Approved', revision: 'Revision required', 'needs-input': 'Needs source or your input' }[cur.decision] : undefined, ...(cur ? { rerun: ['agentReview', { agent: x.key }] as [JobKind, Record<string, unknown>] } : {}) });
+    add(`review:${x.key}`, 'agents', rev ? `Review of ${rev.id}` : 'Review of the screenplay', { agent: x.key, done: !!cur || !!last, at: (cur ?? last)?.at, out, detail: cur ? DECISION_LABEL[cur.decision] : undefined, ...(cur ? { rerun: ['agentReview', { agent: x.key }] as [JobKind, Record<string, unknown>] } : {}) });
   }
   const todo = a.issues.filter((i) => ['open', 'decided'].includes(i.status) && (i.severity === 'critical' || i.severity === 'major')).length;
   if (todo || p.requests.open.some((r) => r.step === 'fix') || (live && job!.step === 'fix')) add('fix', 'agents', 'Corrections', { done: false, detail: todo ? `${todo} critical or major ${todo === 1 ? 'issue' : 'issues'} to correct.` : undefined });

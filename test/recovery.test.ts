@@ -43,8 +43,8 @@ describe('a forced interruption', () => {
 
     let x = next.app.snapshot(id);
     expect(x.job!.status).toBe('interrupted');
-    expect(x.agents.studies.map((y) => y.agent)).toEqual(['story', 'cinema', 'structure']);
-    expect(states(next.app, id)).toMatchObject({ 'study:structure': 'done', 'study:dialogue': 'interrupted', 'study:tone': 'todo' });
+    expect(x.agents.studies.map((y) => y.agent)).toEqual(['tone', 'story', 'structure', 'cinema']);
+    expect(states(next.app, id)).toMatchObject({ 'study:structure': 'done', 'study:dialogue': 'interrupted', 'study:design': 'todo' });
     const [q] = x.recovery.uncertain;
     expect(q).toMatchObject({ status: 'interrupted', label: 'First findings: Dialogue', agent: 'dialogue' });
     // It is counted at what it had used, marked as an estimate, so that the spending limit still holds.
@@ -60,7 +60,7 @@ describe('a forced interruption', () => {
     await next.app.settle(id);
     x = next.app.snapshot(id);
     expect(x.job!.status).toBe('done');
-    expect(s.seen.slice(n).filter((r) => kindOf(r) === 'study').map(roleOf)).toEqual(['dialogue', 'tone', 'design']);
+    expect(s.seen.slice(n).filter((r) => kindOf(r) === 'study').map(roleOf)).toEqual(['dialogue', 'design']);
     expect(x.recovery.open).toEqual([]);
     expect(x.recovery.steps.filter((y) => y.stage === 'study').every((y) => y.state === 'done')).toBe(true);
   });
@@ -73,15 +73,15 @@ describe('a forced interruption', () => {
     }, { remote: true, upTo: 'read' });
     await expect(run(app, id, 'study')).rejects.toThrow(/broke before the answer was complete/);
     const [q] = app.snapshot(id).recovery.uncertain;
-    expect((await app.unfinished(id, q.id))!.text).toContain('The view of story.');
+    expect((await app.unfinished(id, q.id))!.text).toContain('The view of tone.');
     expect(app.snapshot(id).agents.studies).toEqual([]);
-    expect(step(app, id, 'study:story').state).toBe('interrupted');
+    expect(step(app, id, 'study:tone').state).toBe('interrupted');
     const files = readdirSync(path.join(app.project(id).dir, 'calls/study'));
     expect(files.filter((f) => f.endsWith('.unfinished.json')).length).toBe(1);
     expect(files.length).toBe(1);
     await app.acceptRetry(id);
     await run(app, id, 'study');
-    expect(asked(s.seen, 'study').map(roleOf)).toEqual(['story', ...KEYS]);
+    expect(asked(s.seen, 'study').map(roleOf)).toEqual(['tone', ...KEYS]);
     expect(readdirSync(path.join(app.project(id).dir, 'calls/study')).filter((f) => f.endsWith('.unfinished.json'))).toEqual([]);
   });
 
@@ -143,12 +143,12 @@ describe('a forced interruption', () => {
     let down = true;
     const { app, id, s } = await drafted((r) => (kindOf(r) === 'study' && roleOf(r) === 'cinema' && down ? new Fail(400, 'no') : mechanical(r)), { remote: true, upTo: 'read' });
     await expect(run(app, id, 'study')).rejects.toThrow(/rejected the request/);
-    expect(states(app, id)).toMatchObject({ 'study:story': 'done', 'study:cinema': 'failed', 'study:structure': 'todo' });
+    expect(states(app, id)).toMatchObject({ 'study:story': 'done', 'study:cinema': 'failed', 'study:dialogue': 'todo' });
     expect(app.snapshot(id).recovery.uncertain).toEqual([]);
     down = false;
     await app.resumeJob(id);
     await app.settle(id);
-    expect(asked(s.seen, 'study').map(roleOf)).toEqual(['story', 'cinema', 'cinema', 'structure', 'dialogue', 'tone', 'design']);
+    expect(asked(s.seen, 'study').map(roleOf)).toEqual(['tone', 'story', 'structure', 'cinema', 'cinema', 'dialogue', 'design']);
   });
 });
 
@@ -277,15 +277,15 @@ describe('the shared ledger', () => {
     }));
     const x = await run(app, id, 'agents');
     expect(x.agents.issues.length).toBe(1);
-    expect(x.agents.issues[0]).toMatchObject({ agent: 'story', also: ['tone'], status: 'resolved', failed: 1 });
-    expect(x.agents.issues[0].history.map((h) => h.kind)).toEqual(['raised', 'linked', 'proposal', 'solved', 'stands', 'proposal', 'solved', 'solved']);
+    expect(x.agents.issues[0]).toMatchObject({ agent: 'tone', also: ['story'], status: 'resolved', failed: 1 });
+    expect(x.agents.issues[0].history.map((h) => h.kind)).toEqual(['raised', 'linked', 'proposal', 'stands', 'solved', 'proposal', 'solved', 'solved']);
     // Neither was told of the other while they read V001.
     for (const r of asked(s.seen, 'agentReview').slice(0, KEYS.length)) expect(r.text).not.toContain('UNIQUE-OBJECTION');
     expect(asked(s.seen, 'fix').length).toBe(2);
     expect(x.consensus).toMatchObject({ approved: true, revision: 'V003' });
   });
 
-  it('sends a settled matter back when nothing is new, and puts it to the user if the agent insists', async () => {
+  it('sends a settled matter back when nothing is new, and records it without holding anything up if the agent insists', async () => {
     const { app, id, s } = await drafted(reviewing((r) => say(r, 'story', 'V001', [issue(firstScene(r))]) ?? say(r, 'cinema', 'V003', [issue(firstScene(r), { same_as: 'A001' })])));
     await run(app, id, 'agents');
     const other = app.snapshot(id).approvedPlan!.scenes[1].id;
@@ -296,17 +296,11 @@ describe('the shared ledger', () => {
     expect(told.length).toBe(3); // the first answer, and the two corrections every request is allowed
     expect(told[1].text).toMatch(/A001 is settled: The page now shows it\. Leave it closed, or name the ground/);
     expect(x.agents.issues.length).toBe(1);
-    expect(x.agents.issues[0].status).toBe('waiting');
-    expect(x.consensus.approved).toBe(false);
-    const q = x.agents.questions.at(-1)!;
-    expect(q).toMatchObject({ issues: ['A001'], leave: 1 });
-    // Keeping it settled costs no correction, and the agents hear of the decision.
-    await app.answerQuestion(id, q.id, q.options[1].label);
-    expect(app.snapshot(id).agents.issues[0].status).toBe('set-aside');
-    const fixes = asked(s.seen, 'fix').length;
-    const y = await run(app, id, 'agents');
-    expect(asked(s.seen, 'fix').length).toBe(fixes);
-    expect(y.consensus.approved).toBe(true);
+    // It stays settled, the repeat is on record, and nobody is asked to decide it again.
+    expect(x.agents.issues[0].status).toBe('resolved');
+    expect(x.agents.issues[0].history.at(-1)).toMatchObject({ by: 'cinema', kind: 'challenge' });
+    expect(x.agents.questions).toEqual([]);
+    expect(x.consensus).toMatchObject({ approved: true, against: ['cinema'], label: 'Approved by majority — 5/6' });
   });
 
   it('reopens a settled matter for a passage nobody had considered, whatever was agreed before', async () => {

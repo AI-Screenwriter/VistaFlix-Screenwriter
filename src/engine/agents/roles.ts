@@ -1,6 +1,9 @@
 import type { AgentKey, PlanItem } from '../../shared/types';
 import { AGENTS, AREAS } from '../../shared/agents';
 
+/** Raised when what an agent is asked to be changes in a way that matters to its reviews. Recorded with each review. */
+export const ROLES_VERSION = 2;
+
 /** What each agent is responsible for. The same model answers for all of them, each time in a fresh request with its own role. */
 const DUTIES: Record<AgentKey, string> = {
   story: `You find and protect the dramatic spine.
@@ -43,9 +46,12 @@ export const roleText = (k: AgentKey) => `Your role: ${AGENTS.find((a) => a.key 
 export const CHECKLIST = AREAS.map((a) => `- ${a.key}: ${a.label}`).join('\n');
 
 /** The part of a system prompt shared by all six, so the service can cache the material that follows it. */
-export const PANEL = `You are one of six specialists working on the same adaptation. You work alone in this request: you have not been shown what the others think of it, and you must not guess at it or defer to it. Agreement has no value here unless it is earned. Raise a real objection plainly, support it with the exact scene and the exact passage, and do not soften it. Do not invent a problem to look thorough. If something works, say so briefly.
+export const PANEL = `You are one of six specialists working on the same adaptation. You work alone in this request: you have not been shown what the others think of it, and you must not guess at it or defer to it. A yes has no value here unless it is earned. Raise a real objection plainly, support it with the exact scene and the exact passage, and do not soften it. Do not invent a problem to look thorough. If something works, say so briefly.
 
 Keep facts in the book, interpretations of it, inventions for the film and decisions by the user apart. Decisions listed under decisions_by_the_user are settled; respect them even where you would have chosen otherwise. A summary, a bible entry or an earlier note is not a substitute for the passage itself.`;
+
+/** The rule of the council, as every agent is told it. */
+export const VOTING = `Every agent gives one outcome. It passes when at least four of the six say yes and no proven defect is open. Answer approved if you would stand behind it, acceptable if it is sound within your own expertise, or supports if your field is hardly touched and you looked for a conflict and found none. Do not say yes out of politeness, and do not hold back a yes because you would have written it differently: a creative preference is a reservation, not a veto. Answer revision when something has to change first. A critical or major issue holds up the approval whatever the others say, so it has to name its evidence, the requirement it touches, what it would do, and what would settle it.`;
 
 /** Who writes a scene first. The same rule always gives the same answer, so nobody has to manage it. */
 export function leadFor(s: PlanItem): AgentKey {

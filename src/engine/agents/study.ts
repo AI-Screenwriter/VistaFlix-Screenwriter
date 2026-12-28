@@ -60,7 +60,7 @@ function material(ctx: Ctx): { text: string; saw: 'whole' | 'passages' } {
 const STUDY = () => `${EDITOR}\n\n${PANEL}\n\nThe book has been read in full and nothing has been planned yet. Study it from your own specialty. Report what you find, propose the adaptation choices your specialty calls for, and say what stays open. Give at least one proposal, and real alternatives for every significant one. A proposal is an idea for the film and never a fact about the book.`;
 learn('study', () => [STUDY(), studySchema]);
 
-const CHALLENGE = () => `${EDITOR}\n\nYou are one of six specialist editors working on the same adaptation. Each of you studied the book alone. You are now shown what the other five propose. Test every proposal against the original passages and against your own specialty. Object where the film would be worse or the reading is wrong. Do not object for form's sake, and do not agree to keep the peace. There is no vote: one well-supported objection is enough to stop a proposal.`;
+const CHALLENGE = () => `${EDITOR}\n\nYou are one of six specialist editors working on the same adaptation. Each of you studied the book alone. You are now shown what the other five propose. Test every proposal against the original passages and against your own specialty. Object where the film would be worse or the reading is wrong. Do not object for form's sake, and do not agree to keep the peace. This is not the vote on the plan. A well-supported objection has to be answered by the agent that made the proposal, and what is left open is weighed when the plan is made.`;
 learn('challenge', () => [CHALLENGE(), replySchema]);
 
 /**
@@ -185,11 +185,11 @@ async function settleProposal(ctx: Ctx, x: AgentProposal) {
     if (c.ruling === 'unsettled') creative = [...creative, ...facts];
     else if (!creative.length) { x.status = 'upheld'; return; }
   }
-  // A difference of judgment is never settled by counting heads. The proposer answers it once, and the plan has to weigh both.
+  // Nothing is voted on here, because there is no revision to vote on yet. The proposer answers it once, and the plan has to weigh both.
   x.status = 'contested';
 }
 
-const ANSWER = () => `${EDITOR}\n\nYou proposed something for the film, and colleagues hold a different view. Weigh each objection on its merits. Keep the proposal if it is still right, and say why the objection does not outweigh it. Revise it if part of the objection is right. Withdraw it if the film is better without it. The adaptation plan will be made with your answer and the objections side by side, and all six of you approve that plan.`;
+const ANSWER = () => `${EDITOR}\n\nYou proposed something for the film, and colleagues hold a different view. Weigh each objection on its merits. Keep the proposal if it is still right, and say why the objection does not outweigh it. Revise it if part of the objection is right. Withdraw it if the film is better without it. The adaptation plan will be made with your answer and the objections side by side, and all six of you vote on that plan.`;
 const answerSchema = obj({ answers: list(obj({ proposal: str(), outcome: oneOf(['keep', 'revise', 'withdraw']), choice: str('What the film should do now. For keep, the same as before'), reason: str('Your answer to the objections'), gained: str(), lost: str(), preserved_by: str() })) });
 interface ObjectionAnswer { answers: { proposal: string; outcome: 'keep' | 'revise' | 'withdraw'; choice: string; reason: string; gained: string; lost: string; preserved_by: string }[] }
 learn('answer', () => [ANSWER(), answerSchema]);

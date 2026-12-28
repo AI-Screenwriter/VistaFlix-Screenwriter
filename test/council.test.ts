@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { anywhere, councilApproval, councilOn, kindOf, mechanical, roleOf, toJudge, within } from './support/answers';
-import { asked, closeAll, complaint, fresh, KEYS, objectsTo } from './support/drafted';
+import { asked, closeAll, complaint, shown, fresh, KEYS, objectsTo } from './support/drafted';
 import type { Responder, Seen } from './support/fakeService';
 import { makeApp, run } from './support/harness';
 
@@ -63,7 +63,7 @@ describe('six separate approvals of one exact revision', () => {
     const stubborn: Responder = (r) => {
       if (kindOf(r) !== 'council' || councilOn(r).key !== 'plan' || roleOf(r) !== 'dialogue') return mechanical(r);
       const a = councilApproval(r);
-      return a.earlier_issues.length ? { ...a, decision: 'revision', earlier_issues: a.earlier_issues.map((e) => ({ ...e, status: 'stands', reason: 'Still wrong.' })) } : { ...a, decision: 'revision', issues: [complaint(['SHAPE'])] };
+      return a.earlier_issues.length ? { ...a, decision: 'revision', earlier_issues: a.earlier_issues.map((e) => ({ ...e, status: 'stands', reason: 'Still wrong.' })) } : { ...a, decision: 'revision', issues: [shown(r, complaint(['SHAPE']))] };
     };
     const { app, id, s } = await fresh(stubborn);
     const x = await run(app, id, 'prepare');

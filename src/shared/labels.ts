@@ -1,3 +1,4 @@
+import { OVERRIDE_LABEL } from './approval';
 import type { AgentKey, GuideLine, Technique, TechniqueKey, ArtifactKey, CouncilState, EvidenceKind, ResearchTopic, SkillStatus, Basis, BibleSection, ElementType, ReviewKind, Treatment } from './types';
 
 /** The name people see. The program file, its folders and its Windows ids keep the older name, so that an update finds them. */
@@ -35,9 +36,9 @@ export const KIND_LABEL: Record<EvidenceKind, string> = {
   fact: 'Explicit fact', statement: 'What a character says or believes', secondhand: 'Secondhand', interpretation: 'Supported interpretation', ambiguity: 'Left open', 'not-established': 'Not established',
 };
 export const ARTIFACT_LABEL: Record<ArtifactKey, string> = { reading: 'Interpretation', bible: 'Story bible', plan: 'Adaptation plan', design: 'Character design and wardrobe', guide: 'Editor Guide' };
-/** The only words the app uses for where a review stands. */
+/** The only words the app uses for where a review stands. An approval is named by its votes: see approvalLabel. */
 export const COUNCIL_LABEL: Record<CouncilState, string> = {
-  none: 'Not made yet', waiting: 'Awaiting specialist analysis', reviewing: 'Under council review', revising: 'Revision in progress', approved: 'Approved by all six agents', accepted: 'Accepted by you',
+  none: 'Not made yet', waiting: 'Awaiting specialist analysis', reviewing: 'Under council review', revising: 'Revision in progress', approved: 'Approved', accepted: OVERRIDE_LABEL,
   source: 'Blocked: source required', user: 'Blocked: user instruction required', limit: 'Paused: configured limit reached', changed: 'Outdated: related approved content changed',
 };
 export const BRIEF_FIELDS: { key: import('./types').BriefField; label: string }[] = [
@@ -103,7 +104,7 @@ export const CHECKS: Record<ArtifactKey, { key: string; label: string }[]> = {
   ],
 };
 
-/** The four craft techniques that are weighed for every film. Each has one lead; the others named look at it closely, and all six approve it. */
+/** The four craft techniques that are weighed for every film. Each has one lead; the others named look at it closely, and all six vote on it. */
 export const TECHNIQUES: { id: string; key: TechniqueKey; label: string; lead: AgentKey; with: AgentKey[]; ask: string }[] = [
   { id: 'CT1', key: 'opening', label: 'Opening hook and inciting incident', lead: 'structure', with: ['story', 'tone'], ask: 'Does the opening create interest, establish the situation it needs, and bring in the central disruption at an effective point for this runtime, genre and experience? Consider placing it early, but do not set a page deadline. If the supplied text does not contain an inciting incident, say so and do not make one up.' },
   { id: 'CT2', key: 'time', label: 'Compression of story time', lead: 'structure', with: ['story', 'design'], ask: 'Would shortening months or years of story time into days or weeks add urgency and pace? Check cause and effect, development, travel, relationships, injuries, aging, wardrobe and later payoffs. Keep the original span where compression would weaken meaning or plausibility.' },

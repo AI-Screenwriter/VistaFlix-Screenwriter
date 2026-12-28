@@ -190,7 +190,20 @@ export interface Records {
 }
 
 /** `team` is how many agents there were. An approval by five stays an approval by five. */
-export interface Settled { at: string; by: 'agents' | 'user'; revision?: string; note?: string; team?: number }
+export interface Settled {
+  at: string;
+  by: 'agents' | 'user';
+  revision?: string;
+  note?: string;
+  team?: number;
+  /** Who said yes and who did not. Absent on approvals given before four of six were enough. */
+  votes?: VoteRecord;
+  /** Why the user took it as it stands. Absent on what was accepted before this was asked. */
+  purpose?: OverridePurpose;
+}
+export interface VoteRecord { for: AgentKey[]; against: AgentKey[]; policy: number }
+/** final: it is the user's decision, and the agents leave it. inspect: only opens the later stages, and the agents still review it. */
+export type OverridePurpose = 'final' | 'inspect';
 
 // ---------- Story bible ----------
 
@@ -242,6 +255,8 @@ export interface Bible {
   confirmedAt?: string;
   confirmedBy?: Settled['by'];
   team?: number;
+  votes?: VoteRecord;
+  purpose?: OverridePurpose;
   /** The paragraphs it was built from. When some are added or left out, it has to be built again. */
   scope?: string;
   /** The readings its makers have had in front of them. */
@@ -309,6 +324,8 @@ export interface PlanItem {
   note: string;
   /** Written or changed by the user. The agents may comment on it, but never change it. */
   byUser?: boolean;
+  /** Approved only because the user accepted the whole plan, not this item. The agents may still correct it. */
+  viaOverride?: boolean;
   /** The user wants it to stay exactly as it is. */
   locked?: boolean;
   /** What the change gives the film. */
@@ -364,7 +381,7 @@ export interface Plan {
   orderByUser?: boolean;
   builtAt: string;
   /** `by` is absent on approvals given before the agents could approve a plan. Those were the user's. */
-  approved?: { at: string; hash: string; version: number; by?: Settled['by']; revision?: string; team?: number };
+  approved?: { at: string; hash: string; version: number; by?: Settled['by']; revision?: string; team?: number; votes?: VoteRecord; purpose?: OverridePurpose };
 }
 
 // ---------- Screenplay ----------
@@ -526,7 +543,10 @@ export interface AgentIssue {
   affected: string[];
   evidence: { sceneId: string; quote: string; verified: boolean }[];
   refs: SourceRef[];
-  status: 'open' | 'revised' | 'resolved' | 'withdrawn' | 'waiting' | 'decided' | 'set-aside' | 'later';
+  /** What it touches. Only a proven defect in one of these can hold up an approval. Absent on issues from earlier versions, from the app and from the user. */
+  requirement?: Requirement;
+  /** reserved: it did not hold up the approval, and stays on record as dissent. */
+  status: 'open' | 'revised' | 'resolved' | 'withdrawn' | 'waiting' | 'decided' | 'set-aside' | 'later' | 'reserved';
   history: LedgerEntry[];
   /** Other agents that raised the same concern on their own. The issue is solved only when each of them says so. */
   also?: AgentKey[];
@@ -539,17 +559,23 @@ export interface AgentIssue {
   reopened?: { at: string; revision: string; by: AgentKey; ground: ReopenGround; changed: string; refs: SourceRef[] }[];
 }
 
+export type Requirement = 'source-fidelity' | 'cause-and-effect' | 'continuity' | 'required-coverage' | 'user-lock' | 'character-knowledge' | 'format' | 'preference';
+/** One agent's recorded outcome. The first three count as a yes, and nothing else does. */
+export type Ballot = 'approved' | 'acceptable' | 'supports' | 'revision' | 'needs-input';
+/** Which rules a review was made under, so an old one is never taken for a new one. */
+export interface ReviewTerms { policy?: number; roles?: number; position?: number }
+
 /** What the agents approve beside the screenplay itself. */
 export type ArtifactKey = 'reading' | 'bible' | 'plan' | 'design' | 'guide';
 /** One exact state of an artifact, with a fingerprint of each item in it and of what the item rests on. */
 export interface ArtifactRevision { id: string; artifact: ArtifactKey; at: string; hash: string; why: string; parts: Record<string, string> }
-export interface ArtifactReview {
+export interface ArtifactReview extends ReviewTerms {
   artifact: ArtifactKey;
   agent: AgentKey;
   revision: string;
   at: string;
-  decision: 'approved' | 'revision';
-  stated: 'approved' | 'revision';
+  decision: Ballot;
+  stated: Ballot;
   overruled?: string;
   summary: string;
   checks: { check: string; holds: boolean; note: string; from?: string }[];
@@ -564,13 +590,17 @@ export interface Council {
   revision: string | null;
   approved: boolean;
   approvals: AgentKey[];
+  against: AgentKey[];
   reviewed: AgentKey[];
   why: string[];
+  /** The exact words for where it stands. */
+  label: string;
   /** Items that changed since the last review and have to be judged again. */
   affected: string[];
   state: CouncilState;
   /** Set when the user accepted it as it stands, without the agents' agreement. */
   byUser?: string;
+  purpose?: OverridePurpose;
 }
 export type CouncilState = 'none' | 'waiting' | 'reviewing' | 'revising' | 'approved' | 'accepted' | 'source' | 'user' | 'limit' | 'changed';
 
@@ -585,13 +615,13 @@ export interface LedgerEntry {
   kind?: 'raised' | 'linked' | 'proposal' | 'challenge' | 'source' | 'decision' | 'solved' | 'stands' | 'reopened' | 'escalated';
 }
 
-export interface AgentReview {
+export interface AgentReview extends ReviewTerms {
   agent: AgentKey;
   revision: string;
   at: string;
   /** What counts. The app never records an approval while the agent's own serious issues are open. */
-  decision: 'approved' | 'revision' | 'needs-input';
-  stated: 'approved' | 'revision' | 'needs-input';
+  decision: Ballot;
+  stated: Ballot;
   overruled?: string;
   summary: string;
   /** `from` names the earlier revision a judgment was kept from, because nothing it rests on has changed. */
@@ -751,8 +781,11 @@ export interface Consensus {
   revision: string | null;
   approved: boolean;
   approvals: AgentKey[];
+  against: AgentKey[];
   reviewed: AgentKey[];
   why: string[];
+  /** The exact words for where it stands. */
+  label: string;
   /** After a change: the scenes that have to be reviewed again, and those whose approval is kept. */
   affected?: string[];
   kept?: string[];

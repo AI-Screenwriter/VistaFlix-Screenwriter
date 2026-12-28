@@ -1,4 +1,4 @@
-import type { AgentKey, Alternative, AreaKey, Brief, BriefField, Plan, PlanItem, Settled, Treatment } from '../../shared/types';
+import type { AgentKey, Alternative, AreaKey, Brief, BriefField, Plan, OverridePurpose, PlanItem, Settled, Treatment, VoteRecord } from '../../shared/types';
 import { BRIEF_FIELDS } from '../../shared/labels';
 import { ADAPTERS } from '../agents/artifacts';
 import { isSettled, mend, presentOf, type MendTask } from '../agents/council';
@@ -295,7 +295,7 @@ export async function reworkItem(ctx: Ctx, id: string, instruction: string, chos
 
 /** Only what drafting depends on. Notes and decisions do not change the hash. */
 export const itemHash = (x: PlanItem) => {
-  const { decision: _d, note: _n, decidedBy: _b, locked: _l, byUser: _u, lead: _a, history: _h, ...core } = x;
+  const { decision: _d, note: _n, decidedBy: _b, locked: _l, byUser: _u, viaOverride: _v, lead: _a, history: _h, ...core } = x;
   return sha(stable(core), 16);
 };
 export const planHash = (p: Plan) => sha(stable([p.scenes.map(itemHash), p.omissions.map(itemHash), ...(p.techniques?.length ? [p.techniques.map((t) => [t.id, t.decision, t.finding, t.mergers, t.inventions])] : [])]), 24);
@@ -322,17 +322,22 @@ export function unpreserved(p: Project) {
 }
 
 /** Fixes the plan as approved and marks written scenes that no longer match it. */
-function seal(p: Project, by: Settled['by'], revision?: string) {
+function seal(p: Project, by: Settled['by'], o: { revision?: string; votes?: VoteRecord; purpose?: OverridePurpose } = {}) {
+  const { revision } = o;
   const plan = p.plan!;
-  for (const x of [...plan.scenes, ...plan.omissions]) if (x.decision === 'pending') { x.decision = 'approved'; x.decidedBy = by; }
+  for (const x of [...plan.scenes, ...plan.omissions]) {
+    if (x.decision === 'pending') { x.decision = 'approved'; x.decidedBy = by; if (by === 'user') x.viaOverride = true; }
+    else if (by === 'agents' && x.viaOverride) { x.decidedBy = 'agents'; delete x.viaOverride; }
+  }
   const before = p.approvedPlan;
   const hash = planHash(plan);
   if (plan.approved?.hash === hash && plan.approved.by === by && before && planHash(before) === hash) {
     if (revision) plan.approved.revision = revision;
+    if (by === 'user' && o.purpose) plan.approved.purpose = o.purpose;
     p.approvedPlan = structuredClone(plan);
     return;
   }
-  plan.approved = { at: now(), hash, version: (before?.approved?.version ?? 0) + 1, by, ...(by === 'agents' ? { revision, team: 6 } : {}) };
+  plan.approved = { at: now(), hash, version: (before?.approved?.version ?? 0) + 1, by, ...(by === 'agents' ? { revision, team: 6, votes: o.votes } : { purpose: o.purpose ?? 'final' }) };
   p.approvedPlan = structuredClone(plan);
   if (!before) return;
   const old = new Map(before.scenes.map((s) => [s.id, itemHash(s)]));
@@ -342,15 +347,15 @@ function seal(p: Project, by: Settled['by'], revision?: string) {
   }
 }
 /** The user takes the plan as it stands, without the agents' agreement. It is recorded as theirs. */
-export async function approvePlan(p: Project): Promise<void> {
+export async function approvePlan(p: Project, purpose: OverridePurpose = 'final'): Promise<void> {
   const why = planBlockers(p);
   if (why.length) throw new UserError('The plan cannot be accepted yet.', why.join(' '));
-  seal(p, 'user');
+  seal(p, 'user', { purpose });
   await p.save('plan', 'approvedPlan', 'flags');
 }
-export function approvedByTeam(p: Project, revision: string) {
-  seal(p, 'agents', revision);
-  for (const x of p.agents.proposals) if (x.status === 'contested') { x.status = 'agreed'; x.outcome = `Answered by the plan that all six agents approved, ${revision}.`; }
+export function approvedByTeam(p: Project, revision: string, votes: VoteRecord) {
+  seal(p, 'agents', { revision, votes });
+  for (const x of p.agents.proposals) if (x.status === 'contested') { x.status = 'agreed'; x.outcome = `Answered by the plan that the council approved, ${revision}.`; }
 }
 
 export const planIsApproved = (p: Project) => !!p.plan?.approved && !!p.approvedPlan && p.plan.approved.hash === planHash(p.plan) && planBlockers(p).length === 0;
@@ -359,7 +364,7 @@ export const planIsApproved = (p: Project) => !!p.plan?.approved && !!p.approved
 
 /** Set by the user. The agents may comment on it, and never change it. */
 export const planLead = (x: PlanItem): AgentKey => x.lead ?? (x.treatment === 'omitted' ? 'story' : leadFor(x));
-export const settledItem = (x: PlanItem) => (x.byUser ? 'written by the user' : x.locked ? 'locked by the user' : x.decision === 'approved' && x.decidedBy !== 'agents' ? 'approved by the user' : undefined);
+export const settledItem = (x: PlanItem) => (x.byUser ? 'written by the user' : x.locked ? 'locked by the user' : x.decision === 'approved' && x.decidedBy !== 'agents' && !x.viaOverride ? 'approved by the user' : undefined);
 const cite = (x: PlanItem) => x.refs.map((r) => `${r.pid} "${r.quote}"`).join('; ');
 export const itemText = (x: PlanItem) => (x.treatment === 'omitted'
   ? `${x.id} [left out${x.major ? '; major' : ''}] ${x.heading}: ${x.whatHappens} From ${x.bookScenes.join(', ')}. Why: ${x.explanation}${x.omission ? ` In the book it: ${x.omission.function} Survives: ${x.omission.survives} At risk: ${x.omission.risks} Smaller substitute: ${x.omission.substitute}` : ''} Gained: ${x.gained ?? ''} Lost: ${x.cost}`

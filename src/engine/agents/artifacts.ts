@@ -1,4 +1,4 @@
-import type { ArtifactKey, BibleEntry, BibleSection, Interpretation, InterpretationType, SourceRef } from '../../shared/types';
+import type { ArtifactKey, BibleEntry, BibleSection, Interpretation, InterpretationType, OverridePurpose, SourceRef } from '../../shared/types';
 import { BIBLE_SECTIONS, TECHNIQUES } from '../../shared/labels';
 import { block, KIND_RULES, learn } from '../ai/prompts';
 import { list, num, obj, oneOf, str } from '../ai/schema';
@@ -19,6 +19,7 @@ import { presentRevision, studiesText } from './state';
 const one = (x: Record<string, unknown[]>, name: string) => (Object.values(x).filter((v) => v.length).length === 1 && Object.values(x).every((v) => v.length < 2) ? [] : [`${name}: fill in exactly one of ${Object.keys(x).join(', ')}, with one entry.`]);
 const pidsOf = (refs: SourceRef[]) => refs.map((r) => r.pid);
 const TEAM = 6;
+const own = (x: { at: string; purpose?: OverridePurpose }) => ({ at: x.at, ...(x.purpose ? { purpose: x.purpose } : {}) });
 
 // ---------- Interpretation ----------
 
@@ -31,7 +32,7 @@ const reading: Adapter<ReadingC> = {
   beside: (p) => bookRecords(p.records),
   stale: (p) => unresolved(p).map((i) => i.id),
   refresh: (...a) => resolveReadings(...a),
-  accepted: (p) => (p.records.settled?.by === 'user' ? p.records.settled.at : undefined),
+  accepted: (p) => (p.records.settled?.by === 'user' ? own(p.records.settled) : undefined),
   change: () => obj({ ...readingFields, type: oneOf(TYPES), why_it_matters: str('Consequence for the adaptation') }),
   get rules() { return `${KIND_RULES}\n\nA reading can be corrected or added. It cannot be removed: if the passages do not support it, correct it to what they do support. Kinds: ${KINDS.join(', ')}.`; },
   idOf: (c) => c.id,
@@ -53,7 +54,7 @@ const reading: Adapter<ReadingC> = {
       if (theirs) i.userDecision = { at: now(), note: 'Changed on your instruction' };
     }
   },
-  approved: (p, rev) => { if (p.records.settled?.by !== 'agents' || p.records.settled.revision !== rev.id) p.records.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM }; },
+  approved: (p, rev, votes) => { if (p.records.settled?.by !== 'agents' || p.records.settled.revision !== rev.id) p.records.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM, votes }; },
 };
 
 // ---------- Story bible ----------
@@ -70,7 +71,7 @@ const bible: Adapter<EntryC> = {
   beside: (p) => `${recordsText(p.records)}${studiesText(p, false)}`,
   stale: (p) => staleBible(p),
   refresh: (...a) => refreshBible(...a),
-  accepted: (p) => (p.bible?.confirmedBy === 'user' ? p.bible.confirmedAt : undefined),
+  accepted: (p) => (p.bible?.confirmedBy === 'user' && p.bible.confirmedAt ? own({ at: p.bible.confirmedAt, purpose: p.bible.purpose }) : undefined),
   change: () => obj({ id: str(), ...entryFields(BIBLE_SECTIONS.map((s) => s.key as BibleSection)) }),
   get rules() { return ENTRY_RULES; },
   idOf: (c) => c.id,
@@ -98,7 +99,7 @@ const bible: Adapter<EntryC> = {
     }
     sortEntries(b.entries);
   },
-  approved: (p) => { const b = p.bible!; if (b.confirmedBy !== 'agents' || !b.confirmedAt) Object.assign(b, { confirmedAt: now(), confirmedBy: 'agents', team: TEAM }); },
+  approved: (p, _rev, votes) => { const b = p.bible!; if (b.confirmedBy !== 'agents' || !b.confirmedAt) { delete b.purpose; Object.assign(b, { confirmedAt: now(), confirmedBy: 'agents', team: TEAM, votes }); } },
 };
 
 // ---------- Adaptation plan ----------
@@ -124,7 +125,7 @@ const plan: Adapter<PlanC> = {
   faults: (p) => planFaults(p),
   stale: (p) => stalePlan(p),
   refresh: (...a) => refreshPlan(...a),
-  accepted: (p) => (p.plan?.approved && p.plan.approved.by !== 'agents' && planIsApproved(p) ? p.plan.approved.at : undefined),
+  accepted: (p) => (p.plan?.approved && p.plan.approved.by !== 'agents' && planIsApproved(p) ? own(p.plan.approved) : undefined),
   change: () => obj({
     id: str('SHAPE, or the id of a scene, an omission or a technique. Empty for a new scene or omission'), after: str('For a scene: the id of the scene it follows, or START. Empty leaves it where it is'), sequence: str('Such as Q1. Empty leaves it'),
     scene: list(obj(sceneFields)), omission: list(obj(omissionFields)),
@@ -205,7 +206,7 @@ const plan: Adapter<PlanC> = {
     }
     x.sequences = x.sequences.filter((s) => shape || x.scenes.some((y) => y.sequence === s.id) || s.minutes > 0);
   },
-  approved: (p, rev) => approvedByTeam(p, rev.id),
+  approved: (p, rev, votes) => approvedByTeam(p, rev.id, votes),
 };
 
 // ---------- Character design and wardrobe ----------
@@ -233,7 +234,7 @@ const design: Adapter<DesignC> = {
   faults: (p) => lookFaults(p),
   stale: (p) => [...staleProfiles(p).map((c) => c.id), ...missingCast(p).map((c) => c.name), ...(p.plan ? uniq([...staleLooks(p).map((l) => l.id), ...missingLooks(p).map((x) => `${x.s.id} ${x.c.name}`)]) : [])],
   refresh: async (ctx, guard) => { await designCast(ctx, [], guard); if (ctx.project.plan) await mapLooks(ctx, guard); },
-  accepted: (p) => (p.design?.settled?.by === 'user' ? p.design.settled.at : undefined),
+  accepted: (p) => (p.design?.settled?.by === 'user' ? own(p.design.settled) : undefined),
   change: () => obj({ id: str('Id of the character, the outfit or the wardrobe record. Empty only for a new outfit'), character: list(obj(profileFields)), outfit: list(obj(outfitFields)), look: list(obj(lookFields)) }),
   get rules() { return `${DESIGN_RULES}\n\nEach change fills in exactly one of character, outfit or look. An outfit can be added, and a wardrobe record of the same answer can name it by its name. An outfit can be removed only when nobody wears it. Characters and wardrobe records are corrected, never removed.`; },
   idOf: (c) => c.id,
@@ -265,10 +266,10 @@ const design: Adapter<DesignC> = {
     for (const c of all) for (const x of c.look) storeLook(p, { ...x, outfit: d.outfits.some((o) => o.id === x.outfit) ? x.outfit : made.get(fold(x.outfit)) ?? x.outfit });
     d.outfits = d.outfits.filter((o) => !removed.some((r) => r.id === o.id));
   },
-  approved(p, rev) {
+  approved(p, rev, votes) {
     const d = p.design!;
     if (d.settled?.by === 'agents' && d.settled.revision === rev.id) return;
-    d.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM };
+    d.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM, votes };
     for (const c of active(d)) c.approved = { ...d.settled, film: structuredClone(c.film) };
     for (const o of d.outfits) o.approved = { ...d.settled };
   },
@@ -293,7 +294,7 @@ const guide: Adapter<GuideC> = {
   stale: (p) => staleGuide(p),
   refresh: (ctx, guard) => buildGuide(ctx, [], guard),
   blocked: (p) => guideBlocked(p),
-  accepted: (p) => (p.guide?.settled?.by === 'user' && p.guide.settled.screenplay === presentRevision(p)?.id ? p.guide.settled.at : undefined),
+  accepted: (p) => (p.guide?.settled?.by === 'user' && p.guide.settled.screenplay === presentRevision(p)?.id ? own(p.guide.settled) : undefined),
   change: () => obj({ id: str('Such as EG-SC001'), ...guideFields }),
   get rules() { return `${GUIDE_RULES}\n\nReturn a changed section complete. The app puts the scene details, the exact spoken lines and the wardrobe notes back in. If an issue can only be solved by changing the screenplay, contest it and say so.`; },
   idOf: (c) => c.id,
@@ -301,11 +302,11 @@ const guide: Adapter<GuideC> = {
   apply(p, all, _removed, by, issues, instruction) {
     for (const c of all) { const s = p.guide!.sections.find((x) => x.id === c.id)!; storeSection(p, s.scene, c, by, issues.length ? `Corrected for ${issues.join(', ')}.` : instruction.split('\n')[0], issues); }
   },
-  approved(p, rev) {
+  approved(p, rev, votes) {
     const screenplay = presentRevision(p)?.id ?? '';
     const g = p.guide!;
     if (g.settled?.by === 'agents' && g.settled.revision === rev.id && g.settled.screenplay === screenplay) return;
-    g.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM, screenplay };
+    g.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM, votes, screenplay };
   },
 };
 

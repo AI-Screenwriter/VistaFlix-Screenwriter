@@ -12,7 +12,7 @@ type Tab = 'panel' | 'meetings' | 'issues' | 'decisions' | 'changes' | 'findings
 type Tone = 'ink' | 'blue' | 'amber' | 'red' | 'green';
 const SEV: Record<AgentIssue['severity'], Tone> = { critical: 'red', major: 'red', minor: 'amber', note: 'ink' };
 const DEC: Record<string, Tone> = { approved: 'green', revision: 'red', 'needs-input': 'amber' };
-const STAT: Record<AgentIssue['status'], Tone> = { open: 'red', revised: 'blue', resolved: 'green', withdrawn: 'ink', waiting: 'amber', decided: 'blue', 'set-aside': 'ink', later: 'ink' };
+const STAT: Record<AgentIssue['status'], Tone> = { open: 'red', revised: 'blue', resolved: 'green', withdrawn: 'ink', waiting: 'amber', decided: 'blue', 'set-aside': 'ink', later: 'ink', reserved: 'ink' };
 const PANEL_JOBS = ['prepare', 'council', 'plan', 'bible', 'design', 'guide', 'rework', 'read', 'crosscheck', 'research', 'draft', 'study', 'agents', 'agentReview', 'agentRevise'];
 const PARTS = ['reading', 'bible', 'plan', 'design', 'guide'] as ArtifactKey[];
 const about = (k?: ArtifactKey) => (k ? ARTIFACT_LABEL[k] : 'Screenplay');

@@ -1,6 +1,7 @@
-import type { CouncilState, AgentIssue, AgentKey, AgentQuestion, AgentRun, AreaKey, ArtifactKey, ArtifactReview, ArtifactRevision, Council, SourceRef } from '../../shared/types';
-import { AGENTS, agentName, AREAS, raisedBy, serious, TEAM, unsettled } from '../../shared/agents';
-import { ARTIFACT_LABEL, CHECKS } from '../../shared/labels';
+import type { CouncilState, AgentIssue, AgentKey, AgentQuestion, AgentRun, AreaKey, ArtifactKey, ArtifactReview, ArtifactRevision, Ballot, Council, OverridePurpose, Requirement, SourceRef, VoteRecord } from '../../shared/types';
+import { AGENTS, agentName, AREAS, positionOf, raisedBy, serious, unsettled } from '../../shared/agents';
+import { affirms, approvalLabel, blocking, POLICY, REQUIREMENTS, tally } from '../../shared/approval';
+import { ARTIFACT_LABEL, CHECKS, COUNCIL_LABEL } from '../../shared/labels';
 import { AnswerRejected, ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR } from '../ai/prompts';
 import { bool, gapSchema, list, obj, oneOf, refs, str, type Gap } from '../ai/schema';
@@ -11,10 +12,10 @@ import { unreadParagraphs } from '../pipeline/read';
 import { scopeNote, type Part, type Project } from '../project';
 import { fillGaps, noResearch, researchText } from '../skills/research';
 import { methods } from '../skills/library';
-import { now, sha, stable, tokens, uniq, UserError } from '../util';
-import { about, escalate, hear, issuesOf, LEDGER_FAULT, LEDGER_RULES, ledgerFaults, ledgerText, note, settle, type Raised } from './ledger';
+import { fold, now, sha, stable, tokens, uniq, UserError } from '../util';
+import { about, escalate, EVIDENCE_FAULT, evidenceFaults, hear, issuesOf, LEDGER_FAULT, LEDGER_RULES, reserveRest, ledgerFaults, ledgerText, note, settle, TAKEN, type Raised } from './ledger';
 import { RunLimit, withinBudget } from './limits';
-import { PANEL, roleText } from './roles';
+import { PANEL, ROLES_VERSION, roleText, VOTING } from './roles';
 import { decisionsText, openQuestions } from './state';
 import { sourceCheck } from './study';
 
@@ -51,7 +52,7 @@ export interface Adapter<C extends object = any> {
   /** Items that have to be brought into line first, because something underneath them changed. */
   stale?(p: Project): string[];
   /** Set when the user took it as it stands. */
-  accepted?(p: Project): string | undefined;
+  accepted?(p: Project): { at: string; purpose?: OverridePurpose } | undefined;
   /** Brings items into line with what changed underneath them, before anyone reviews. */
   refresh?(ctx: Ctx, guard: () => void): Promise<void>;
   change(): object;
@@ -59,7 +60,7 @@ export interface Adapter<C extends object = any> {
   idOf(c: C): string;
   problems(p: Project, all: C[], removed: string[]): string[];
   apply(p: Project, all: C[], removed: { id: string; why: string }[], by: AgentKey, issues: string[], instruction: string): void;
-  approved(p: Project, rev: ArtifactRevision): void;
+  approved(p: Project, rev: ArtifactRevision, votes: VoteRecord): void;
   /** Reasons why it cannot be approved now that lie outside it. */
   blocked?(p: Project): string[];
   /** What each agent looks at first, where that differs from its usual field. */
@@ -106,13 +107,17 @@ function changedSince(p: Project, A: Adapter, revision: string): string[] | null
 /** Agreement is worked out from the records each time. A limit that was reached is never an approval. */
 export function councilOf(p: Project, A: Adapter): Council {
   const c = agreement(p, A);
-  const at = A.exists(p) ? A.accepted?.(p) : undefined;
-  return { ...c, ...(at && !c.approved ? { byUser: at } : {}), state: stateOf(p, A, c, !!at) };
+  const own = A.exists(p) ? A.accepted?.(p) : undefined;
+  const state = stateOf(p, A, c, !!own);
+  return { ...c, ...(own && !c.approved ? { byUser: own.at, ...(own.purpose ? { purpose: own.purpose } : {}) } : {}), state, label: state === 'approved' ? approvalLabel(c.approvals.length) : COUNCIL_LABEL[state] };
 }
-/** The six approved it, or the user took it as it stands. The two are never shown as the same thing. */
+/** The council approved it, or the user took it as it stands. The two are never shown as the same thing. */
 export const isSettled = (p: Project, A: Adapter) => { const c = councilOf(p, A); return c.approved || !!c.byUser; };
+/** What the automatic work may build on: an approval, or a decision the user meant as final. Opening a stage to look at it is neither. */
+export const isCleared = (p: Project, A: Adapter) => { const c = councilOf(p, A); return c.approved || (!!c.byUser && c.purpose === 'final'); };
+export const votesOf = (c: Pick<Council, 'approvals' | 'against'>): VoteRecord => ({ for: c.approvals, against: c.against, policy: POLICY.version });
 
-function stateOf(p: Project, A: Adapter, c: Omit<Council, 'state'>, accepted: boolean): CouncilState {
+function stateOf(p: Project, A: Adapter, c: Omit<Council, 'state' | 'label'>, accepted: boolean): CouncilState {
   if (!A.exists(p)) return 'none';
   if (c.approved) return 'approved';
   const run = p.agents.runs.filter((x) => x.artifact === A.key).at(-1);
@@ -125,8 +130,8 @@ function stateOf(p: Project, A: Adapter, c: Omit<Council, 'state'>, accepted: bo
   return reviewsOf(p, A.key).length ? 'changed' : 'waiting';
 }
 
-function agreement(p: Project, A: Adapter): Omit<Council, 'state'> {
-  const none = { revision: null, approved: false, approvals: [], reviewed: [], affected: [] };
+function agreement(p: Project, A: Adapter): Omit<Council, 'state' | 'label'> {
+  const none = { revision: null, approved: false, approvals: [], against: [], reviewed: [], affected: [] };
   if (!A.exists(p)) return { ...none, why: ['It does not exist yet.'] };
   const old = A.stale?.(p) ?? [];
   const outside = A.blocked?.(p) ?? [];
@@ -137,47 +142,52 @@ function agreement(p: Project, A: Adapter): Omit<Council, 'state'> {
     const c = changedSince(p, A, last);
     return { ...none, affected: c ?? A.items(p).map((i) => i.id), why: [c ? `Since ${last} was reviewed, ${c.join(', ')} changed. Only that is judged again.` : `What it rests on changed after ${last}, so all of it is judged again.`] };
   }
-  const rs = AGENTS.map((a) => ({ a, r: artifactReview(p, A.key, a.key, rev.id) }));
-  const why: string[] = [...outside];
-  const missing = rs.filter((x) => !x.r).map((x) => x.a.short);
-  if (missing.length) why.push(`${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} not reviewed ${rev.id}.`);
-  const against = rs.filter((x) => x.r && x.r.decision !== 'approved').map((x) => x.a.short);
-  if (against.length) why.push(`${against.join(', ')} ${against.length === 1 ? 'does' : 'do'} not approve ${rev.id}.`);
-  const open = issuesOf(p, A.key).filter((i) => serious(i) && unsettled(i)).length;
-  if (open) why.push(`${open === 1 ? '1 critical or major issue is' : `${open} critical or major issues are`} not settled.`);
+  const t = tally(AGENTS.map((a) => { const r = artifactReview(p, A.key, a.key, rev.id); return { agent: a.key, decision: r?.decision, policy: r?.policy }; }), rev.id);
+  const why: string[] = [...outside, ...t.why];
+  const open = issuesOf(p, A.key).filter(blocking).length;
+  if (open) why.push(`${open === 1 ? '1 proven critical or major defect is' : `${open} proven critical or major defects are`} not settled. No majority can pass over ${open === 1 ? 'it' : 'them'}.`);
+  // Taking the whole as it stands does not answer what was still open. The votes alone do not make that an approval by the council.
+  const swept = A.accepted?.(p) ? issuesOf(p, A.key).filter((i) => serious(i) && i.status === 'set-aside' && i.resolution?.by === 'user' && i.resolution.revision === rev.id && i.resolution.text.startsWith(TAKEN)).length : 0;
+  if (swept) why.push(`You accepted it over ${swept === 1 ? '1 open objection' : `${swept} open objections`}.`);
   const asks = openQuestions(p, A.key).length;
   if (asks) why.push(`${asks === 1 ? '1 decision is' : `${asks} decisions are`} waiting for you.`);
   const bad = A.faults?.(p).length ?? 0;
   if (bad) why.push(`The app's own check finds ${bad === 1 ? '1 problem' : `${bad} problems`}.`);
   if (old.length) why.push(`${old.slice(0, 8).join(', ')}${old.length > 8 ? ` and ${old.length - 8} more` : ''} ${old.length === 1 ? 'rests' : 'rest'} on something that has changed.`);
-  return { revision: rev.id, approved: !why.length, why, approvals: rs.filter((x) => x.r?.decision === 'approved').map((x) => x.a.key), reviewed: rs.filter((x) => x.r).map((x) => x.a.key), affected: [] };
+  return { revision: rev.id, approved: t.carried && !why.length, why, approvals: t.affirmative, against: t.against, reviewed: AGENTS.map((a) => a.key).filter((k) => !t.missing.includes(k)), affected: [] };
 }
 
 // ---------- One agent, one revision, alone ----------
 
 const SEVERITY = ['critical', 'major', 'minor', 'note'] as const;
+/** What each answer means. The first three count as a yes. */
+export const BALLOTS = 'approved: you would stand behind this exact revision. acceptable: it is sound within your expertise, whatever you might have preferred. supports: your field is hardly touched, you looked for a conflict with it and found none, and you support the specialist responsible. revision: something has to change first';
+export const REQUIREMENT = `What the concern touches. ${REQUIREMENTS.map((r) => r.key).join(', ')}. Use preference for anything another good writer could decide differently`;
 const reviewSchema = obj({
-  decision: oneOf(['approved', 'revision'], 'approved: you would stand behind this exact revision. revision: something has to change first'),
+  decision: oneOf(['approved', 'acceptable', 'supports', 'revision'], BALLOTS),
   summary: str('Two to four candid sentences from your specialty, weaknesses first'),
   checks: list(obj({ check: str(), holds: bool(), note: str('What you looked at and found, with ids') }), 'One entry for each point of the checklist'),
   verdicts: list(obj({ item: str(), agrees: bool(), note: str('Why, from the passage or from your specialty') }), 'One entry for each item under to_judge_one_by_one'),
   earlier_issues: list(obj({ issue: str(), status: oneOf(['resolved', 'stands']), reason: str() }), 'One entry for each of your earlier issues'),
   issues: list(obj({
     area: oneOf(AREAS.map((a) => a.key)), severity: oneOf(SEVERITY, 'critical: it would lead the film wrong. major: it matters to the film. minor: a polish. note: worth knowing'), title: str(), items: list(str(), 'Ids of the items it is about. Empty only when something is missing altogether'),
-    source: refs, problem: str(), effect: str('What it would do to the adaptation'), correction: str('The smallest change that solves it'),
+    requirement: oneOf(REQUIREMENTS.map((r) => r.key), REQUIREMENT), quotes: list(obj({ item: str(), quote: str('Words copied exactly from that item') }), 'The words in the items that show it'),
+    source: refs, problem: str(), effect: str('What it would do to the adaptation'), correction: str('The smallest change that solves it, so that it is plain when the point is settled'),
     same_as: str('Id of the issue in the review ledger that this concern belongs to. Empty if nobody has raised it'),
     ground: oneOf(['none', 'source-evidence', 'revision', 'contradiction', 'instruction'], 'Only for reopening a settled issue, or for a fault in an item that has not changed. Otherwise none'), what_changed: str(),
   })),
   gaps: gapSchema,
 });
 interface ReviewAnswer {
-  decision: 'approved' | 'revision'; summary: string; checks: { check: string; holds: boolean; note: string }[]; verdicts: { item: string; agrees: boolean; note: string }[];
+  decision: Ballot; summary: string; checks: { check: string; holds: boolean; note: string }[]; verdicts: { item: string; agrees: boolean; note: string }[];
   earlier_issues: { issue: string; status: 'resolved' | 'stands'; reason: string }[];
-  issues: { area: AreaKey; severity: AgentIssue['severity']; title: string; items: string[]; source: R; problem: string; effect: string; correction: string; same_as: string; ground: Raised['ground']; what_changed: string }[]; gaps: Gap[];
+  issues: { area: AreaKey; severity: AgentIssue['severity']; title: string; items: string[]; requirement: Requirement; quotes: { item: string; quote: string }[]; source: R; problem: string; effect: string; correction: string; same_as: string; ground: Raised['ground']; what_changed: string }[]; gaps: Gap[];
 }
-const raised = (i: ReviewAnswer['issues'][number]): Raised => ({ ...i, scenes: [], entries: uniq(i.items), affected: [], quotes: [], needs_later_source: false });
+const raised = (i: ReviewAnswer['issues'][number]): Raised => ({ ...i, scenes: [], entries: uniq(i.items), affected: [], quotes: i.quotes.map((q) => ({ scene: q.item, quote: q.quote })), needs_later_source: false });
 
-const REVIEW = (A: Adapter) => `${EDITOR}\n\n${PANEL}\n\nYou are reviewing one exact revision of this: ${A.about}\n\nThe checklist:\n${CHECKS[A.key].map((c) => `- ${c.key}: ${c.label}`).join('\n')}\n\nApprove only if you would stand behind it. Approval is not politeness, and there is no vote: one well-supported objection is enough. Every critical or major issue has to quote the book, unless it is about something the items themselves contradict or leave out. Uncertainty that is stated honestly is not a fault. Material that the supplied text does not contain is not a fault either, as long as it is called not established.\n\n${LEDGER_RULES}`;
+const REVIEW = (A: Adapter) => `${EDITOR}\n\n${PANEL}\n\nYou are reviewing one exact revision of this: ${A.about}\n\nThe checklist:\n${CHECKS[A.key].map((c) => `- ${c.key}: ${c.label}`).join('\n')}\n\n${VOTING} Every critical or major issue has to quote the book or the words of the items that show it. Judge the whole as well as its parts: items that are each reasonable can still add up to something weak or contradictory. Uncertainty that is stated honestly is not a fault. Material that the supplied text does not contain is not a fault either, as long as it is called not established.\n\n${LEDGER_RULES}`;
+
+const inItem = (items: Item[], id: string, quote: string) => { const q = fold(quote).trim(); return q.length > 3 && fold(items.find((i) => i.id === id)?.text ?? '').includes(q); };
 
 /** The book first and unchanged, so the service can reuse it for every agent and for the next artifact. */
 export function bookPart(ctx: Ctx, pids: string[]): string {
@@ -245,7 +255,7 @@ async function reviewOnce(ctx: Ctx, A: Adapter, agent: AgentKey, rev: ArtifactRe
         ...v.earlier_issues.filter((e) => !mine.some((i) => i.id === e.issue)).map((e) => `${e.issue} is not one of your open issues.`),
         ...v.issues.flatMap((i) => [
           ...i.items.filter((x) => !ids.has(x)).map((x) => `"${i.title}": there is no item ${x}.`),
-          ...i.source.filter((x) => !p.checkRef(x).verified).map((x) => `"${i.title}": the words "${x.quote.slice(0, 80)}" are not in ${x.pid}.`),
+          ...evidenceFaults(p, raised(i), (item, q) => inItem(items, item, q)),
           ...(serious(i) && i.items.length && i.items.every((x) => settledByUser.has(x)) && !i.source.length ? [`"${i.title}": the user has settled this. Quote a passage that was not considered, or make it a note.`] : []),
           ...ledgerFaults(p, raised(i), agent, rev, kept, A.key),
         ]),
@@ -253,19 +263,22 @@ async function reviewOnce(ctx: Ctx, A: Adapter, agent: AgentKey, rev: ArtifactRe
       ],
     });
   } catch (e) {
-    if (!(e instanceof AnswerRejected) || !e.answer || !e.problems.every((x) => x.startsWith(LEDGER_FAULT))) throw e;
+    if (!(e instanceof AnswerRejected) || !e.answer || !e.problems.every((x) => x.startsWith(LEDGER_FAULT) || x.startsWith(EVIDENCE_FAULT))) throw e;
     a = e.answer as ReviewAnswer;
   }
-  const named = hear(p, { artifact: A.key, agent, rev, mine, said: { earlier: a.earlier_issues, issues: a.issues.map(raised) }, quoted: () => false });
+  const named = hear(p, { artifact: A.key, agent, rev, mine, said: { earlier: a.earlier_issues, issues: a.issues.map(raised) }, quoted: (item, q) => inItem(items, item, q) });
   // An objection to something the user settled is for the user to answer, never for the agents to carry out.
   for (const i of issuesOf(p, A.key).filter((x) => named.includes(x.id) && x.status === 'open' && serious(x) && x.entries?.length && x.entries.every((y) => settledByUser.has(y)))) escalate(p, i, rev.id, 'You had settled this. The agent now quotes a passage against it.', 'Keep my decision');
-  const open = issuesOf(p, A.key).filter((i) => raisedBy(i).includes(agent) && serious(i) && unsettled(i) && !i.confirmed?.includes(agent));
+  const open = issuesOf(p, A.key).filter((i) => raisedBy(i).includes(agent) && blocking(i) && !i.confirmed?.includes(agent));
   const kepts = (scope ? before!.verdicts.filter((v) => kept.includes(v.item) && !a.verdicts.some((x) => x.item === v.item)) : []).map((v) => ({ ...v, from: v.from ?? before!.revision }));
   const old = artifactReview(p, A.key, agent, rev.id);
   if (old) old.superseded = 'You asked for a new review of this revision.';
+  // The project may have changed while the answer was on its way. A late answer stays on record and counts for nothing.
+  const late = presentOf(p, A)?.id !== rev.id;
   p.agents.artifactReviews.push({
-    artifact: A.key, agent, revision: rev.id, at: now(), stated: a.decision, decision: open.length ? 'revision' : a.decision, summary: a.summary, checks: a.checks.filter((c) => keys.includes(c.check)), verdicts: [...a.verdicts, ...kepts], issues: named, ...(scope ? { scope } : {}),
-    ...(a.decision === 'approved' && open.length ? { overruled: `The agent answered "approved", but its own ${open.map((i) => i.id).join(', ')} ${open.length === 1 ? 'is' : 'are'} not settled, so the app does not count it.` } : {}),
+    artifact: A.key, agent, revision: rev.id, at: now(), stated: a.decision, decision: open.length ? 'revision' : a.decision, summary: a.summary, checks: a.checks.filter((c) => keys.includes(c.check)), verdicts: [...a.verdicts, ...kepts], issues: named, ...(scope ? { scope } : {}), policy: POLICY.version, roles: ROLES_VERSION, position: positionOf(agent),
+    ...(late ? { superseded: `${rev.id} changed before this answer arrived, so it cannot approve anything.` } : {}),
+    ...(affirms(a.decision) && open.length ? { overruled: `The agent answered "${a.decision}", but its own ${open.map((i) => i.id).join(', ')} ${open.length === 1 ? 'is' : 'are'} not settled, so the app does not count it.` } : {}),
   });
   finish(ctx, step);
   await p.save('agents', 'checkpoints', 'requests');
@@ -407,6 +420,11 @@ function fileFaults(p: Project, A: Adapter, rev: string) {
   }
 }
 
+/** An objection made when only unanimity counted may have been a preference. Its agent is asked again under the present rule; a yes needs no second asking. */
+export function hearAgain(reviews: { decision: Ballot; policy?: number; superseded?: string }[]) {
+  for (const r of reviews) if (!r.superseded && !affirms(r.decision) && (r.policy ?? 1) < POLICY.version) r.superseded = 'Given when all six had to agree. The agent was asked again under the present rule.';
+}
+
 /** Has the agents agree on one artifact. Everything is saved as it happens, so it can stop anywhere and carry on. */
 export async function runCouncil(ctx: Ctx, A: Adapter, again = false): Promise<AgentRun['status']> {
   const { project: p, progress } = ctx;
@@ -415,9 +433,11 @@ export async function runCouncil(ctx: Ctx, A: Adapter, again = false): Promise<A
   if (!A.exists(p)) throw new UserError(`There is no ${name.toLowerCase()} yet.`);
   const outside = A.blocked?.(p) ?? [];
   if (outside.length) throw new UserError(outside[0]);
-  if (councilOf(p, A).approved) { A.approved(p, presentOf(p, A)!); await p.save('agents', ...A.parts); return 'approved'; }
-  // What the user took as it stands is not taken up again unless they ask, or decided something new about it.
-  if (A.accepted?.(p) && !again && !(A.stale?.(p) ?? []).length && !issuesOf(p, A.key).some((i) => i.status === 'decided')) return 'approved';
+  const settleIt = (rev: ArtifactRevision) => { const c = councilOf(p, A); A.approved(p, rev, votesOf(c)); return c; };
+  if (councilOf(p, A).approved) { settleIt(presentOf(p, A)!); await p.save('agents', ...A.parts); return 'approved'; }
+  // What the user meant as their final word is not taken up again unless they ask, or decided something new about it.
+  // What they accepted only to look further, or before the app asked which it was, is reviewed like anything else.
+  if (A.accepted?.(p)?.purpose === 'final' && !again && !(A.stale?.(p) ?? []).length && !issuesOf(p, A.key).some((i) => i.status === 'decided')) return 'approved';
   let run = st.runs.filter((x) => x.artifact === A.key).at(-1);
   if (run?.status !== 'running') {
     run = { id: p.nextId('RUN'), artifact: A.key, startedAt: now(), status: 'running', rounds: 0, usageFrom: p.usage.length };
@@ -448,12 +468,16 @@ export async function runCouncil(ctx: Ctx, A: Adapter, again = false): Promise<A
       await p.save('agents', ...A.parts);
       const pass = r.rounds + 1;
       const gaps: { gap: Gap; by: AgentKey }[] = [];
+      hearAgain(st.artifactReviews.filter((x) => x.artifact === A.key && x.revision === rev.id));
       for (const [i, a] of AGENTS.entries()) {
         if (artifactReview(p, A.key, a.key, rev.id)) continue;
         guard();
         progress.step(`${name}: round ${pass} of up to ${st.limits.maxRounds}, ${rev.id}`, a.name, i, AGENTS.length);
         gaps.push(...(await reviewOnce(ctx, A, a.key, rev)).map((gap) => ({ gap, by: a.key })));
+        if (presentOf(p, A)?.id !== rev.id) break;
       }
+      // Something changed while they were reading. What they said about the old state cannot settle the new one.
+      if (presentOf(p, A)?.id !== rev.id) continue;
       const found = await fillGaps(ctx, gaps);
       if (found.length) {
         // Only the agent that asked reads it again, now with the answer in front of it.
@@ -462,23 +486,29 @@ export async function runCouncil(ctx: Ctx, A: Adapter, again = false): Promise<A
         continue;
       }
       if (councilOf(p, A).approved) {
-        A.approved(p, rev);
-        const left = issuesOf(p, A.key).filter((i) => i.status === 'open').length;
-        return await end('approved', `${name}: approved by all ${TEAM} agents, ${rev.id}.${left ? ` ${left === 1 ? '1 smaller point stays' : `${left} smaller points stay`} on record.` : ''}`, 'You can inspect it, correct it, or have a point considered again at any time.');
+        const c = settleIt(rev);
+        reserveRest(p, A.key, rev.id, c);
+        const left = issuesOf(p, A.key).filter((i) => i.status === 'open' || (i.status === 'reserved' && i.resolution?.revision === rev.id)).length;
+        return await end('approved', `${name}: ${approvalLabel(c.approvals.length).toLowerCase()}, ${rev.id}.${left ? ` ${left === 1 ? '1 smaller point stays' : `${left} smaller points stay`} on record.` : ''}`, 'You can inspect it, correct it, or have a point considered again at any time.');
       }
       fileFaults(p, A, rev.id);
-      const firm = new Set(AGENTS.filter((a) => artifactReview(p, A.key, a.key, rev.id)?.decision === 'revision').map((a) => a.key));
+      const firm = new Set(AGENTS.filter((a) => !affirms(artifactReview(p, A.key, a.key, rev.id)?.decision)).map((a) => a.key));
       const todo = issuesOf(p, A.key).filter((i) => i.status === 'open' && (serious(i) || (i.severity !== 'note' && raisedBy(i).some((k) => firm.has(k))) || (i.severity === 'note' && firm.has(i.agent) && i.revision === rev.id)));
       if (pass >= st.limits.maxRounds) {
-        for (const i of todo.filter(serious)) escalate(p, i, rev.id, `The agents did not settle it within ${st.limits.maxRounds} review rounds.`);
+        for (const i of todo.filter(blocking)) escalate(p, i, rev.id, `The agents did not settle it within ${st.limits.maxRounds} review rounds.`);
+        const c = councilOf(p, A);
         const n = openQuestions(p, A.key).length;
-        return await end('limit', `${name}: the limit of ${st.limits.maxRounds} review rounds was reached without agreement on ${rev.id}. It is not approved.`, n ? 'Settle what is under Decisions, then continue. Or accept it as it stands.' : 'Continue to give the agents more rounds, or accept it as it stands.');
+        return await end('limit', `${name}: the limit of ${st.limits.maxRounds} review rounds was reached. ${rev.id} has ${c.approvals.length} of ${POLICY.seats} votes and is not approved. ${POLICY.needed} are needed, with no proven defect open.`, n ? 'Settle what is under Decisions, then continue. Or accept it as it stands.' : 'Continue to give the agents more rounds, or accept it as it stands.');
       }
       const stuck = todo.filter((i) => serious(i) && (i.failed ?? 0) >= 2);
-      for (const i of stuck) escalate(p, i, rev.id, `${i.failed} attempts have not satisfied the agents that raised it.`);
-      if (stuck.length || openQuestions(p, A.key).length) { await p.save('agents'); return await askUser(); }
-      if (!todo.length) return await end('waiting', `${name}: ${[...firm].map(agentName).join(', ') || 'one agent'} did not approve ${rev.id}, but named nothing that can be corrected.`, 'Read that review, change the item yourself, or accept it as it stands.');
-      await mend(ctx, A, tasksFor(A, p, todo), rev.id, guard, () => { r.rounds++; });
+      // Only a proven defect goes to the user. A preference that has been answered twice is put on record and holds nobody up.
+      const proof = stuck.filter(blocking);
+      for (const i of proof) escalate(p, i, rev.id, `${i.failed} attempts have not satisfied the agents that raised it.`);
+      const rest = todo.filter((i) => !(serious(i) && (i.failed ?? 0) >= 2));
+      if (!proof.length && stuck.length) for (const i of stuck) settle(i, 'reserved', 'app', rev.id, `Answered ${i.failed} times without satisfying the agent that raised it. It rests on a preference, or on nothing the app could find, so it is recorded and does not hold up the vote.`);
+      if (proof.length || openQuestions(p, A.key).length) { await p.save('agents'); return await askUser(); }
+      if (!rest.length) { const c = councilOf(p, A); return await end('limit', `${name}: ${rev.id} has ${c.approvals.length} of ${POLICY.seats} votes, and ${POLICY.needed} are needed. ${[...firm].map(agentName).join(', ') || 'One agent'} did not approve it, but named nothing more that can be corrected.`, 'Read those reviews, change the item yourself, or accept it as it stands.'); }
+      await mend(ctx, A, tasksFor(A, p, rest), rev.id, guard, () => { r.rounds++; });
     }
   } catch (e) {
     if (!(e instanceof RunLimit)) throw e;
@@ -492,7 +522,8 @@ export async function reviewOne(ctx: Ctx, A: Adapter, agent: AgentKey): Promise<
   const rev = openRev(p, A, 'One agent was asked to review it');
   ctx.progress.step(ARTIFACT_LABEL[A.key], agentName(agent), 0, 1);
   await fillGaps(ctx, (await reviewOnce(ctx, A, agent, rev, true)).map((gap) => ({ gap, by: agent })));
-  if (councilOf(p, A).approved) { A.approved(p, rev); await p.save('agents', ...A.parts); }
+  const c = councilOf(p, A);
+  if (c.approved) { A.approved(p, rev, votesOf(c)); reserveRest(p, A.key, rev.id, c); await p.save('agents', ...A.parts); }
 }
 
 /** The user wants a point looked at again. It goes to the agent that answers for it as the user's instruction. */

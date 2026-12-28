@@ -2,16 +2,16 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
-  AgentKey, AgentLimits, AppSettings, ArtifactKey, Basis, BibleEntry, Brief, CharacterDesign, DesignDetail, Job, Outfit, SceneLook, Skill, Technique, TechniqueKey, JobKind, LibraryItem, Paragraph, PlanItem, ProjectSnapshot, ReviewKind, ScriptElement,
+  AgentKey, AgentLimits, AppSettings, ArtifactKey, OverridePurpose, Basis, BibleEntry, Brief, CharacterDesign, DesignDetail, Job, Outfit, SceneLook, Skill, Technique, TechniqueKey, JobKind, LibraryItem, Paragraph, PlanItem, ProjectSnapshot, ReviewKind, ScriptElement,
 } from '../shared/types';
 import { ARTIFACT_LABEL, BIBLE_SECTIONS, BRIEF_FIELDS, FEATURES, REVIEWS, TECHNIQUES } from '../shared/labels';
 import { keep as keepStep } from './checkpoints';
-import { settle } from './agents/ledger';
+import { settle, TAKEN } from './agents/ledger';
 import { readPartial, uncertain } from './requests';
 import { ADAPTERS } from './agents/artifacts';
 import { reviewByOne, reviseByAgent, runPanel } from './agents/consensus';
 import { councilOf, presentOf, reconsider, reviewOne, runCouncil } from './agents/council';
-import { consensus } from './agents/state';
+import { ACCEPTED, consensus } from './agents/state';
 import { studyBook } from './agents/study';
 import type { Ctx } from './ai/ask';
 import { redo } from './ai/ask';
@@ -333,24 +333,30 @@ export class App {
     return A;
   }
   /** The user takes something as it stands, without the agents' agreement. It is recorded as theirs, never as the agents'. */
-  async accept(id: string, k: ArtifactKey, note = '') {
+  async accept(id: string, k: ArtifactKey, note = '', purpose: OverridePurpose = 'final') {
+    if (!['final', 'inspect'].includes(purpose)) throw new UserError('Say whether this is your decision, or only to look at the later stages.');
     const p = this.edit(id);
     const A = this.artifact(k);
     if (!A.exists(p)) throw new UserError(`There is no ${ARTIFACT_LABEL[k].toLowerCase()} yet.`);
     if (councilOf(p, A).approved) return;
     const held = A.blocked?.(p) ?? [];
     if (held.length) throw new UserError(held[0]);
-    const settled = { at: now(), by: 'user' as const, ...(note.trim() ? { note: note.trim() } : {}) };
+    const settled = { at: now(), by: 'user' as const, purpose, ...(note.trim() ? { note: note.trim() } : {}) };
     if (k === 'plan') {
       if (p.drafts.length) await p.backup('before plan approval', this.settings.backupsToKeep);
-      await approvePlan(p);
+      await approvePlan(p, purpose);
     } else if (k === 'reading') p.records.settled = settled;
-    else if (k === 'bible') Object.assign(p.bible!, { confirmedAt: settled.at, confirmedBy: 'user', team: undefined });
+    else if (k === 'bible') Object.assign(p.bible!, { confirmedAt: settled.at, confirmedBy: 'user', team: undefined, votes: undefined, purpose });
     else if (k === 'design') p.design!.settled = settled;
     else p.guide!.settled = { ...settled, screenplay: consensus(p).revision! };
+    if (purpose === 'inspect') {
+      // Nothing is decided by looking further: every question and objection stays open, and the agents still review it.
+      await p.save('records', 'bible', 'design', 'guide');
+      return;
+    }
     // What still stood in the way is answered by the user's own word, and stays on record.
-    for (const q of p.agents.questions.filter((x) => x.stage === k && !x.answer)) q.answer = { at: now(), text: 'You accepted it as it stands.', note: note.trim() };
-    this.settleIssues(p, p.agents.issues.filter((i) => i.artifact === k && unsettled(i)).map((i) => i.id), `You accepted the ${ARTIFACT_LABEL[k].toLowerCase()} as it stands.${note.trim() ? ` ${note.trim()}` : ''}`);
+    for (const q of p.agents.questions.filter((x) => x.stage === k && !x.answer)) q.answer = { at: now(), text: ACCEPTED, note: note.trim() };
+    this.settleIssues(p, p.agents.issues.filter((i) => i.artifact === k && unsettled(i)).map((i) => i.id), `${TAKEN}${ARTIFACT_LABEL[k].toLowerCase()} as it stands.${note.trim() ? ` ${note.trim()}` : ''}`);
     await p.save('records', 'bible', 'design', 'guide', 'agents');
   }
   /** Has one point weighed again. The agents carry it out as the user's instruction the next time they work. */
@@ -398,6 +404,7 @@ export class App {
       const x = this.item(p, i);
       x.decision = decision;
       if (decision === 'pending') { delete x.decidedBy; delete x.byUser; } else x.decidedBy = 'user';
+      delete x.viaOverride;
       if (decision === 'rejected') { delete x.locked; delete x.byUser; if (note.trim()) x.note = note.trim(); }
       x.history = [...(x.history ?? []), { at: now(), by: 'user', note: { approved: 'Approved by you.', rejected: `Turned down by you.${note.trim() ? ` ${note.trim()}` : ''}`, pending: 'Left to the agents again.' }[decision] }];
     }

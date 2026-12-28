@@ -1,5 +1,7 @@
 import type { AgentKey, AgentLimits, AgentQuestion, AgentReview, AgentState, Consensus, SceneContinuity, ScreenplayRevision } from '../../shared/types';
-import { AGENTS, agentShort, serious, unsettled } from '../../shared/agents';
+import { AGENTS, agentShort } from '../../shared/agents';
+import { approvalLabel, blocking, tally } from '../../shared/approval';
+import { COUNCIL_LABEL } from '../../shared/labels';
 import { block } from '../ai/prompts';
 import { sourceFor } from '../pipeline/draft';
 import { itemHash, planHash } from '../pipeline/plan';
@@ -118,30 +120,29 @@ export function consensus(p: Project): Consensus {
     const d = last ? changesSince(p, last) : null;
     if (d) {
       why.push(`Since ${last} was reviewed, ${d.why.join(' ')}`);
-      why.push(d.kept.length ? `The six approvals no longer cover ${d.scenes.join(', ')}. What the agents found about ${d.kept.join(', ')} is kept and is not paid for again.` : 'All six agents have to review it again.');
-      return { revision: null, approved: false, approvals: [], reviewed: [], why, affected: d.scenes, kept: d.kept };
+      why.push(d.kept.length ? `The votes no longer cover ${d.scenes.join(', ')}. What the agents found about ${d.kept.join(', ')} is kept and is not paid for again.` : 'All six agents have to review it again.');
+      return { revision: null, approved: false, approvals: [], against: [], reviewed: [], why, label: COUNCIL_LABEL.changed, affected: d.scenes, kept: d.kept };
     }
     if (last) why.push('The screenplay, or something it was judged against, changed after the last review. All six agents have to review it again.');
     else why.push('The agents have not reviewed the screenplay.');
-    return { revision: null, approved: false, approvals: [], reviewed: [], why };
+    return { revision: null, approved: false, approvals: [], against: [], reviewed: [], why, label: last ? COUNCIL_LABEL.changed : COUNCIL_LABEL.waiting };
   }
-  const reviews = AGENTS.map((a) => ({ a, r: reviewOf(p, a.key, rev.id) }));
-  const missing = reviews.filter((x) => !x.r).map((x) => x.a.short);
-  if (missing.length) why.push(`${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} not reviewed ${rev.id}.`);
-  const against = reviews.filter((x) => x.r && x.r.decision !== 'approved').map((x) => x.a.short);
-  if (against.length) why.push(`${against.join(', ')} ${against.length === 1 ? 'does' : 'do'} not approve ${rev.id}.`);
-  const open = p.agents.issues.filter((i) => !i.artifact && serious(i) && unsettled(i));
-  if (open.length) why.push(`${open.length === 1 ? '1 critical or major issue is' : `${open.length} critical or major issues are`} not settled.`);
+  const t = tally(AGENTS.map((a) => { const r = reviewOf(p, a.key, rev.id); return { agent: a.key, decision: r?.decision, policy: r?.policy }; }), rev.id);
+  why.push(...t.why);
+  const open = p.agents.issues.filter((i) => !i.artifact && blocking(i));
+  if (open.length) why.push(`${open.length === 1 ? '1 proven critical or major defect is' : `${open.length} proven critical or major defects are`} not settled. No majority can pass over ${open.length === 1 ? 'it' : 'them'}.`);
   const ask = openQuestions(p, 'review').length + waitingProposals(p).length;
   if (ask) why.push(`${ask === 1 ? '1 decision is' : `${ask} decisions are`} waiting for you.`);
-  return {
-    revision: rev.id, approved: !why.length, why,
-    approvals: reviews.filter((x) => x.r?.decision === 'approved').map((x) => x.a.key),
-    reviewed: reviews.filter((x) => x.r).map((x) => x.a.key),
-  };
+  const approved = t.carried && !why.length;
+  const run = p.agents.runs.filter((x) => !x.artifact).at(-1);
+  const busy = run?.status === 'running' && p.job && ['running', 'pausing'].includes(p.job.status);
+  const label = approved ? approvalLabel(t.affirmative.length) : busy ? (/^Correcting/.test(p.job!.operation) ? COUNCIL_LABEL.revising : COUNCIL_LABEL.reviewing) : ask ? COUNCIL_LABEL.user : run?.status === 'limit' ? COUNCIL_LABEL.limit : COUNCIL_LABEL.waiting;
+  return { revision: rev.id, approved, why, label, approvals: t.affirmative, against: t.against, reviewed: AGENTS.map((a) => a.key).filter((k) => !t.missing.includes(k)) };
 }
 
-export const decisionsText = (p: Project) => block('decisions_by_the_user', p.agents.questions.filter((q) => q.answer).map((q) => `${q.id}${q.scenes.length || q.entries?.length ? ` (${[...q.scenes, ...(q.entries ?? [])].join(', ')})` : ''} ${q.question} DECIDED: ${q.answer!.text}${q.answer!.note ? ` Note: ${q.answer!.note}` : ''}`).join('\n'));
+/** Recorded on open questions when the user takes something as it stands. It answers nothing in particular, so it is not passed on as a decision. */
+export const ACCEPTED = 'You accepted it as it stands.';
+export const decisionsText = (p: Project) => block('decisions_by_the_user', p.agents.questions.filter((q) => q.answer && q.answer.text !== ACCEPTED).map((q) => `${q.id}${q.scenes.length || q.entries?.length ? ` (${[...q.scenes, ...(q.entries ?? [])].join(', ')})` : ''} ${q.question} DECIDED: ${q.answer!.text}${q.answer!.note ? ` Note: ${q.answer!.note}` : ''}`).join('\n'));
 
 /** What the six found before planning, for the bible and the plan to be built from. */
 export function studiesText(p: Project, withProposals: boolean): string {

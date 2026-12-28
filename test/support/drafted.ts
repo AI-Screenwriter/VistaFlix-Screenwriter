@@ -41,7 +41,7 @@ export async function drafted(r: Responder, opts: { only?: string; remote?: bool
   return { app, id, s, dir, scene: pl.scenes[0].id, other: pl.scenes[1]?.id };
 }
 export const issue = (scene: string, over: Record<string, unknown> = {}) => ({
-  area: 'dialogue', severity: 'major', title: 'The line explains itself', scenes: [scene], quotes: [{ scene, quote: 'THE NARRATOR, 40, sits by a window' }], source: [], problem: 'UNIQUE-OBJECTION', effect: 'The audience stops listening.', correction: 'Cut it.', affected: [], needs_later_source: false, same_as: '', ground: 'none', what_changed: '', ...over,
+  area: 'dialogue', severity: 'major', requirement: 'character-knowledge', title: 'The line explains itself', scenes: [scene], quotes: [{ scene, quote: 'THE NARRATOR, 40, sits by a window' }], source: [], problem: 'UNIQUE-OBJECTION', effect: 'The audience stops listening.', correction: 'Cut it.', affected: [], needs_later_source: false, same_as: '', ground: 'none', what_changed: '', ...over,
 });
 /** The named agent objects the first time it reads the script and is satisfied once its issue is dealt with. */
 export const objects = (who: AgentKey, make: (s: Seen) => object, first: { done: boolean } = { done: false }): Responder => (r) => {
@@ -66,12 +66,16 @@ export async function fresh(r: Responder, only = 'Chapter 1', runtime = 6) {
   return { app, id, s, dir };
 }
 /** An objection an agent raises while the six review something other than the screenplay. */
-export const complaint = (items: string[], over: Record<string, unknown> = {}) => ({ area: 'fidelity', severity: 'major', title: 'This is not right yet', items, source: [], problem: 'COUNCIL-OBJECTION', effect: 'The film would go wrong.', correction: 'Put it right.', same_as: '', ground: 'none', what_changed: '', ...over });
+export const complaint = (items: string[], over: Record<string, unknown> = {}) => ({ area: 'fidelity', severity: 'major', title: 'This is not right yet', items, requirement: 'source-fidelity', quotes: [], source: [], problem: 'COUNCIL-OBJECTION', effect: 'The film would go wrong.', correction: 'Put it right.', same_as: '', ground: 'none', what_changed: '', ...over });
+/** Words of the item as the agent sees them, so that an objection can show what it means. */
+export const itemWords = (s: Seen, id: string) => ({ item: id, quote: (s.text.match(new RegExp(`^${id}[ :].*$`, 'm'))?.[0] ?? '').split(/\s+/).slice(0, 8).join(' ') });
+/** The same objection with the evidence that the app asks for. */
+export const shown = (s: Seen, x: { items: string[]; quotes: unknown[]; source: unknown[] }) => ({ ...x, quotes: x.quotes.length || x.source.length ? x.quotes : x.items.slice(0, 1).map((i) => itemWords(s, i)) });
 /** One agent objects to one artifact the first time it reads it. */
 export const objectsTo = (key: ArtifactKey, who: AgentKey, make: (s: Seen) => object, then: Responder = mechanical): Responder => {
   let done = false;
   return (r, n) => {
-    if (kindOf(r) === 'council' && councilOn(r).key === key && roleOf(r) === who && !done) { done = true; return { ...councilApproval(r), decision: 'revision', issues: [make(r)] }; }
+    if (kindOf(r) === 'council' && councilOn(r).key === key && roleOf(r) === who && !done) { done = true; return { ...councilApproval(r), decision: 'revision', issues: [shown(r, make(r) as never)] }; }
     return then(r, n);
   };
 };

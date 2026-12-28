@@ -93,6 +93,29 @@ function bringUp(p: Project) {
   }
   p.agents.questions = p.agents.questions.filter((x) => x.stage !== 'study' || x.answer);
   if (p.brief?.confirmedAt && !p.brief.locked) p.brief.locked = BRIEF_FIELDS.map((f) => f.key).filter((k) => k !== 'look');
+  reopenOverrides(p);
+}
+
+/**
+ * Until 1.5 the app did not ask why something was accepted as it stands: as a decision, or only to look at the
+ * later stages. Such an acceptance stays on record as the user's, and stops standing in for the reviews that never
+ * took place. What it swept along, items nobody decided one by one and objections nobody answered, is open again.
+ */
+function reopenOverrides(p: Project) {
+  const plan = p.plan?.approved;
+  const old: Partial<Record<ArtifactKey, boolean>> = {
+    reading: p.records.settled?.by === 'user' && !p.records.settled.purpose, bible: p.bible?.confirmedBy === 'user' && !!p.bible.confirmedAt && !p.bible.purpose, plan: !!plan && plan.by !== 'agents' && !plan.purpose,
+    design: p.design?.settled?.by === 'user' && !p.design.settled.purpose, guide: p.guide?.settled?.by === 'user' && !p.guide.settled.purpose,
+  };
+  if (old.plan) for (const x of [...p.plan!.scenes, ...p.plan!.omissions, ...(p.approvedPlan ? [...p.approvedPlan.scenes, ...p.approvedPlan.omissions] : [])]) {
+    // A line of its own in the history, a note or an edit shows that the user meant this very item.
+    if (x.decision === 'approved' && x.decidedBy !== 'agents' && !x.byUser && !x.locked && !x.note.trim() && !x.history?.some((h) => h.by === 'user')) x.viaOverride = true;
+  }
+  for (const i of p.agents.issues) if (i.artifact && old[i.artifact] && i.status === 'set-aside' && i.resolution?.by === 'user' && /^You accepted the .* as it stands\./.test(i.resolution.text) && !i.resolution.text.replace(/^You accepted the .* as it stands\./, '').trim()) {
+    i.status = 'open';
+    delete i.resolution;
+    i.history.push({ at: now(), by: 'app', revision: i.revision, kind: 'reopened', text: 'It was set aside only because the whole was accepted before the agents had finished. They look at it again.' });
+  }
 }
 
 export class Project implements Parts {
