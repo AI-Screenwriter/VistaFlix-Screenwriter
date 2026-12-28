@@ -60,7 +60,7 @@ describe('a forced interruption', () => {
     await next.app.settle(id);
     x = next.app.snapshot(id);
     expect(x.job!.status).toBe('done');
-    expect(s.seen.slice(n).filter((r) => kindOf(r) === 'study').map(roleOf)).toEqual(['dialogue', 'tone']);
+    expect(s.seen.slice(n).filter((r) => kindOf(r) === 'study').map(roleOf)).toEqual(['dialogue', 'tone', 'design']);
     expect(x.recovery.open).toEqual([]);
     expect(x.recovery.steps.filter((y) => y.stage === 'study').every((y) => y.state === 'done')).toBe(true);
   });
@@ -134,7 +134,7 @@ describe('a forced interruption', () => {
   it('tries again by itself only when the service clearly did no work', async () => {
     let n = 0;
     const { app, id, s } = await drafted((r) => (kindOf(r) === 'study' && roleOf(r) === 'story' && ++n <= 2 ? new Fail(429, 'slow down', true) : mechanical(r)), { remote: true, upTo: 'study' });
-    expect(asked(s.seen, 'study').length).toBe(7);
+    expect(asked(s.seen, 'study').length).toBe(KEYS.length + 2);
     expect(app.snapshot(id).recovery.open).toEqual([]);
     expect(app.project(id).usage.some((u) => u.estimated)).toBe(false);
   });
@@ -148,7 +148,7 @@ describe('a forced interruption', () => {
     down = false;
     await app.resumeJob(id);
     await app.settle(id);
-    expect(asked(s.seen, 'study').map(roleOf)).toEqual(['story', 'cinema', 'cinema', 'structure', 'dialogue', 'tone']);
+    expect(asked(s.seen, 'study').map(roleOf)).toEqual(['story', 'cinema', 'cinema', 'structure', 'dialogue', 'tone', 'design']);
   });
 });
 
@@ -158,7 +158,7 @@ describe('reusing results and rerunning only what a change affects', () => {
     await run(app, id, 'agents');
     const n = s.seen.length;
     const x = app.snapshot(id);
-    expect(x.recovery.steps.filter((y) => !y.id.startsWith('check:')).every((y) => y.state === 'done')).toBe(true);
+    expect(x.recovery.steps.filter((y) => !/^(check|council-|design|techniques|guide)/.test(y.id)).every((y) => y.state === 'done')).toBe(true);
     for (const k of ['read', 'study', 'draft', 'agents'] as const) await run(app, id, k);
     expect(s.seen.length).toBe(n);
   });
@@ -186,7 +186,7 @@ describe('reusing results and rerunning only what a change affects', () => {
     expect(checked).toEqual(about);
   });
 
-  it('asks one chosen agent again and leaves the other four alone', async () => {
+  it('asks one chosen agent again and leaves the other five alone', async () => {
     const { app, id, s } = await drafted((r) => mechanical(r), { upTo: 'study' });
     const before = app.snapshot(id).agents;
     const n = s.seen.length;
@@ -210,18 +210,18 @@ describe('reusing results and rerunning only what a change affects', () => {
   });
 
   it('lets the user keep an outdated result', async () => {
-    const { app, id } = await drafted((r) => mechanical(r));
-    const e = app.snapshot(id).bible!.entries[0];
-    await app.decideInterpretation(id, app.snapshot(id).records.interpretations[0].id, { reading: 'Another reading.', basis: 'interpretation', note: 'mine' });
-    expect(step(app, id, 'bible')).toMatchObject({ state: 'outdated', keep: true });
-    await app.keepStep(id, 'bible');
-    expect(step(app, id, 'bible').state).toBe('done');
-    expect(app.snapshot(id).bible!.entries[0].id).toBe(e.id);
+    const { app, id } = await drafted((r) => mechanical(r), { upTo: 'study' });
+    const was = app.chapter(id, app.snapshot(id).book!.chapters[0].id)[2];
+    await app.editParagraph(id, was.id, `${was.text} She never went back.`);
+    expect(step(app, id, 'study:story')).toMatchObject({ state: 'outdated', keep: true });
+    await app.keepStep(id, 'study:story');
+    expect(step(app, id, 'study:story').state).toBe('done');
+    expect(step(app, id, 'study:cinema').state).toBe('outdated');
   });
 });
 
 describe('approvals belong to a revision', () => {
-  it('has the five judge again only what a change touches, and keeps the rest of their judgment', async () => {
+  it('has the six judge again only what a change touches, and keeps the rest of their judgment', async () => {
     const { app, id, s, other } = await drafted((r) => mechanical(r));
     await run(app, id, 'agents');
     const d = app.snapshot(id).drafts.find((y) => y.sceneId === other)!;
@@ -229,11 +229,11 @@ describe('approvals belong to a revision', () => {
     let x = app.snapshot(id);
     expect(x.consensus).toMatchObject({ approved: false, revision: null, approvals: [], affected: [other] });
     expect(x.consensus.kept!.length).toBe(x.approvedPlan!.scenes.length - 1);
-    expect(x.recovery.steps.filter((y) => y.id.startsWith('review:')).map((y) => y.state)).toEqual(Array(5).fill('outdated'));
+    expect(x.recovery.steps.filter((y) => y.id.startsWith('review:')).map((y) => y.state)).toEqual(KEYS.map(() => 'outdated'));
     const n = s.seen.length;
     x = await run(app, id, 'agents');
     const again = s.seen.slice(n).filter((r) => kindOf(r) === 'agentReview');
-    expect(again.length).toBe(5);
+    expect(again.length).toBe(KEYS.length);
     for (const r of again) {
       expect(r.text).toContain(`Judge these scenes now: ${other}.`);
       for (const sc of x.approvedPlan!.scenes) expect(r.text).toContain(`[${sc.id}]\n`); // the whole script is still read
@@ -280,7 +280,7 @@ describe('the shared ledger', () => {
     expect(x.agents.issues[0]).toMatchObject({ agent: 'story', also: ['tone'], status: 'resolved', failed: 1 });
     expect(x.agents.issues[0].history.map((h) => h.kind)).toEqual(['raised', 'linked', 'proposal', 'solved', 'stands', 'proposal', 'solved', 'solved']);
     // Neither was told of the other while they read V001.
-    for (const r of asked(s.seen, 'agentReview').slice(0, 5)) expect(r.text).not.toContain('UNIQUE-OBJECTION');
+    for (const r of asked(s.seen, 'agentReview').slice(0, KEYS.length)) expect(r.text).not.toContain('UNIQUE-OBJECTION');
     expect(asked(s.seen, 'fix').length).toBe(2);
     expect(x.consensus).toMatchObject({ approved: true, revision: 'V003' });
   });
@@ -355,7 +355,7 @@ describe('the shared ledger', () => {
 
   it('stops trying after two failed corrections and asks, without calling it agreement', async () => {
     const { app, id, s } = await drafted(reviewing((r) => (roleOf(r) !== 'story' ? null : revisionIn(r) === 'V001' ? { ...approval(r), decision: 'revision', issues: [issue(firstScene(r))] } : { ...approval(r), decision: 'revision', earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Not solved.' })) })));
-    await app.setAgentLimits(id, { maxRounds: 8, spend: 0, requests: 0, revisions: 'automatic' });
+    await app.setAgentLimits(id, { maxRounds: 8, spend: 0, requests: 0, revisions: 'automatic', minutes: 0, research: 8 });
     const x = await run(app, id, 'agents');
     expect(asked(s.seen, 'fix').length).toBe(2);
     expect(x.agents.runs.at(-1)!.status).toBe('waiting');

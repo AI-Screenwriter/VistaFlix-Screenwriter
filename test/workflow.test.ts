@@ -1,7 +1,8 @@
-import { writeFileSync } from 'node:fs';
+import { cpSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { kindOf, mechanical } from './support/answers';
+import { mechanical } from './support/answers';
+import { REPORT_TITLE } from '../src/engine/exports/reports';
 import { txt } from './support/books';
 import { asked, close, closeAll } from './support/drafted';
 import { fakeService, type Responder } from './support/fakeService';
@@ -35,5 +36,9 @@ test('one start takes the book to an approved screenplay and guide without anoth
   await run(app, id, 'prepare');
   expect(s.seen.length).toBe(n);
   expect(asked(s.seen, 'council').length).toBeGreaterThanOrEqual(30);
-  void kindOf;
+  await run(app, id, 'export', { script: ['pdf', 'docx', 'fountain', 'fdx'], reports: Object.keys(REPORT_TITLE), guide: ['pdf', 'docx'], sourceMap: true, sceneNumbers: true, writer: '', contact: '' });
+  const out = (await app.lastExport(id))!;
+  expect(out.guide).toEqual({ id: 'GR001', screenplay: 'V001', approved: true, scenes: null });
+  expect(out.files.map((f) => f.name)).toContain('Harbor V001 - Editor Guide GR001.pdf');
+  if (process.env.KEEP) cpSync(out.folder, process.env.KEEP, { recursive: true });
 });

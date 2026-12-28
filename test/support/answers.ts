@@ -114,7 +114,7 @@ export function mechanical(s: Seen): unknown {
       const minutes = Number(s.text.match(/Aim for about ([\d.]+)/)![1]);
       const pid = s.text.match(/\[(c\d+\.p\d+)\]/)?.[1];
       const elements = [{ type: 'scene_heading', text: `INT. ROOM ${id} - DAY` }, { type: 'action', text: 'THE NARRATOR, 40, sits by a window & listens.' }];
-      for (let i = 0; i < minutes * 3; i++) elements.push({ type: 'action', text: `Beat ${i + 1} of ${id}. The light moves across the floor, slow as water. Something shifts outside and is gone before it can be named or seen at all.` }, { type: 'character', text: 'NARRATOR' }, { type: 'dialogue', text: `I remember it <differently>, "${id}" — or I say I do.` });
+      for (let i = 0; i < minutes * 6; i++) elements.push({ type: 'action', text: `Beat ${i + 1} of ${id}. The light moves across the floor, slow as water. Something shifts outside and is gone before it can be named or seen at all.` }, { type: 'character', text: 'NARRATOR' }, { type: 'dialogue', text: `I remember it <differently>, "${id}" — or I say I do.` });
       return { elements, source_use: pid ? [{ pid, how: 'basis' }] : [], departures: [], continuity: { time_elapsed: 'a day', changes: [{ subject: 'Narrator', change: `seated in ${id}` }], knowledge: [{ who: 'Narrator', knows: `fact of ${id}` }], planted: [], paid_off: [] }, companion: { shots: ['Wide'], video_prompts: ['A room'], sound: ['Wind'], props: ['Chair'], production: ['Room set'] } };
     }
     case 'study': {

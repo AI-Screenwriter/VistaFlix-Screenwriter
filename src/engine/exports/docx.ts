@@ -1,5 +1,5 @@
 import {
-  AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, Packer, PageBreak, PageNumber, Paragraph, Table, TableCell, TableRow, TextRun, WidthType,
+  AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, Packer, PageBreak, PageNumber, Paragraph, ShadingType, Tab, TabStopType, Table, TableCell, TableRow, TextRun, WidthType,
 } from 'docx';
 import type { ElementType } from '../../shared/types';
 import { displayText, type ScriptScene } from '../screenplay/script';
@@ -61,6 +61,16 @@ export async function reportDocx(title: string, subtitle: string, blocks: Block[
       case 'h2': return [new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 240, after: 80 }, children: [new TextRun(b.text)] })];
       case 'p': return [new Paragraph({ spacing: { after: 100 }, children: [...(b.label ? [new TextRun({ text: `${b.label}: `, bold: true })] : []), new TextRun({ text: b.text, italics: b.quiet, ...(b.quiet ? { color: '5B6169' } : {}) })] })];
       case 'li': return [new Paragraph({ bullet: { level: 0 }, spacing: { after: 40 }, children: [new TextRun(b.text)] })];
+      case 'label': return [new Paragraph({ keepNext: true, spacing: { before: 200, after: 60 }, border: { top: line }, children: [new TextRun({ text: b.text.toUpperCase(), bold: true, size: 18, color: '5B6169' })] })];
+      case 'step': return [new Paragraph({ spacing: { before: 60, after: 60 }, indent: { left: 1300, hanging: 1300 }, tabStops: [{ type: TabStopType.LEFT, position: 1300 }], children: [new TextRun({ text: b.tag, bold: true, size: 18, color: '5B6169' }), new TextRun({ children: [new Tab()] }), new TextRun(b.text)] })];
+      case 'line': {
+        const shade = { type: ShadingType.CLEAR, fill: 'F3F4F6' };
+        return [
+          new Paragraph({ keepNext: true, spacing: { before: 100, after: 0 }, shading: shade, indent: { left: 1300, hanging: 1300 }, tabStops: [{ type: TabStopType.LEFT, position: 1300 }], children: [new TextRun({ text: 'DIALOGUE', bold: true, size: 18, color: '5B6169' }), new TextRun({ children: [new Tab()] }), new TextRun({ text: b.speaker, bold: true }), ...(b.heard ? [new TextRun({ text: ` (${b.heard})`, italics: true, color: '5B6169' })] : [])] }),
+          new Paragraph({ keepNext: true, spacing: { after: 0 }, shading: shade, indent: { left: 1300 }, children: [new TextRun({ text: b.text, size: 22 })] }),
+          new Paragraph({ spacing: { before: 40, after: 120 }, indent: { left: 1300, hanging: 1300 }, tabStops: [{ type: TabStopType.LEFT, position: 1300 }], children: [new TextRun({ text: 'DELIVERY', bold: true, size: 18, color: '5B6169' }), new TextRun({ children: [new Tab()] }), new TextRun({ text: b.delivery || 'None required', ...(b.delivery ? {} : { color: '5B6169' }) })] }),
+        ];
+      }
       case 'break': return [new Paragraph({ children: [new PageBreak()] })];
       case 'table': {
         const total = 9360;

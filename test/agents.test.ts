@@ -13,8 +13,8 @@ import { readFileSync } from 'node:fs';
 
 afterEach(closeAll);
 
-describe('the five agents before planning', () => {
-  it('asks all five separately, and shows none of them another\'s view until all five have answered', async () => {
+describe('the six agents before planning', () => {
+  it('asks all six separately, and shows none of them another\'s view until all six have answered', async () => {
     const { app, id, s } = await drafted((r) => mechanical(r));
     const studies = asked(s.seen, 'study');
     expect(studies.map(roleOf)).toEqual(KEYS);
@@ -28,7 +28,7 @@ describe('the five agents before planning', () => {
     const a = app.snapshot(id).agents;
     expect(a.studies.map((x) => x.agent)).toEqual(KEYS);
     expect(a.studies.every((x) => x.findings.every((f) => f.refs.every((r) => r.verified)))).toBe(true);
-    // The bible and the plan are built from all five.
+    // The bible and the plan are built from all six.
     for (const kind of ['bible', 'structure']) for (const k of KEYS) expect(asked(s.seen, kind)[0].text).toContain(`Finding by ${k}`);
   });
 
@@ -39,12 +39,12 @@ describe('the five agents before planning', () => {
       if (kindOf(r) === 'study' && roleOf(r) === 'tone' && bad) { bad = false; a.findings[0].refs[0].quote = 'words that nobody wrote'; }
       return a;
     });
-    expect(asked(s.seen, 'study').length).toBe(6);
+    expect(asked(s.seen, 'study').length).toBe(KEYS.length + 1);
     expect(s.seen.some((x) => /"words that nobody wrote" are not in/.test(x.text))).toBe(true);
     expect(app.snapshot(id).agents.studies.at(-1)!.findings[0].refs[0].verified).toBe(true);
   });
 
-  it('takes a dispute about a fact to the passages, and a difference of judgment to the user before any plan', async () => {
+  it('takes a dispute about a fact to the passages, and a difference of judgment back to its maker before any plan', async () => {
     const s = await fakeService((r) => {
       const a = mechanical(r) as any;
       if (kindOf(r) === 'challenge') {
@@ -66,29 +66,33 @@ describe('the five agents before planning', () => {
     await run(app, id, 'ingest', { file: f });
     await app.consent(id);
     await run(app, id, 'read');
-    await expect(run(app, id, 'bible')).rejects.toThrow(/five agents have not studied/);
+    await app.accept(id, 'reading');
+    await expect(run(app, id, 'bible')).rejects.toThrow(/six agents have not all studied/);
     const st = (await run(app, id, 'study')).agents;
     expect(st.proposals.find((x) => x.agent === 'cinema')!.status).toBe('withdrawn');
     const check = asked(s.seen, 'ruling')[0];
     expect(roleOf(check)).toBe('cinema');
     expect(check.text).toMatch(/The original passages:\n<book_text>\n\[c\d+/);
-    // Four agents were content. One objection is still enough.
-    const [q] = st.questions;
-    expect(q.raisedBy).toEqual(['story', 'tone']);
-    expect(q.options.map((o) => o.label)).toEqual(['Keep it.', 'Hold it back.']);
+    // Five agents were content. One objection is still enough to have it answered, and nobody asks the user about routine judgment.
+    const answered = asked(s.seen, 'answer');
+    expect(answered.map(roleOf)).toEqual(['story']);
+    expect(answered[0].text).toContain('It gives away the ending.');
+    expect(st.questions).toEqual([]);
+    expect(st.proposals.find((x) => x.agent === 'story')).toMatchObject({ status: 'contested', outcome: 'Its maker keeps it: The film needs it.' });
     await run(app, id, 'bible');
-    await app.confirmBible(id);
+    await app.accept(id, 'bible');
     await run(app, id, 'brief');
-    await app.saveBrief(id, { ...app.snapshot(id).brief!, runtime: 12 });
-    await expect(run(app, id, 'plan')).rejects.toThrow(/only you can settle/);
-    await app.answerQuestion(id, q.id, 'Hold it back.', 'The end must surprise.');
+    await app.saveBrief(id, { ...app.snapshot(id).brief!, runtime: 12, locked: ['runtime'] });
     await run(app, id, 'plan');
-    expect(asked(s.seen, 'structure')[0].text).toContain('DECIDED: Hold it back. Note: The end must surprise.');
+    // The plan has to weigh both sides.
+    const plan = asked(s.seen, 'structure')[0].text;
+    expect(plan).toContain('It gives away the ending.');
+    expect(plan).toContain('Its maker keeps it: The film needs it.');
   });
 });
 
 describe('agreement on one exact revision', () => {
-  it('needs five separate reviews of the same revision, and counts them only for that text', async () => {
+  it('needs six separate reviews of the same revision, and counts them only for that text', async () => {
     const { app, id, s, scene } = await drafted((r) => mechanical(r));
     let x = await run(app, id, 'agents');
     const reviews = asked(s.seen, 'agentReview');
@@ -97,16 +101,16 @@ describe('agreement on one exact revision', () => {
     // The part of the request about the work is identical, so nobody was told something the others were not.
     expect(new Set(reviews.map((r) => r.text.split('Your role:')[0])).size).toBe(1);
     expect(x.consensus).toMatchObject({ approved: true, revision: 'V001', approvals: KEYS });
-    expect(x.agents.reviews.every((r) => r.areas.length === 10)).toBe(true);
+    expect(x.agents.reviews.every((r) => r.areas.length === 11)).toBe(true);
 
-    // One changed line withdraws all five approvals.
+    // One changed line withdraws all six approvals.
     const d = x.drafts.find((y) => y.sceneId === scene)!;
     await app.saveScene(id, scene, [...d.versions[0].elements, { type: 'action', text: 'A door closes.' }], 'test');
     x = app.snapshot(id);
     expect(x.consensus).toMatchObject({ approved: false, revision: null, approvals: [] });
     expect(x.status.stages.find((y) => y.key === 'agents')!.state).toBe('attention');
     x = await run(app, id, 'agents');
-    expect(asked(s.seen, 'agentReview').length).toBe(10);
+    expect(asked(s.seen, 'agentReview').length).toBe(2 * KEYS.length);
     expect(x.consensus).toMatchObject({ approved: true, revision: 'V002' });
 
     // So does a change to what the script was judged against.
@@ -114,15 +118,15 @@ describe('agreement on one exact revision', () => {
     expect(app.snapshot(id).consensus.approved).toBe(false);
   });
 
-  it('corrects what an agent objects to, and has all five read the new revision', async () => {
+  it('corrects what an agent objects to, and has all six read the new revision', async () => {
     const { app, id, s, scene } = await drafted(objects('dialogue', (r) => issue(firstScene(r))));
     const x = await run(app, id, 'agents');
     const reviews = asked(s.seen, 'agentReview');
     expect(reviews.map((r) => `${roleOf(r)} ${revisionIn(r)}`)).toEqual([...KEYS.map((k) => `${k} V001`), ...KEYS.map((k) => `${k} V002`)]);
-    // On the revision where it is raised nobody else hears of it. Afterwards it is in the ledger that all five read.
-    for (const r of reviews.slice(0, 5)) expect(r.text).not.toContain('UNIQUE-OBJECTION');
-    for (const r of reviews.slice(5)) expect(r.text.split('<review_ledger>')[1]).toContain('UNIQUE-OBJECTION');
-    expect(earlier(reviews[8])).toEqual(['A001']);
+    // On the revision where it is raised nobody else hears of it. Afterwards it is in the ledger that all six read.
+    for (const r of reviews.slice(0, KEYS.length)) expect(r.text).not.toContain('UNIQUE-OBJECTION');
+    for (const r of reviews.slice(KEYS.length)) expect(r.text.split('<review_ledger>')[1]).toContain('UNIQUE-OBJECTION');
+    expect(earlier(reviews[KEYS.length + 3])).toEqual(['A001']);
     expect(roleOf(asked(s.seen, 'fix')[0])).toBe('dialogue');
     expect(x.agents.issues[0]).toMatchObject({ status: 'resolved', agent: 'dialogue', scenes: [scene] });
     expect(x.agents.issues[0].evidence[0].verified).toBe(true);
@@ -135,7 +139,7 @@ describe('agreement on one exact revision', () => {
 
   it('does not count "approved" from an agent with a serious issue of its own open', async () => {
     const { app, id } = await drafted((r) => (kindOf(r) === 'agentReview' && roleOf(r) === 'story' ? { ...approval(r), earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Still there.' })), issues: earlier(r).length ? [] : [issue(firstScene(r))] } : mechanical(r)));
-    await app.setAgentLimits(id, { maxRounds: 2, spend: 0, requests: 0, revisions: 'automatic' });
+    await app.setAgentLimits(id, { maxRounds: 2, spend: 0, requests: 0, revisions: 'automatic', minutes: 0, research: 8 });
     const x = await run(app, id, 'agents');
     expect(x.consensus.approved).toBe(false);
     const r = x.agents.reviews.filter((y) => y.agent === 'story').at(-1)!;
@@ -157,14 +161,14 @@ describe('agreement on one exact revision', () => {
 
   it('stops at the budget of the run without agreement, and carries on when it is raised', async () => {
     const { app, id, s } = await drafted((r) => mechanical(r));
-    await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 3, revisions: 'automatic' });
+    await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 3, revisions: 'automatic', minutes: 0, research: 8 });
     let x = await run(app, id, 'agents');
     expect(asked(s.seen, 'agentReview').length).toBe(3);
     expect(x.agents.runs[0].status).toBe('limit');
     expect(x.consensus).toMatchObject({ approved: false, reviewed: KEYS.slice(0, 3) });
-    await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 60, revisions: 'automatic' });
+    await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 60, revisions: 'automatic', minutes: 0, research: 8 });
     x = await run(app, id, 'agents');
-    expect(asked(s.seen, 'agentReview').length).toBe(5);
+    expect(asked(s.seen, 'agentReview').length).toBe(KEYS.length);
     expect(x.consensus.approved).toBe(true);
   });
 
@@ -174,36 +178,39 @@ describe('agreement on one exact revision', () => {
     expect(x.consensus.reviewed).toEqual(['cinema']);
     await expect(run(app, id, 'agentReview', { agent: 'cinema' })).rejects.toThrow(/already reviewed V001/);
     await run(app, id, 'agents');
-    expect(asked(s.seen, 'agentReview').length).toBe(5);
+    expect(asked(s.seen, 'agentReview').length).toBe(KEYS.length);
   });
 });
 
 describe('disputes and decisions', () => {
-  const trade = (v: any, r: Seen) => ({ ...v, scenes: [], addressed: [], contested: [{ issues: [...r.text.split('<issues>')[1].matchAll(/^(A\d+) \[/gm)].map((m) => m[1]), kind: 'creative', decision: 'Keep the speech or keep the silence?', why: 'Each is worth something.', source: [], options: [{ label: 'Keep the speech', consequence: 'Clearer.' }, { label: 'Keep the silence', consequence: 'Stronger.' }], recommended: 1 }] });
+  const trade = (v: any, r: Seen) => ({ ...v, scenes: [], addressed: [], contested: [{ issues: [...r.text.split('<issues>')[1].matchAll(/^(A\d+) \[/gm)].map((m) => m[1]), kind: 'creative', why: 'The silence is worth more than the speech.', source: [] }] });
 
-  it('pauses for the user on a creative trade-off, then carries out the choice and reviews again', async () => {
-    const first = { done: false };
+  it('has the agent that objected weigh a reasoned answer itself, with no vote and no question for the user', async () => {
     let contest = true;
-    const { app, id, s } = await drafted((r) => {
-      if (kindOf(r) === 'fix' && contest) { contest = false; return trade(mechanical(r), r); }
-      return objects('dialogue', (q) => issue(firstScene(q)), first)(r, 0);
-    });
-    let x = await run(app, id, 'agents');
-    expect(x.agents.runs.at(-1)!.status).toBe('waiting');
-    expect(x.consensus.approved).toBe(false);
+    const base = objects('dialogue', (q) => issue(firstScene(q)));
+    const { app, id, s } = await drafted((r, k) => (kindOf(r) === 'fix' && contest ? ((contest = false), trade(mechanical(r), r)) : base(r, k)));
+    const x = await run(app, id, 'agents');
+    const reviews = asked(s.seen, 'agentReview');
+    // Only the one that objected reads this same text again, and it is shown the answer.
+    expect(reviews.map(roleOf)).toEqual([...KEYS, 'dialogue']);
+    expect(reviews.at(-1)!.text).toContain('The silence is worth more than the speech.');
+    expect(x.agents.questions).toEqual([]);
     expect(x.drafts.every((d) => d.versions.length === 1)).toBe(true);
-    const q = x.agents.questions.at(-1)!;
-    expect(q).toMatchObject({ recommended: 1, kind: 'creative', issues: ['A001'] });
-    // Running it again without an answer spends nothing.
-    const n = s.seen.length;
-    await run(app, id, 'agents');
-    expect(s.seen.length).toBe(n);
-    await app.answerQuestion(id, q.id, 'Keep the silence');
-    x = await run(app, id, 'agents');
-    const fix = asked(s.seen, 'fix').at(-1)!;
-    expect(fix.text).toContain('THE USER DECIDED: D001: Keep the silence');
-    for (const r of asked(s.seen, 'agentReview').slice(-5)) expect(r.text).toContain('DECIDED: Keep the silence');
-    expect(x.consensus.approved).toBe(true);
+    expect(x.agents.issues[0].status).toBe('resolved');
+    expect(x.consensus).toMatchObject({ approved: true, revision: 'V001' });
+  });
+
+  it('keeps a serious objection standing until its own agent is satisfied, and never calls the limit an agreement', async () => {
+    const { app, id } = await drafted((r) => {
+      if (kindOf(r) === 'fix') return trade(mechanical(r), r);
+      if (kindOf(r) === 'agentReview' && roleOf(r) === 'dialogue') return { ...approval(r), decision: 'revision', earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'The answer misses the point.' })), issues: earlier(r).length ? [] : [issue(firstScene(r))] };
+      return mechanical(r);
+    });
+    const x = await run(app, id, 'agents');
+    expect(x.consensus.approved).toBe(false);
+    expect(x.agents.runs.at(-1)!.status).not.toBe('approved');
+    expect(x.agents.issues[0].status).not.toBe('resolved');
+    expect(x.status.complete).toBe(false);
   });
 
   it('goes back to the passage when a correction would contradict the book', async () => {
@@ -214,7 +221,7 @@ describe('disputes and decisions', () => {
       if (kindOf(r) === 'fix' && contest) {
         contest = false;
         const f = r.text.match(/\[(c\d+\.p\d+)\] (.*)/)!;
-        return { ...v, scenes: [], addressed: [], contested: [{ issues: v.addressed, kind: 'fact', decision: 'Did it happen?', why: 'The book says it did.', source: [{ pid: f[1], quote: f[2].split(' ').slice(0, 4).join(' ') }], options: [], recommended: 0 }] };
+        return { ...v, scenes: [], addressed: [], contested: [{ issues: v.addressed, kind: 'fact', why: 'The book says it did.', source: [{ pid: f[1], quote: f[2].split(' ').slice(0, 4).join(' ') }] }] };
       }
       if (kindOf(r) === 'ruling') v.ruling = 'withdrawn';
       return v;
@@ -223,7 +230,7 @@ describe('disputes and decisions', () => {
     expect(roleOf(asked(s.seen, 'ruling')[0])).toBe('story');
     expect(x.agents.issues[0].status).toBe('withdrawn');
     expect(x.agents.issues[0].history.at(-1)!.text).toMatch(/Source check: withdrawn.*c\d+\.p\d+ "/);
-    // The other four had read this exact text, so only the agent that withdrew has to look again.
+    // The other five had read this exact text, so only the agent that withdrew has to look again.
     expect(asked(s.seen, 'agentReview').map(roleOf)).toEqual([...KEYS, 'story']);
     expect(x.consensus).toMatchObject({ approved: true, revision: 'V001' });
   });
@@ -231,7 +238,7 @@ describe('disputes and decisions', () => {
   it('never applies a change to something the user approved without asking', async () => {
     const { app, id, s, scene } = await drafted((() => {
       const base = objects('structure', (q) => issue(firstScene(q)));
-      return (r, n) => { const v = base(r, n) as any; if (kindOf(r) === 'fix') v.changes_approved = [{ what: 'He leaves earlier.', why: 'Pace.' }]; return v; };
+      return (r, n) => { const v = base(r, n) as any; if (kindOf(r) === 'fix') v.changes_approved = [{ what: 'He leaves earlier.', why: 'Pace.', whose: 'agents' }]; return v; };
     })());
     let x = await run(app, id, 'agents');
     expect(x.agents.runs.at(-1)!.status).toBe('waiting');
@@ -242,13 +249,13 @@ describe('disputes and decisions', () => {
     x = await run(app, id, 'agents');
     expect(x.drafts.find((d) => d.sceneId === scene)!.versions.length).toBe(1);
     expect(x.agents.issues[0].status).toBe('set-aside');
-    for (const r of asked(s.seen, 'agentReview').slice(-5)) expect(r.text).toContain('He has to stay.');
+    for (const r of asked(s.seen, 'agentReview').slice(-6)) expect(r.text).toContain('He has to stay.');
     expect(x.consensus.approved).toBe(true);
   });
 
-  it('applies an accepted proposal once, and asks for all five approvals again', async () => {
+  it('applies an accepted proposal once, and asks for all six approvals again', async () => {
     const { app, id, scene } = await drafted(objects('cinema', (q) => issue(firstScene(q))));
-    await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 0, revisions: 'ask' });
+    await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 0, revisions: 'ask', minutes: 0, research: 8 });
     let x = await run(app, id, 'agents');
     await app.acceptRevision(id, x.review.proposals[0].id);
     await expect(app.acceptRevision(id, x.review.proposals[0].id)).rejects.toThrow(/no longer open/);
@@ -292,7 +299,7 @@ describe('interruptions, part of a book, and export', () => {
     await again.app.resumeJob(id);
     await again.app.settle(id);
     x = again.app.snapshot(id);
-    expect(asked(d.s.seen, 'agentReview').length - at).toBe(3);
+    expect(asked(d.s.seen, 'agentReview').length - at).toBe(2 * KEYS.length - 7);
     expect(x.agents.runs.length).toBe(1);
     expect(x.drafts.reduce((m, y) => m + y.versions.length, 0)).toBe(x.drafts.length + 1);
     expect(x.consensus).toMatchObject({ approved: true, revision: 'V002' });
@@ -308,7 +315,7 @@ describe('interruptions, part of a book, and export', () => {
     const x = await run(app, id, 'agents');
     later = false;
     const theirs = s.seen.filter((r) => ['study', 'challenge', 'agentReview', 'fix'].includes(kindOf(r)));
-    expect(theirs.length).toBe(15);
+    expect(theirs.length).toBe(3 * KEYS.length);
     for (const r of theirs) {
       expect(r.system).toMatch(/only part of this book/);
       expect(r.text).toContain(one.paras[0].slice(0, 40));

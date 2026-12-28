@@ -119,6 +119,10 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
     const A = ADAPTERS[k];
     const here = A.exists(p);
     const rev = here ? presentOf(p, A) : null;
+    // What the user accepted as it stands needs no reviews, and any that exist speak for themselves.
+    const own = here ? A.accepted?.(p) : undefined;
+    if (own) add(`accepted-${k}`, k, 'Accepted by you as it stands', { done: true, at: own });
+    if (own && !p.agents.artifactReviews.some((r) => r.artifact === k)) return;
     for (const x of AGENTS) {
       const cur = rev ? artifactReview(p, k, x.key, rev.id) : undefined;
       const last = p.agents.artifactReviews.filter((r) => r.artifact === k && r.agent === x.key).at(-1);
@@ -134,7 +138,7 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
   const few = (ids: string[]) => `${ids.slice(0, 6).join(', ')}${ids.length > 6 ? ` and ${ids.length - 6} more` : ''}`;
 
   const open = unresolved(p);
-  if (rec.crossCheckedAt) for (const x of AGENTS.filter((y) => p.checkpoints[`resolve:${y.key}`] || open.some((i) => ownerOf(i) === y.key))) {
+  if (rec.crossCheckedAt && !ADAPTERS.reading.accepted?.(p)) for (const x of AGENTS.filter((y) => p.checkpoints[`resolve:${y.key}`] || open.some((i) => ownerOf(i) === y.key))) {
     const left = open.filter((i) => ownerOf(i) === x.key).map((i) => i.id);
     const c = p.checkpoints[`resolve:${x.key}`];
     add(`resolve:${x.key}`, 'reading', 'Settling what the passages mean', { agent: x.key, done: !!c, at: c?.at, out: c && left.length ? `${few(left)} ${left.length === 1 ? 'has' : 'have'} changed or been added since.` : undefined, detail: left.length ? `${left.length} to settle.` : undefined });

@@ -28,17 +28,18 @@ async function withBook(app: App, text = txt(), name = 'Harbor') {
 }
 async function toPlan(app: App, id: string) {
   await run(app, id, 'read');
+  await app.accept(id, 'reading');
   await run(app, id, 'study');
   await run(app, id, 'bible');
-  await app.confirmBible(id);
+  await app.accept(id, 'bible');
   await run(app, id, 'brief');
-  await app.saveBrief(id, { ...(app.snapshot(id).brief as Brief), runtime: 40 });
+  await app.saveBrief(id, { ...(app.snapshot(id).brief as Brief), runtime: 40, locked: ['runtime'] });
   await run(app, id, 'plan');
 }
 async function approve(app: App, id: string) {
   const pl = app.snapshot(id).plan!;
   await app.decide(id, [...pl.scenes, ...pl.omissions].map((s) => s.id), 'approved');
-  await app.approvePlan(id);
+  await app.accept(id, 'plan');
 }
 const books = (n: number, tag: string) => txt(Array.from({ length: n }, (_, i) => ({ title: `Chapter ${i + 1}`, paras: Array.from({ length: 24 }, (_, k) => `${tag} ${i + 1}.${k + 1}: ${'the tide came in and the tide went out and nobody at the harbor marked the hour. '.repeat(8)}`) })));
 
@@ -50,19 +51,18 @@ describe('the whole workflow over HTTP', () => {
     await expect(run(app, id, 'bible')).rejects.toThrow(/not been read/);
     await run(app, id, 'read');
     expect(unreadParagraphs(app.project(id))).toEqual([]);
-    await expect(run(app, id, 'plan')).rejects.toThrow(/confirm the story bible/);
+    await expect(run(app, id, 'plan')).rejects.toThrow(/story bible/);
+    await app.accept(id, 'reading');
     await run(app, id, 'study');
-  await run(app, id, 'bible');
-    await app.confirmBible(id);
+    await run(app, id, 'bible');
+    await app.accept(id, 'bible');
     await run(app, id, 'brief');
-    await expect(run(app, id, 'plan')).rejects.toThrow(/Confirm the adaptation brief/);
-    await app.saveBrief(id, { ...app.snapshot(id).brief!, runtime: 12 });
+    await app.saveBrief(id, { ...app.snapshot(id).brief!, runtime: 12, locked: ['runtime'] });
     await run(app, id, 'plan');
 
     // Nothing can be written before approval.
-    await expect(run(app, id, 'draft')).rejects.toThrow(/has not been approved/);
+    await expect(run(app, id, 'draft')).rejects.toThrow(/not approved yet/);
     expect(app.snapshot(id).drafts).toEqual([]);
-    await expect(app.approvePlan(id)).rejects.toThrow(/cannot be approved/);
     await approve(app, id);
     await run(app, id, 'draft');
     let snap = app.snapshot(id);
@@ -72,7 +72,7 @@ describe('the whole workflow over HTTP', () => {
     expect(snap.status.complete).toBe(false);
     expect(snap.status.headline).toMatch(/^Drafted/);
     snap = await run(app, id, 'review', {});
-    expect(snap.review.runs.length).toBe(10);
+    expect(snap.review.runs.length).toBe(11);
 
     // Every later scene was given what earlier scenes established.
     const last = s.seen.filter((x) => kindOf(x) === 'draft').at(-1)!;
@@ -108,9 +108,9 @@ describe('approval', () => {
     await run(app, id, 'draft');
     const target = app.snapshot(id).plan!.scenes[1].id;
     await app.savePlanItem(id, target, { whatHappens: 'Something different happens.' });
-    await expect(run(app, id, 'draft')).rejects.toThrow(/changed since you approved/);
-    expect(app.snapshot(id).status.stages.find((x) => x.key === 'plan')!.state).toBe('attention');
-    await app.approvePlan(id);
+    await expect(run(app, id, 'draft')).rejects.toThrow(/changed since it was approved/);
+    expect(app.snapshot(id).status.stages.find((x) => x.key === 'plan')!.state).toBe('partial');
+    await app.accept(id, 'plan');
     expect(app.snapshot(id).flags.filter((f) => !f.cleared).map((f) => f.target)).toEqual([target]);
     const calls = s.seen.length;
     await run(app, id, 'draft');
@@ -132,7 +132,7 @@ describe('approval', () => {
     // The window receives copies, so the test works from one too.
     const pl = structuredClone(app.snapshot(id).plan!);
     await app.decide(id, [...pl.scenes, ...pl.omissions].map((x) => x.id), 'approved');
-    expect(planBlockers(app.project(id)).join()).toContain('must preserve');
+    expect(planBlockers(app.project(id)).join()).toContain('something to preserve, but no scene carries it');
     await app.savePlanItem(id, pl.scenes[0].id, { serves: [e.id] });
     expect(planBlockers(app.project(id))).toEqual([]);
     await app.savePlanItem(id, pl.scenes[0].id, { bookScenes: [] });
