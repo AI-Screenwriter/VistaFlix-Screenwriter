@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { UserError, yieldLoop } from '../util';
-import { headingInfo, isSceneBreak, type Block } from './structure';
+import { headingInfo, isSceneBreak, joinLetter, type Block } from './structure';
 
 export interface PdfLine { text: string; x: number; y: number; size: number; right: number; /** A large opening letter that still has to be joined to this line. */ cap?: string }
 export interface PdfPage {
@@ -58,16 +58,6 @@ function restoreCap(c: Item, lines: PdfLine[]) {
   const shift = wrapped[0].x - c.x;
   for (const l of wrapped) l.x -= shift;
   wrapped[0].cap = c.s.trim();
-}
-
-/** "N" + "ot now" is one word, "I" + "looked" is two. The rest of the book decides. */
-function joinCap(l: PdfLine, vocabulary: Map<string, number>) {
-  const cap = l.cap!;
-  delete l.cap;
-  const letter = cap.slice(-1).toLowerCase();
-  const next = l.text.match(/^[a-z]+/)?.[0] ?? '';
-  const apart = /[aio]/.test(letter) && next !== '' && (vocabulary.get(next) ?? 0) > (vocabulary.get(letter + next) ?? 0);
-  l.text = `${cap}${apart ? ' ' : ''}${l.text}`;
 }
 
 /** Cleans one printed line, closing up letter-spaced headings such as "C H A P T E R 1". */
@@ -133,7 +123,7 @@ export async function readPdfPages(data: Uint8Array, onPage: (n: number, total: 
     }
     await yieldLoop();
   }
-  for (const p of pages) for (const l of p.lines) if (l.cap) joinCap(l, vocabulary);
+  for (const p of pages) for (const l of p.lines) if (l.cap) { l.text = joinLetter(l.cap, l.text, vocabulary); delete l.cap; }
   await doc.loadingTask.destroy();
   return { pages, failed, title: info.Title?.trim() ?? '', author: info.Author?.trim() ?? '' };
 }

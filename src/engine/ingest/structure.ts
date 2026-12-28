@@ -71,6 +71,31 @@ export function apparatusReason(title: string): string | null {
   return APPARATUS.find(([r]) => r.test(t))?.[1] ?? null;
 }
 
+/** "N" + "ot now" is one word, "I" + "looked" is two. The rest of the book decides. */
+export function joinLetter(cap: string, text: string, vocabulary: Map<string, number>): string {
+  const letter = cap.slice(-1).toLowerCase();
+  const next = text.match(/^[a-z]+/)?.[0] ?? '';
+  const apart = /[aio]/.test(letter) && next !== '' && (vocabulary.get(next) ?? 0) > (vocabulary.get(letter + next) ?? 0);
+  return `${cap}${apart ? ' ' : ''}${text}`;
+}
+/**
+ * A large first letter that a converter put on a line of its own belongs to the sentence below it. A chapter number is
+ * never followed by a sentence that starts in lower case, so an "I" before one is a word and not a chapter.
+ */
+function letters(blocks: Block[]): Block[] {
+  const alone = (b: Block, next?: Block) => !b.break && !b.exclude && b.chapterTitle === undefined && /^["'\u2018\u201c]?[A-Z]$/.test(b.text.trim()) && !!next && !next.break && !next.exclude && next.chapterTitle === undefined && /^[a-z]/.test(next.text.trim());
+  if (!blocks.some((b, i) => alone(b, blocks[i + 1]))) return blocks;
+  const vocabulary = new Map<string, number>();
+  for (const b of blocks) for (const w of b.text.toLowerCase().match(/[a-z]+/g) ?? []) vocabulary.set(w, (vocabulary.get(w) ?? 0) + 1);
+  const out: Block[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    if (!alone(blocks[i], blocks[i + 1])) { out.push(blocks[i]); continue; }
+    const next = blocks[++i];
+    out.push({ ...next, text: joinLetter(blocks[i - 1].text.trim(), next.text.trim(), vocabulary) });
+  }
+  return out;
+}
+
 /** Turns ordered blocks into chapters with permanent ids. */
 export function buildChapters(blocks: Block[]): Chapter[] {
   interface Raw { title: string; blocks: Block[]; exclude?: string }
@@ -80,7 +105,7 @@ export function buildChapters(blocks: Block[]): Chapter[] {
     cur = { title, blocks: [], exclude };
     raw.push(cur);
   };
-  const usable = blocks.filter((b) => b.break || b.text.trim());
+  const usable = letters(blocks.filter((b) => b.break || b.text.trim()));
   for (let i = 0; i < usable.length; i++) {
     const b = usable[i];
     if (b.break) {
