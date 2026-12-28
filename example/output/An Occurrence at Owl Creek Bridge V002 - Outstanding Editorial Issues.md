@@ -1,10 +1,10 @@
 # Outstanding Editorial Issues
 
-An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 17 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
 
 ## Where the project stands
 
-Every paragraph of the chosen text was read, the plan is approved, every scene is written, the reviews leave no serious finding open, all six agents approve the same present revision, and the Editor Guide for that revision is approved. Smaller points that are still open are listed below.
+Every paragraph of the chosen text was read, the plan is approved, every scene is written, the reviews leave no serious finding open, the council approved the same present revision (approved by all six agents), and the Editor Guide for that revision is approved. Smaller points that are still open are listed below.
 
 ## Unsettled interpretations
 
@@ -14,27 +14,15 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 ## Raised by the editorial agents
 
-### A004  Why he is not in uniform
+### A001  He should half say why he did not serve
 
-**Status:** Note. Open. Core Story and Adaptation Strategist
+**Status:** Minor. Open. Dialogue, Character Voice and Subtext Editor
 
-**Scenes:** SC003
+**Problem:** Without a word about it, some viewers will take him for a man who avoided the war. I would give him a half-line.
 
-**Problem:** The book says that something kept him out of the army and that it galled him. The scene gives only the envy.
+**Suggested correction:** Let him begin the sentence at the gate and drop it.
 
-**Suggested correction:** A half-line about having been refused, begun and dropped.
-
-### A006  The light jumps from dawn to day
-
-**Status:** Note. Open. Structure, Pacing and Continuity Architect
-
-**Scenes:** SC005
-
-**Problem:** The plank tips at dawn and he falls into daylight.
-
-**Suggested correction:** Say in the production notes that it is meant.
-
-### A007  The brand spends SC004 early
+### A005  The brand spends SC004 early
 
 **Status:** Minor. Open. Point of View, Tone and Emotional Fidelity Director
 
@@ -44,7 +32,27 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 **Suggested correction:** Show the mud coming away and not the letters.
 
-### A008  "I'm late" is close to clever
+### A006  Why he is not in uniform
+
+**Status:** Note. Open. Core Story and Adaptation Strategist
+
+**Scenes:** SC003
+
+**Problem:** The book says that something kept him out of the army and that it galled him. The scene gives only the envy.
+
+**Suggested correction:** A half-line about having been refused, begun and dropped.
+
+### A007  The light jumps from dawn to day
+
+**Status:** Note. Open. Structure, Pacing and Continuity Architect
+
+**Scenes:** SC005
+
+**Problem:** The plank tips at dawn and he falls into daylight.
+
+**Suggested correction:** Say in the production notes that it is meant.
+
+### A009  "I'm late" is close to clever
 
 **Status:** Note. Open. Dialogue, Character Voice and Subtext Editor
 

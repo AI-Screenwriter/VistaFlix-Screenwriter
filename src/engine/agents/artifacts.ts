@@ -1,24 +1,29 @@
-import type { ArtifactKey, BibleEntry, BibleSection, Interpretation, InterpretationType, SourceRef } from '../../shared/types';
+import type { ArtifactKey, BibleEntry, BibleSection, Interpretation, InterpretationType, OverridePurpose, SourceRef } from '../../shared/types';
 import { BIBLE_SECTIONS, TECHNIQUES } from '../../shared/labels';
 import { block, KIND_RULES, learn } from '../ai/prompts';
 import { list, num, obj, oneOf, str } from '../ai/schema';
 import { entryFields, entryProblems, ENTRY_RULES, bookRecords, entryText, leadOf, bibleText, recordsText, refreshBible, settledEntry, sortEntries, staleBible, toEntry, type EntryAnswer } from '../pipeline/bible';
-import { castText, characterText, designCast, designOf, DESIGN_RULES, followLooks, lookFaults, lookFields, lookText, active, mapLooks, missingCast, missingLooks, nameOf, outfitFaults, outfitFields, outfitText, profileFaults, profileFields, staleLooks, staleProfiles, storeLook, storeOutfit, storeProfile, type LookAnswer, type OutfitAnswer, type ProfileAnswer } from '../pipeline/design';
+import { castText, characterText, designCast, designOf, DESIGN_RULES, followLooks, lookFaults, lookFields, lookText, active, mapLooks, missingCast, missingLooks, nameOf, outfitFaults, outfitFields, outfitText, profileFaults, profileFields, staleLooks, staleProfiles, storeLook, storeOutfit, storeProfile, written, type LookAnswer, type OutfitAnswer, type ProfileAnswer } from '../pipeline/design';
 import { sourceFor } from '../pipeline/draft';
 import { buildGuide, guideBeside, guideBlocked, guideFaults, guideFields, guideProblems, GUIDE_RULES, sectionText, staleGuide, storeSection, type GuideFields } from '../pipeline/guide';
+import { chainBasis, mandateText, outlineText, visualFaults } from '../pipeline/handoffs';
 import { KINDS, ownerOf, readingFaults, readingFields, readingText, resolveReadings, storeReadingChange, unresolved, type ReadingChange } from '../pipeline/interpret';
 import { approvedByTeam, briefText, itemProblems, itemText, omissionFields, omissionItem, planFaults, planIsApproved, planLead, PLAN_RULES, refreshPlan, sceneFields, sceneItem, serialScenes, settledItem, shapeText, stalePlan, type OmissionAnswer, type SceneAnswer } from '../pipeline/plan';
 import { TYPES } from '../pipeline/read';
 import { settledTechnique, techniqueFields, techniqueProblems, techniquesText, techniqueText, TECHNIQUE_RULES, toTechnique, type TechniqueAnswer } from '../pipeline/techniques';
 import { scopeNote } from '../project';
 import { fold, now, uniq } from '../util';
+import { CHAIN_ADAPTERS } from './chain';
 import { lessonOf, type Adapter, type Item } from './council';
-import { presentRevision, studiesText } from './state';
+import { buildPackage, lookbookFaults, lookbookFields, lookbookText, movementFaults, movementFields, movementText, packageGaps, PACKAGE_RULES, storeLookbook, storeMovement, type LookbookAnswer, type MovementAnswer } from '../pipeline/package';
+import { currentScript, sceneText } from '../screenplay/script';
+import { consensus, presentRevision, studiesText } from './state';
 
 /** What is particular to each thing the six approve. How they agree on it is the same for all, and lives in council.ts. */
 const one = (x: Record<string, unknown[]>, name: string) => (Object.values(x).filter((v) => v.length).length === 1 && Object.values(x).every((v) => v.length < 2) ? [] : [`${name}: fill in exactly one of ${Object.keys(x).join(', ')}, with one entry.`]);
 const pidsOf = (refs: SourceRef[]) => refs.map((r) => r.pid);
 const TEAM = 6;
+const own = (x: { at: string; purpose?: OverridePurpose }) => ({ at: x.at, ...(x.purpose ? { purpose: x.purpose } : {}) });
 
 // ---------- Interpretation ----------
 
@@ -31,7 +36,7 @@ const reading: Adapter<ReadingC> = {
   beside: (p) => bookRecords(p.records),
   stale: (p) => unresolved(p).map((i) => i.id),
   refresh: (...a) => resolveReadings(...a),
-  accepted: (p) => (p.records.settled?.by === 'user' ? p.records.settled.at : undefined),
+  accepted: (p) => (p.records.settled?.by === 'user' ? own(p.records.settled) : undefined),
   change: () => obj({ ...readingFields, type: oneOf(TYPES), why_it_matters: str('Consequence for the adaptation') }),
   get rules() { return `${KIND_RULES}\n\nA reading can be corrected or added. It cannot be removed: if the passages do not support it, correct it to what they do support. Kinds: ${KINDS.join(', ')}.`; },
   idOf: (c) => c.id,
@@ -53,7 +58,7 @@ const reading: Adapter<ReadingC> = {
       if (theirs) i.userDecision = { at: now(), note: 'Changed on your instruction' };
     }
   },
-  approved: (p, rev) => { if (p.records.settled?.by !== 'agents' || p.records.settled.revision !== rev.id) p.records.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM }; },
+  approved: (p, rev, votes) => { if (p.records.settled?.by !== 'agents' || p.records.settled.revision !== rev.id) p.records.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM, votes }; },
 };
 
 // ---------- Story bible ----------
@@ -70,7 +75,7 @@ const bible: Adapter<EntryC> = {
   beside: (p) => `${recordsText(p.records)}${studiesText(p, false)}`,
   stale: (p) => staleBible(p),
   refresh: (...a) => refreshBible(...a),
-  accepted: (p) => (p.bible?.confirmedBy === 'user' ? p.bible.confirmedAt : undefined),
+  accepted: (p) => (p.bible?.confirmedBy === 'user' && p.bible.confirmedAt ? own({ at: p.bible.confirmedAt, purpose: p.bible.purpose }) : undefined),
   change: () => obj({ id: str(), ...entryFields(BIBLE_SECTIONS.map((s) => s.key as BibleSection)) }),
   get rules() { return ENTRY_RULES; },
   idOf: (c) => c.id,
@@ -98,7 +103,7 @@ const bible: Adapter<EntryC> = {
     }
     sortEntries(b.entries);
   },
-  approved: (p) => { const b = p.bible!; if (b.confirmedBy !== 'agents' || !b.confirmedAt) Object.assign(b, { confirmedAt: now(), confirmedBy: 'agents', team: TEAM }); },
+  approved: (p, _rev, votes) => { const b = p.bible!; if (b.confirmedBy !== 'agents' || !b.confirmedAt) { delete b.purpose; Object.assign(b, { confirmedAt: now(), confirmedBy: 'agents', team: TEAM, votes }); } },
 };
 
 // ---------- Adaptation plan ----------
@@ -119,12 +124,14 @@ const plan: Adapter<PlanC> = {
       ...[...x.scenes, ...x.omissions].map((s): Item => { const fixed = settledItem(s); return { id: s.id, text: itemText(s), weighty: s.major || !['retained', 'condensed'].includes(s.treatment), lead: planLead(s), pids: sourceFor(p, s).map((y) => y.id), ...(fixed ? { fixed } : {}) }; }),
     ];
   },
-  scope: (p) => (p.brief ? briefText(p.brief) : ''),
-  beside: (p) => `${p.brief ? block('brief', briefText(p.brief)) : ''}\n${block('bible', p.bible ? bibleText(p.bible) : '')}${studiesText(p, true)}\n${castText(p)}\n${block('scenes_of_the_book', serialScenes(p))}`,
+  byField: true,
+  // A plan from before there were handoffs rests on the brief alone, so what was approved then still is.
+  scope: (p) => { const c = chainBasis(p); const b = p.brief ? briefText(p.brief) : ''; return c ? [b, c] : b; },
+  beside: (p) => `${p.brief ? block('brief', briefText(p.brief)) : ''}\n${mandateText(p)}\n${outlineText(p)}\n${block('bible', p.bible ? bibleText(p.bible) : '')}${studiesText(p, true)}\n${castText(p)}\n${block('scenes_of_the_book', serialScenes(p))}`,
   faults: (p) => planFaults(p),
   stale: (p) => stalePlan(p),
   refresh: (...a) => refreshPlan(...a),
-  accepted: (p) => (p.plan?.approved && p.plan.approved.by !== 'agents' && planIsApproved(p) ? p.plan.approved.at : undefined),
+  accepted: (p) => (p.plan?.approved && p.plan.approved.by !== 'agents' && planIsApproved(p) ? own(p.plan.approved) : undefined),
   change: () => obj({
     id: str('SHAPE, or the id of a scene, an omission or a technique. Empty for a new scene or omission'), after: str('For a scene: the id of the scene it follows, or START. Empty leaves it where it is'), sequence: str('Such as Q1. Empty leaves it'),
     scene: list(obj(sceneFields)), omission: list(obj(omissionFields)),
@@ -150,7 +157,7 @@ const plan: Adapter<PlanC> = {
       if (c.after && c.after !== 'START' && (!scenes.has(c.after) || removed.includes(c.after))) bad.push(`${name}: there is no scene ${c.after} to put it after.`);
       if (c.after && c.id && x.orderByUser) bad.push(`${name}: the user has set the order of the scenes, so it stays where it is.`);
       if (c.sequence && !seqs.has(c.sequence)) bad.push(`${name}: there is no sequence ${c.sequence}.`);
-      for (const s of c.scene) { bad.push(...itemProblems(p, s, name)); if (s.treatment !== 'new' && !s.book_scenes.length) bad.push(`${name} comes from the book but names no book scene.`); }
+      for (const s of c.scene) { bad.push(...itemProblems(p, s, name), ...(s.visual ? visualFaults(p, s.visual, name) : [])); if (s.treatment !== 'new' && !s.book_scenes.length) bad.push(`${name} comes from the book but names no book scene.`); }
       for (const s of c.omission) bad.push(...itemProblems(p, s, name));
       for (const t of c.technique) bad.push(...techniqueProblems(p, t), ...(TECHNIQUES.find((y) => y.key === t.technique)!.id === c.id ? [] : [`${c.id} is not ${t.technique}.`]));
     }
@@ -191,6 +198,12 @@ const plan: Adapter<PlanC> = {
       const seq = c.sequence || old?.sequence || x.scenes.find((s) => s.id === c.after)?.sequence || x.sequences.at(-1)?.id || '';
       const id = old?.id ?? p.nextId(c.scene.length ? 'SC' : 'OM');
       const next = c.scene.length ? sceneItem(p, c.scene[0], seq, id) : omissionItem(p, c.omission[0], seq, id);
+      // An answer that says nothing about the time or the treatment leaves them as they were. If they no longer fit, the app sees it.
+      if (old && c.scene.length) {
+        if (c.scene[0].inner_to_outer === undefined) { next.innerToOuter = old.innerToOuter; next.design = old.design; }
+        if (!next.visual && old.visual) next.visual = old.visual;
+        if (!next.beat && old.beat) next.beat = old.beat;
+      }
       const from = lost.filter((s) => s.bookScenes.some((b) => next.bookScenes.includes(b))).map((s) => s.id);
       next.note = old?.note ?? '';
       next.history = [...(old?.history ?? []), { ...entry, note: old ? why : `Added${from.length ? ` in place of ${from.join(', ')}` : ''}. ${why}` }];
@@ -205,14 +218,14 @@ const plan: Adapter<PlanC> = {
     }
     x.sequences = x.sequences.filter((s) => shape || x.scenes.some((y) => y.sequence === s.id) || s.minutes > 0);
   },
-  approved: (p, rev) => approvedByTeam(p, rev.id),
+  approved: (p, rev, votes) => approvedByTeam(p, rev.id, votes),
 };
 
 // ---------- Character design and wardrobe ----------
 
-interface DesignC { id: string; character: ProfileAnswer[]; outfit: OutfitAnswer[]; look: LookAnswer[] }
+interface DesignC { id: string; character: ProfileAnswer[]; outfit: OutfitAnswer[]; look: LookAnswer[]; lookbook: LookbookAnswer[]; movement: MovementAnswer[] }
 const design: Adapter<DesignC> = {
-  key: 'design', prefix: 'DR', about: 'the design of the people in the film: how each one looks, what they own and wear, and the state of clothes, skin and hair from scene to scene.', parts: ['design'],
+  key: 'design', prefix: 'DR', about: 'the design of the film: how each person looks, what they own and wear, the state of clothes, skin and hair from scene to scene, and, once the screenplay is approved, the lookbook and the movement notes. The screenplay is not under review here. If it would have to change, say so in an issue.', parts: ['design'],
   exists: (p) => !!active(p.design).length,
   items: (p) => {
     const d = p.design;
@@ -223,19 +236,23 @@ const design: Adapter<DesignC> = {
       ...people.map((c): Item => ({ id: c.id, text: characterText(c), weighty: true, lead: 'design', pids: uniq([...pidsOf([...c.source, ...c.film].flatMap((f) => f.refs)), ...bibleRefs(c.entries)]) })),
       ...d.outfits.filter((o) => people.some((c) => c.id === o.character)).map((o): Item => ({ id: o.id, text: outfitText(o, nameOf(d, o.character)), weighty: true, lead: 'design', pids: pidsOf(o.refs), ...(o.locked ? { fixed: 'locked by the user' } : {}) })),
       ...d.looks.filter((l) => people.some((c) => c.id === l.character)).map((l): Item => ({ id: l.id, text: lookText(l, nameOf(d, l.character)), weighty: false, lead: 'design', pids: [], ...(l.locked ? { fixed: 'locked by the user' } : {}) })),
+      ...(d.lookbook ?? []).map((x): Item => ({ id: x.id, text: lookbookText(x), weighty: true, lead: 'design', pids: pidsOf(x.refs), ...(x.locked ? { fixed: 'locked by the user' } : {}) })),
+      ...(d.movement ?? []).filter((x) => p.plan?.scenes.some((s) => s.id === x.scene)).map((x): Item => ({ id: x.id, text: movementText(x), weighty: true, lead: 'design', pids: [], ...(x.locked ? { fixed: 'locked by the user' } : {}) })),
     ];
   },
   scope: (p) => [p.brief?.look ?? '', p.brief?.genre ?? '', p.brief?.tone ?? '', p.brief?.boundaries ?? '', p.brief?.scope ?? ''],
   beside: (p) => {
     const people = (p.bible?.entries ?? []).filter((e) => ['characters', 'world', 'places', 'chronology', 'secrets', 'engine'].includes(e.section));
-    return `${p.brief ? block('brief', briefText(p.brief)) : ''}\n${block('bible', people.map(entryText).join('\n'))}\n${p.plan ? `${block('plan', p.plan.scenes.map(itemText).join('\n'))}\n${techniquesText(p.plan.techniques)}` : ''}`;
+    return `${p.brief ? block('brief', briefText(p.brief)) : ''}\n${mandateText(p)}\n${block('bible', people.map(entryText).join('\n'))}\n${written(p) ? `${block('screenplay', currentScript(p).map((s) => `[${s.sceneId}]\n${sceneText(s.elements)}`).join('\n\n'))}\n` : ''}${p.plan ? `${block('plan', p.plan.scenes.map(itemText).join('\n'))}\n${techniquesText(p.plan.techniques)}` : ''}`;
   },
   faults: (p) => lookFaults(p),
-  stale: (p) => [...staleProfiles(p).map((c) => c.id), ...missingCast(p).map((c) => c.name), ...(p.plan ? uniq([...staleLooks(p).map((l) => l.id), ...missingLooks(p).map((x) => `${x.s.id} ${x.c.name}`)]) : [])],
-  refresh: async (ctx, guard) => { await designCast(ctx, [], guard); if (ctx.project.plan) await mapLooks(ctx, guard); },
-  accepted: (p) => (p.design?.settled?.by === 'user' ? p.design.settled.at : undefined),
-  change: () => obj({ id: str('Id of the character, the outfit or the wardrobe record. Empty only for a new outfit'), character: list(obj(profileFields)), outfit: list(obj(outfitFields)), look: list(obj(lookFields)) }),
-  get rules() { return `${DESIGN_RULES}\n\nEach change fills in exactly one of character, outfit or look. An outfit can be added, and a wardrobe record of the same answer can name it by its name. An outfit can be removed only when nobody wears it. Characters and wardrobe records are corrected, never removed.`; },
+  stale: (p) => [...staleProfiles(p).map((c) => c.id), ...missingCast(p).map((c) => c.name), ...(p.plan ? uniq([...staleLooks(p).map((l) => l.id), ...missingLooks(p).map((x) => `${x.s.id} ${x.c.name}`)]) : []), ...packageGaps(p)],
+  refresh: async (ctx, guard) => { await designCast(ctx, [], guard); if (ctx.project.plan) await mapLooks(ctx, guard); if (packageGaps(ctx.project).length) await buildPackage(ctx, guard); },
+  // The sixth position follows the approved screenplay. Projects that were designed before there was an order are not held to it.
+  blocked: (p) => (p.handoffs.mandate && !consensus(p).approved ? ['The screenplay is not approved yet. The designs until then are preliminary, and the council reviews them once the scenes are final.'] : []),
+  accepted: (p) => (p.design?.settled?.by === 'user' ? own(p.design.settled) : undefined),
+  change: () => obj({ id: str('Id of the character, the outfit, the wardrobe record, the lookbook entry or the movement note. Empty only for a new outfit or lookbook entry'), character: list(obj(profileFields)), outfit: list(obj(outfitFields)), look: list(obj(lookFields)), lookbook: list(obj(lookbookFields)), movement: list(obj(movementFields)) }),
+  get rules() { return `${DESIGN_RULES}\n\n${PACKAGE_RULES}\n\nEach change fills in exactly one of character, outfit, look, lookbook or movement. An outfit can be added, and a wardrobe record of the same answer can name it by its name. An outfit can be removed only when nobody wears it. A lookbook entry can be added or removed. Characters and wardrobe records are corrected, never removed.`; },
   idOf: (c) => c.id,
   problems(p, all, removed) {
     const d = p.design!;
@@ -244,15 +261,17 @@ const design: Adapter<DesignC> = {
     const wear = (l: LookAnswer) => (d.outfits.some((o) => o.id === l.outfit) ? l.outfit : fresh.find((o) => fold(o.name) === fold(l.outfit) && o.character === designOf(p, l.character)?.id)?.id ?? l.outfit);
     for (const c of all) {
       const name = c.id || `"${c.outfit[0]?.name ?? 'a new item'}"`;
-      bad.push(...one({ character: c.character, outfit: c.outfit, look: c.look }, name));
-      const want = c.id.startsWith('CH') ? c.character : c.id.startsWith('LK') ? c.look : c.outfit;
+      bad.push(...one({ character: c.character, outfit: c.outfit, look: c.look, lookbook: c.lookbook, movement: c.movement }, name));
+      const want = c.id.startsWith('CH') ? c.character : c.id.startsWith('LK') ? c.look : c.id.startsWith('LB') ? c.lookbook : c.id.startsWith('MN') ? c.movement : c.id ? c.outfit : [...c.outfit, ...c.lookbook];
+      for (const x of c.lookbook) bad.push(...lookbookFaults(p, x));
+      for (const x of c.movement) bad.push(...movementFaults(p, x), ...(d.movement?.find((m) => m.id === c.id)?.scene === x.scene ? [] : [`${name} is about another scene.`]));
       if (!want.length) bad.push(`${name}: that is not the kind of item it is.`);
       for (const x of c.character) bad.push(...profileFaults(p, x), ...(designOf(p, x.name)?.id === c.id ? [] : [`${name}: ${x.name} is someone else.`]));
       for (const x of c.outfit) { const who = designOf(p, x.character)?.id; bad.push(...outfitFaults(p, x), ...(who ? [] : [`${name}: there is no character ${x.character}.`]), ...(c.id && who !== d.outfits.find((o) => o.id === c.id)?.character ? [`${name} belongs to someone else.`] : [])); }
       for (const x of c.look) { const l = d.looks.find((y) => y.id === c.id); if (l && (l.scene !== x.scene || designOf(p, x.character)?.id !== l.character)) bad.push(`${c.id} is about ${nameOf(d, l.character)} in ${l.scene}.`); }
     }
     const looks = d.looks.map((l) => { const x = all.find((c) => c.id === l.id)?.look[0]; return x ? { ...x, id: l.id, character: l.character, outfit: wear(x) } : l; });
-    for (const r of removed) if (!d.outfits.some((o) => o.id === r)) bad.push(`${r} cannot be removed.`); else if (looks.some((l) => l.outfit === r)) bad.push(`${r} is still worn, so it cannot be removed.`);
+    for (const r of removed) if (d.lookbook?.some((x) => x.id === r)) continue; else if (!d.outfits.some((o) => o.id === r)) bad.push(`${r} cannot be removed.`); else if (looks.some((l) => l.outfit === r)) bad.push(`${r} is still worn, so it cannot be removed.`);
     const had = new Set(followLooks(p, d.looks, d.outfits).map((x) => x.text));
     return [...bad, ...followLooks(p, looks, [...d.outfits.filter((o) => !removed.includes(o.id)), ...fresh]).map((x) => x.text).filter((t) => !had.has(t))];
   },
@@ -264,11 +283,13 @@ const design: Adapter<DesignC> = {
     for (const c of all) for (const x of c.outfit) { const id = storeOutfit(p, x, c.id, why, issues); if (!c.id) made.set(fold(x.name), id); }
     for (const c of all) for (const x of c.look) storeLook(p, { ...x, outfit: d.outfits.some((o) => o.id === x.outfit) ? x.outfit : made.get(fold(x.outfit)) ?? x.outfit });
     d.outfits = d.outfits.filter((o) => !removed.some((r) => r.id === o.id));
+    if (d.lookbook) d.lookbook = d.lookbook.filter((x) => !removed.some((r) => r.id === x.id));
+    for (const c of all) { for (const x of c.lookbook) storeLookbook(p, x, c.id, 'design', why, issues); for (const x of c.movement) storeMovement(p, x, 'design', why, issues); }
   },
-  approved(p, rev) {
+  approved(p, rev, votes) {
     const d = p.design!;
     if (d.settled?.by === 'agents' && d.settled.revision === rev.id) return;
-    d.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM };
+    d.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM, votes };
     for (const c of active(d)) c.approved = { ...d.settled, film: structuredClone(c.film) };
     for (const o of d.outfits) o.approved = { ...d.settled };
   },
@@ -293,7 +314,7 @@ const guide: Adapter<GuideC> = {
   stale: (p) => staleGuide(p),
   refresh: (ctx, guard) => buildGuide(ctx, [], guard),
   blocked: (p) => guideBlocked(p),
-  accepted: (p) => (p.guide?.settled?.by === 'user' && p.guide.settled.screenplay === presentRevision(p)?.id ? p.guide.settled.at : undefined),
+  accepted: (p) => (p.guide?.settled?.by === 'user' && p.guide.settled.screenplay === presentRevision(p)?.id ? own(p.guide.settled) : undefined),
   change: () => obj({ id: str('Such as EG-SC001'), ...guideFields }),
   get rules() { return `${GUIDE_RULES}\n\nReturn a changed section complete. The app puts the scene details, the exact spoken lines and the wardrobe notes back in. If an issue can only be solved by changing the screenplay, contest it and say so.`; },
   idOf: (c) => c.id,
@@ -301,15 +322,15 @@ const guide: Adapter<GuideC> = {
   apply(p, all, _removed, by, issues, instruction) {
     for (const c of all) { const s = p.guide!.sections.find((x) => x.id === c.id)!; storeSection(p, s.scene, c, by, issues.length ? `Corrected for ${issues.join(', ')}.` : instruction.split('\n')[0], issues); }
   },
-  approved(p, rev) {
+  approved(p, rev, votes) {
     const screenplay = presentRevision(p)?.id ?? '';
     const g = p.guide!;
     if (g.settled?.by === 'agents' && g.settled.revision === rev.id && g.settled.screenplay === screenplay) return;
-    g.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM, screenplay };
+    g.settled = { at: now(), by: 'agents', revision: rev.id, team: TEAM, votes, screenplay };
   },
 };
 
-export const ADAPTERS: Record<ArtifactKey, Adapter> = { reading, bible, plan, design, guide };
+export const ADAPTERS: Record<ArtifactKey, Adapter> = { reading, bible, ...CHAIN_ADAPTERS, plan, design, guide };
 for (const k of Object.keys(ADAPTERS) as ArtifactKey[]) {
   learn(`council-${k}`, () => lessonOf(ADAPTERS[k], 'council'));
   learn(`mend-${k}`, () => lessonOf(ADAPTERS[k], 'mend'));

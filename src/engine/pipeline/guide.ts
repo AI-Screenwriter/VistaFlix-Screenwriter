@@ -234,7 +234,7 @@ export const guideBeside = (p: Project) => [
 /** The guide explains an approved screenplay and nothing else. */
 export function guideBlocked(p: Project): string[] {
   if (!p.drafts.length || !p.approvedPlan) return ['There is no screenplay yet.'];
-  return consensus(p).approved ? [] : ['The screenplay is not approved by all six agents. The Editor Guide explains an approved screenplay only.'];
+  return consensus(p).approved ? [] : ['The council has not approved the screenplay. The Editor Guide explains an approved screenplay only.'];
 }
 
 /** Writes the sections that are missing or out of date, and no others. */

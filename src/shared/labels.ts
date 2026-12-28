@@ -1,4 +1,5 @@
-import type { AgentKey, GuideLine, Technique, TechniqueKey, ArtifactKey, CouncilState, EvidenceKind, ResearchTopic, SkillStatus, Basis, BibleSection, ElementType, ReviewKind, Treatment } from './types';
+import { OVERRIDE_LABEL } from './approval';
+import type { AgentKey, BeatRole, DecisionKind, LookbookEntry, MandateKey, OutlineKey, GuideLine, Technique, TechniqueKey, ArtifactKey, CouncilState, EvidenceKind, ResearchTopic, SkillStatus, Basis, BibleSection, ElementType, ReviewKind, Treatment } from './types';
 
 /** The name people see. The program file, its folders and its Windows ids keep the older name, so that an update finds them. */
 export const APP_NAME = 'VistaFlix Studio Screenwriter';
@@ -34,10 +35,32 @@ export const BASIS_LABEL: Record<Basis, string> = {
 export const KIND_LABEL: Record<EvidenceKind, string> = {
   fact: 'Explicit fact', statement: 'What a character says or believes', secondhand: 'Secondhand', interpretation: 'Supported interpretation', ambiguity: 'Left open', 'not-established': 'Not established',
 };
-export const ARTIFACT_LABEL: Record<ArtifactKey, string> = { reading: 'Interpretation', bible: 'Story bible', plan: 'Adaptation plan', design: 'Character design and wardrobe', guide: 'Editor Guide' };
-/** The only words the app uses for where a review stands. */
+export const ARTIFACT_LABEL: Record<ArtifactKey, string> = { reading: 'Interpretation', bible: 'Story bible', mandate: 'Creative mandate', outline: 'Story outline and decision register', beats: 'Beat sheet and timeline', treatment: 'Visual scene treatment', plan: 'Adaptation plan', design: 'Character design and wardrobe', guide: 'Editor Guide' };
+export const MANDATE_POINTS: { key: MandateKey; label: string; ask: string }[] = [
+  { key: 'lens', label: 'Protagonist and primary lens', ask: 'Whose experience the film follows first, and why that is the right lens. Exactly one person' },
+  { key: 'knowledge', label: 'What the audience can know, see and hear', ask: 'What the audience may learn, see and hear, and when it may be ahead of or behind the lens' },
+  { key: 'narrator', label: 'The narrator', ask: 'How reliable the telling is, what the narrator knows only in hindsight, and which ambiguities have to stay open' },
+  { key: 'promise', label: 'Genre and emotional promise', ask: 'The genre, and what the film promises an audience it will feel' },
+  { key: 'atmosphere', label: 'Atmosphere', ask: 'The atmosphere of the film, in terms that can be seen and heard' },
+  { key: 'boundaries', label: 'Tonal boundaries', ask: 'What the film may not become in tone or content' },
+  { key: 'bonds', label: 'Essential motives and relationships', ask: 'The motives and relationships without which it is another story' },
+  { key: 'voiceover', label: 'Rule for voice-over', ask: 'Whether voice-over is used, when, and what it may never do' },
+  { key: 'flashbacks', label: 'Rule for flashbacks', ask: 'Whether the film leaves the present of the story, when, and how the audience can tell' },
+  { key: 'departures', label: 'Rule for leaving the lens', ask: 'When a scene may leave the primary lens, and what earns it' },
+];
+export const OUTLINE_POINTS: { key: OutlineKey; label: string; ask: string }[] = [
+  { key: 'goal', label: 'Goal', ask: 'What the central character wants, and needs without knowing it' }, { key: 'conflict', label: 'Conflict', ask: 'What stands against it' }, { key: 'stakes', label: 'Stakes', ask: 'What is lost if it fails' },
+  { key: 'spine', label: 'Causal spine', ask: 'The chain of causes from the first event to the last, one step after the other' }, { key: 'emotion', label: 'Emotional functions', ask: 'What the audience has to feel at each stage, and what makes it feel that' },
+  { key: 'themes', label: 'Themes', ask: 'What it is about underneath, and what carries that' }, { key: 'people', label: 'People and relationships to keep', ask: 'Who the film cannot do without, and why' },
+  { key: 'payoffs', label: 'Setups and payoffs to keep', ask: 'What is planted and where it lands, including what this text leaves open' },
+];
+export const KIND_OF_DECISION: Record<DecisionKind, string> = { retain: 'Kept', compress: 'Compressed', combine: 'Combined', composite: 'Composite character', reorder: 'Moved', cut: 'Cut' };
+export const LOOKBOOK_KIND: Record<LookbookEntry['kind'], string> = { setting: 'Setting', motif: 'Motif', palette: 'Palette' };
+export const BEAT_ROLE: Record<BeatRole, string> = { opening: 'Opening hook', inciting: 'Inciting incident', progression: 'Progression', turning: 'Turning point', escalation: 'Escalation', crisis: 'Crisis', climax: 'Climax', resolution: 'Resolution' };
+
+/** The only words the app uses for where a review stands. An approval is named by its votes: see approvalLabel. */
 export const COUNCIL_LABEL: Record<CouncilState, string> = {
-  none: 'Not made yet', waiting: 'Awaiting specialist analysis', reviewing: 'Under council review', revising: 'Revision in progress', approved: 'Approved by all six agents', accepted: 'Accepted by you',
+  none: 'Not made yet', waiting: 'Awaiting specialist analysis', reviewing: 'Under council review', revising: 'Revision in progress', approved: 'Approved', accepted: OVERRIDE_LABEL,
   source: 'Blocked: source required', user: 'Blocked: user instruction required', limit: 'Paused: configured limit reached', changed: 'Outdated: related approved content changed',
 };
 export const BRIEF_FIELDS: { key: import('./types').BriefField; label: string }[] = [
@@ -68,6 +91,40 @@ export const CHECKS: Record<ArtifactKey, { key: string; label: string }[]> = {
     { key: 'contradictions', label: 'No two entries contradict each other' },
     { key: 'preservation', label: 'Each essential element says what must survive, why, and what else could carry it' },
     { key: 'user', label: 'What the user decided or wrote is respected' },
+  ],
+  mandate: [
+    { key: 'lens', label: 'There is one clear primary lens, and it is the right one for this story' },
+    { key: 'knowledge', label: 'What the audience can know, see and hear follows from that lens' },
+    { key: 'narrator', label: 'The narrator\'s reliability, hindsight and ambiguities are stated as the book supports them' },
+    { key: 'promise', label: 'Genre, emotional promise, atmosphere and boundaries fit the book and the brief' },
+    { key: 'rules', label: 'The rules for voice-over, flashbacks and leaving the lens are clear enough to follow' },
+    { key: 'user', label: 'The brief and the user\'s decisions are respected' },
+  ],
+  outline: [
+    { key: 'spine', label: 'Goal, conflict, stakes and the chain of causes are clear and come from the book' },
+    { key: 'coverage', label: 'Every part of the book has a decision, and nothing disappears unexplained' },
+    { key: 'costs', label: 'Each cut, combination, composite and compression says what it gives, costs and affects' },
+    { key: 'function', label: 'The dramatic and emotional function of what is cut lives on, or its loss is stated and bearable' },
+    { key: 'payoffs', label: 'Setups and payoffs that have to survive are named' },
+    { key: 'techniques', label: 'The four craft techniques were weighed honestly, and mergers and inventions are recorded' },
+    { key: 'mandate', label: 'It keeps to the approved mandate, the brief and the user\'s decisions' },
+  ],
+  beats: [
+    { key: 'order', label: 'Each scene follows from the ones before, and the order serves the story' },
+    { key: 'shape', label: 'Opening, inciting incident, turning points, escalation and climax are placed as far as this text supports them' },
+    { key: 'time', label: 'Story days, travel and elapsed time are possible, and compression says what it does' },
+    { key: 'knowledge', label: 'Nobody acts on what they cannot know yet' },
+    { key: 'coverage', label: 'What the outline keeps is carried by a scene, and setups reach their payoffs' },
+    { key: 'length', label: 'The lengths suit the material and the target runtime' },
+    { key: 'user', label: 'The approved outline, the brief and the user\'s decisions are respected' },
+  ],
+  treatment: [
+    { key: 'visible', label: 'Each scene can be understood from what is seen and heard, without its dialogue' },
+    { key: 'inner', label: 'What is internal in the book has become action, image, sound or silence, with its meaning kept' },
+    { key: 'purpose', label: 'Props, sound and scene partners each have a purpose' },
+    { key: 'open', label: 'Silence, ambiguity and subtext that are meant are marked, and are not explained away' },
+    { key: 'sources', label: 'It rests on the passages it cites, and inventions are named as such' },
+    { key: 'same', label: 'It keeps to the approved beats and the mandate, and writes no lines of dialogue' },
   ],
   plan: [
     { key: 'experience', label: 'The film keeps the emotional experience of the book' },
@@ -103,7 +160,7 @@ export const CHECKS: Record<ArtifactKey, { key: string; label: string }[]> = {
   ],
 };
 
-/** The four craft techniques that are weighed for every film. Each has one lead; the others named look at it closely, and all six approve it. */
+/** The four craft techniques that are weighed for every film. Each has one lead; the others named look at it closely, and all six vote on it. */
 export const TECHNIQUES: { id: string; key: TechniqueKey; label: string; lead: AgentKey; with: AgentKey[]; ask: string }[] = [
   { id: 'CT1', key: 'opening', label: 'Opening hook and inciting incident', lead: 'structure', with: ['story', 'tone'], ask: 'Does the opening create interest, establish the situation it needs, and bring in the central disruption at an effective point for this runtime, genre and experience? Consider placing it early, but do not set a page deadline. If the supplied text does not contain an inciting incident, say so and do not make one up.' },
   { id: 'CT2', key: 'time', label: 'Compression of story time', lead: 'structure', with: ['story', 'design'], ask: 'Would shortening months or years of story time into days or weeks add urgency and pace? Check cause and effect, development, travel, relationships, injuries, aging, wardrobe and later payoffs. Keep the original span where compression would weaken meaning or plausibility.' },

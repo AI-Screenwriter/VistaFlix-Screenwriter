@@ -6,6 +6,7 @@ import type { Project } from '../project';
 import { currentScript, scriptStats } from '../screenplay/script';
 import { cueName } from '../screenplay/validate';
 import { uniq, UserError } from '../util';
+import { beatBlocks, lookbookBlocks, mandateBlocks, movementBlocks, outlineBlocks, recordBlocks, sheetBlocks, treatmentBlocks } from './handoffs';
 import { unpreserved } from '../pipeline/plan';
 import { markdownBrand } from './brand';
 import { costumeSheet, councilHistory, csv, decisions, designBible, visualNotes, wardrobe } from './documents';
@@ -22,8 +23,9 @@ export type Block =
   | { t: 'break' }
   | { t: 'table'; head: string[]; rows: string[][]; widths: number[] };
 
-export type ReportKey = 'bible' | 'plan' | 'decisions' | 'design' | 'wardrobe' | 'costume' | 'continuity' | 'issues' | 'agents' | 'breakdown' | 'companion';
+export type ReportKey = 'mandate' | 'outline' | 'beats' | 'treatment' | 'lookbook' | 'movement' | 'sheets' | 'handoffs' | 'bible' | 'plan' | 'decisions' | 'design' | 'wardrobe' | 'costume' | 'continuity' | 'issues' | 'agents' | 'breakdown' | 'companion';
 export const REPORT_TITLE: Record<ReportKey, string> = {
+  mandate: 'Creative Mandate and Lens Brief', outline: 'Story Outline and Adaptation Decision Register', beats: 'Beat Sheet and Timeline', treatment: 'Visual Scene Treatment', lookbook: 'Lookbook', movement: 'Movement Notes', sheets: 'Scene Continuity Sheets', handoffs: 'Handoff Records',
   bible: 'Story Bible', plan: 'Adaptation Plan and Source Map', decisions: 'Included and Left Out', design: 'Character Design Bible', wardrobe: 'Wardrobe and Outfit Catalog', costume: 'Costume Continuity Sheet', continuity: 'Continuity Report', issues: 'Outstanding Editorial Issues', agents: 'Editorial Agents Report', breakdown: 'Production Breakdown', companion: 'Visual Production Notes',
 };
 
@@ -34,6 +36,14 @@ const refsText = (r: SourceRef[]) => r.map((x) => `${x.pid} "${x.quote}"${x.veri
 
 export function report(project: Project, key: ReportKey): Block[] {
   switch (key) {
+    case 'mandate': return mandateBlocks(project);
+    case 'outline': return outlineBlocks(project);
+    case 'beats': return beatBlocks(project);
+    case 'treatment': return treatmentBlocks(project);
+    case 'lookbook': return lookbookBlocks(project);
+    case 'movement': return movementBlocks(project);
+    case 'sheets': return sheetBlocks(project);
+    case 'handoffs': return recordBlocks(project);
     case 'bible': return bible(project);
     case 'plan': return plan(project);
     case 'continuity': return continuity(project);
@@ -106,7 +116,7 @@ function continuity(P: Project): Block[] {
 
 function issues(P: Project): Block[] {
   const st = P.snapshot().status;
-  const out: Block[] = [h1('Where the project stands'), { t: 'p', text: st.complete ? 'Every paragraph of the chosen text was read, the plan is approved, every scene is written, the reviews leave no serious finding open, all six agents approve the same present revision, and the Editor Guide for that revision is approved. Smaller points that are still open are listed below.' : 'The project is not complete.' }, ...p('', st.partOnly ?? ''), ...st.outstanding.map((t): Block => ({ t: 'li', text: t }))];
+  const out: Block[] = [h1('Where the project stands'), { t: 'p', text: st.complete ? `Every paragraph of the chosen text was read, the plan is approved, every scene is written, the reviews leave no serious finding open, the council approved the same present revision (${consensus(P).label.toLowerCase()}), and the Editor Guide for that revision is approved. Smaller points that are still open are listed below.` : 'The project is not complete.' }, ...p('', st.partOnly ?? ''), ...st.outstanding.map((t): Block => ({ t: 'li', text: t }))];
   const src = P.issues.filter((i) => !i.resolution || i.resolution.action === 'accepted');
   if (src.length) out.push(h1('Source text'), ...src.map((i): Block => ({ t: 'li', text: `${i.message}${i.resolution ? ` Accepted: ${i.resolution.note || 'no note'}` : ''}` })));
   const unsure = P.records.interpretations.filter((i) => i.question || i.basis === 'uncertain' || i.basis === 'conflicting');
@@ -129,7 +139,7 @@ function agents(P: Project): Block[] {
   if (!a.studies.length && !a.reviews.length) throw new UserError('The editorial agents have not worked on this project yet.');
   const c = consensus(P);
   const out: Block[] = [h1('Agreement')];
-  out.push({ t: 'p', text: c.approved ? `Approved by all six agents: ${c.revision}. Each reviewed it separately. The app withdraws an approval when the screenplay, plan, brief, story bible or one of your decisions changes. Agreement means these checks found nothing serious. It does not prove that the screenplay is perfect.` : 'The six agents have not agreed on the present screenplay.' }, ...c.why.map((t): Block => ({ t: 'li', text: t })));
+  out.push({ t: 'p', text: c.approved ? `${c.label}: ${c.revision}. Each of the six reviewed it separately. The app withdraws an approval when the screenplay, plan, brief, story bible or one of your decisions changes. Agreement means these checks found nothing serious. It does not prove that the screenplay is perfect.` : `${c.label}. The council has not approved the present screenplay.` }, ...c.why.map((t): Block => ({ t: 'li', text: t })));
   out.push({ t: 'table', head: ['Agent', 'Last revision reviewed', 'Decision'], widths: [4, 2, 3], rows: AGENTS.map((x) => { const r = (c.revision && reviewOf(P, x.key, c.revision)) || a.reviews.filter((y) => y.agent === x.key).at(-1); return [x.name, r?.revision ?? 'None', r ? `${DECISION_LABEL[r.decision]}${r.revision === c.revision ? '' : ' (out of date)'}` : 'Not reviewed']; }) });
   const run = a.runs.at(-1);
   if (run?.outcome) out.push(...p('Last run', `${run.outcome.text} ${run.outcome.next}`));
@@ -156,7 +166,7 @@ function agents(P: Project): Block[] {
     if (!rs.length) continue;
     out.push(h1(`${v.id}. ${v.why}`));
     for (const r of rs) {
-      out.push(h2(`${agentName(r.agent)}: ${DECISION_LABEL[r.decision]}`), { t: 'p', text: r.summary }, ...p('Not counted', r.superseded ?? ''), ...p('Corrected by the app', r.overruled ?? ''), ...p('Judged again', r.scope ? `${r.scope.scenes.join(', ')}. The judgment of ${r.scope.kept.join(', ')} was kept from ${r.scope.base}, because nothing in or behind them had changed.` : ''));
+      out.push(h2(`${agentName(r.agent)}: ${DECISION_LABEL[r.decision]}`), { t: 'p', text: r.summary }, ...p('Checked against its own field', r.checked ?? ''), ...p('Dissent', r.dissent ?? ''), ...p('Not counted', r.superseded ?? ''), ...p('Corrected by the app', r.overruled ?? ''), ...p('Judged again', r.scope ? `${r.scope.scenes.join(', ')}. The judgment of ${r.scope.kept.join(', ')} was kept from ${r.scope.base}, because nothing in or behind them had changed.` : ''));
       out.push(...r.areas.map((x): Block => ({ t: 'li', text: `${areaLabel(x.area)}: ${x.works ? 'works' : 'does not work yet'}. ${x.note}${x.from ? ` Kept from ${x.from}.` : ''}` })));
       out.push(...p('Raised', r.issues.map((x) => `${x} ${a.issues.find((y) => y.id === x)?.title ?? ''}`).join('; ')));
     }

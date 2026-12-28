@@ -1,9 +1,11 @@
 import type { AgentIssue, AgentKey, AgentReview, AgentRun, AreaKey, RevisionProposal, ScreenplayRevision, ScriptElement } from '../../shared/types';
-import { AGENTS, agentName, AREAS, raisedBy, serious, unsettled } from '../../shared/agents';
+import { AGENTS, agentName, AREAS, positionOf, raisedBy, serious, unsettled } from '../../shared/agents';
+import { BALLOTS, REQUIREMENT, affirms, approvalLabel, blocking, inField, POLICY, REQUIREMENTS, RESPONSIBLE } from '../../shared/approval';
 import { AnswerRejected, ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
-import { designItems, mapLooks, staleLooks, missingLooks } from '../pipeline/design';
+import { designItems, staleLooks } from '../pipeline/design';
+import { beatLine, recordHandoff, visualLine } from '../pipeline/handoffs';
 import { finish } from '../checkpoints';
 import { addVersion, clearFlags, filmContext, ledger, needsDraft, sourceFor, toContinuity, type ContinuityAnswer } from '../pipeline/draft';
 import { continuitySchema, CRAFT, elementSchema } from '../screenplay/schema';
@@ -14,9 +16,10 @@ import { scopeNote, type Project } from '../project';
 import { currentScript, sceneText, scriptHash, scriptStats, type ScriptScene } from '../screenplay/script';
 import { elementProblems } from '../screenplay/validate';
 import { now, stable, tokens, uniq, UserError } from '../util';
-import { escalate, hear, issuesOf, LEDGER_FAULT, LEDGER_RULES, ledgerFaults, ledgerText, note, settle, type Raised } from './ledger';
+import { hearAgain } from './council';
+import { bearable, deferenceFaults, escalate, evidenceFaults, hear, howGiven, issuesOf, leadLine, LEDGER_RULES, reserveRest, ledgerFaults, ledgerText, NOT_CHECKED, note, settle, type Raised } from './ledger';
 import { RunLimit, withinBudget } from './limits';
-import { CHECKLIST, PANEL, roleText } from './roles';
+import { CHECKLIST, PANEL, ROLES_VERSION, roleText, VOTING } from './roles';
 import { changesSince, consensus, lastReview, openQuestions, openRevision, presentRevision, reviewOf, storeContinuity, waitingProposals } from './state';
 import { sourceCheck } from './study';
 
@@ -36,13 +39,14 @@ export function assertReviewable(p: Project) {
 // ---------- One agent reviews one exact revision ----------
 
 const reviewSchema = obj({
-  decision: oneOf(['approved', 'revision', 'needs-input'], 'approved: you would stand behind this exact revision. revision: it has to change first. needs-input: only the user or missing source text can settle it'),
+  decision: oneOf(['approved', 'acceptable', 'supports', 'revision', 'needs-input'], `${BALLOTS}. needs-input: only the user or missing source text can settle it, never a routine creative choice`),
+  own_field: str('What in this revision touches your own field, and what you compared it with. If nothing does, say where you looked for a conflict'),
   summary: str('Two to four candid sentences from your specialty, weaknesses first'),
   areas: list(obj({ area: oneOf(AREA_KEYS), works: bool(), note: str('What you looked at and found, with scene ids') }), 'One entry for each of the eleven areas, or for the areas you are asked about'),
   earlier_issues: list(obj({ issue: str(), status: oneOf(['resolved', 'stands']), reason: str('What on the page now shows it') }), 'One entry for each of your earlier issues'),
   issues: list(obj({
     area: oneOf(AREA_KEYS), severity: oneOf(SEVERITY, 'critical: the film does not work until this is fixed. major: a viewer would notice. minor: a polish. note: worth knowing'),
-    title: str(), scenes: list(str(), 'Ids of the scenes with the problem'), quotes: list(obj({ scene: str(), quote: str('Words copied exactly from that scene') })), source: refs,
+    requirement: oneOf(REQUIREMENTS.map((r) => r.key), REQUIREMENT), title: str(), scenes: list(str(), 'Ids of the scenes with the problem'), quotes: list(obj({ scene: str(), quote: str('Words copied exactly from that scene') })), source: refs,
     problem: str(), effect: str('What it does to the audience or the adaptation'), correction: str('The smallest change that solves it'), affected: list(str(), 'Other scenes a correction would touch'),
     needs_later_source: bool('True only for a judgment about the whole book that cannot be made from the part supplied'),
     same_as: str('Id of the issue in the review ledger that this concern belongs to. Empty if nobody has raised it'),
@@ -52,7 +56,7 @@ const reviewSchema = obj({
   question: obj({ ask: str('For needs-input: the exact decision, as a question. Otherwise empty'), why: str(), scenes: list(str()), source: refs, options: list(obj({ label: str(), consequence: str() })), recommended: num('Index of the option you recommend, from 0') }),
 });
 interface ReviewAnswer {
-  decision: AgentReview['decision']; summary: string; areas: { area: AreaKey; works: boolean; note: string }[]; earlier_issues: { issue: string; status: 'resolved' | 'stands'; reason: string }[];
+  decision: AgentReview['decision']; own_field: string; summary: string; areas: { area: AreaKey; works: boolean; note: string }[]; earlier_issues: { issue: string; status: 'resolved' | 'stands'; reason: string }[];
   issues: Raised[];
   question: { ask: string; why: string; scenes: string[]; source: R; options: { label: string; consequence: string }[]; recommended: number };
 }
@@ -63,7 +67,11 @@ function reviewMaterial(ctx: Ctx, script: ScriptScene[], only?: string[]): strin
   const st = scriptStats(script);
   const checks = p.review.findings.filter((f) => f.review === 'formatting' && f.status === 'open').map((f) => `[${f.severity}] ${f.scenes.join(', ')} ${f.problem}`);
   const unsure = p.records.interpretations.filter((i) => i.userDecision || i.basis === 'uncertain' || i.basis === 'conflicting').map((i) => `${i.id} [${i.basis}${i.userDecision ? ', decided by the user' : ''}] ${i.reading} (${i.refs.map((r) => r.pid).join(', ')})`);
-  const head = `${filmContext(p)}\n${block('readings_to_handle_with_care', unsure.join('\n'))}\n${block('continuity_record', p.approvedPlan!.scenes.map((s) => { const d = p.drafts.find((x) => x.sceneId === s.id); return d ? `${s.id}: ${JSON.stringify(d.continuity)}` : ''; }).join('\n'))}\n${p.design?.looks.length ? `${block('character_design_and_wardrobe', designItems(p.design))}\nThe page carries only what matters dramatically. It does not have to repeat these records, but it may not contradict them.\n` : ''}${block('scene_map', p.approvedPlan!.scenes.map((s) => `${s.id} from ${s.bookScenes.join(', ') || 'nothing in the book'}: ${sourceFor(p, s).map((x) => x.id).join(' ')}`).join('\n'))}\n${block('format_check_by_the_app', checks.join('\n'))}\nIn the screenplay, # marks a scene heading, @ a character cue, ( a parenthetical, " dialogue, and > a transition. It runs about ${st.pages} pages against a target of ${p.brief!.runtime} minutes.\n${block('screenplay', scriptText(script))}`;
+  // A record made for an earlier version of a scene proves nothing about this one. The wardrobe is brought up to date after the scenes are approved.
+  const old = new Set(staleLooks(p));
+  const worn = p.design && { ...p.design, looks: p.design.looks.filter((l) => !old.has(l)) };
+  const beats = p.approvedPlan!.scenes.filter((s) => s.beat || s.visual);
+  const head = `${filmContext(p)}${beats.length ? `\n${block('beats_and_treatment', beats.map((s) => `${s.id}${beatLine(s.beat)}${visualLine(s.visual)}`).join('\n'))}` : ''}\n${block('readings_to_handle_with_care', unsure.join('\n'))}\n${block('continuity_record', p.approvedPlan!.scenes.map((s) => { const d = p.drafts.find((x) => x.sceneId === s.id); return d ? `${s.id}: ${JSON.stringify(d.continuity)}` : ''; }).join('\n'))}\n${worn?.looks.length ? `${block('character_design_and_wardrobe', designItems(worn))}\nThe page carries only what matters dramatically. It does not have to repeat these records, but it may not contradict them.\n` : ''}${block('scene_map', p.approvedPlan!.scenes.map((s) => `${s.id} from ${s.bookScenes.join(', ') || 'nothing in the book'}: ${sourceFor(p, s).map((x) => x.id).join(' ')}`).join('\n'))}\n${block('format_check_by_the_app', checks.join('\n'))}\nIn the screenplay, # marks a scene heading, @ a character cue, ( a parenthetical, " dialogue, and > a transition. It runs about ${st.pages} pages against a target of ${p.brief!.runtime} minutes.\n${block('screenplay', scriptText(script))}`;
   let room = inputBudget(ctx.settings) - tokens(head) - 14_000;
   if (room < 0) throw new UserError(`The whole screenplay and its records do not fit in one request to ${ctx.settings.model}.`, 'Choose a model with a larger context window in Settings. An agent has to read the whole revision before it can approve it.');
   if (only) {
@@ -80,7 +88,7 @@ function reviewMaterial(ctx: Ctx, script: ScriptScene[], only?: string[]): strin
   return `${head}\n\nThe original passages behind the scenes. Other parts of the book are not shown:\n${bookText(used)}`;
 }
 
-const REVIEW = () => `${EDITOR}\n\n${PANEL}\n\nYou are reviewing one exact revision of the finished screenplay. Read all of it. Judge it first from your own specialty, then work through the whole checklist, because every editor answers for the whole film.\n\nThe checklist:\n${CHECKLIST}\n\nApprove only if you would stand behind this revision as it is. Approval is not politeness and it is not proof of perfection: minor reservations can stay on record beside it. Every critical or major issue has to quote the screenplay or the book. Choices the user approved are not faults, though a scene that carries one out badly can be.\n\n${LEDGER_RULES}`;
+const REVIEW = () => `${EDITOR}\n\n${PANEL}\n\nYou are reviewing one exact revision of the finished screenplay. Read all of it. Judge it first from your own specialty, then work through the whole checklist, so that a problem in another field that you can show is not missed.\n\nThe checklist:\n${CHECKLIST}\n\n${VOTING} A yes is not proof of perfection: reservations stay on record beside it. Every critical or major issue has to quote the screenplay or the book. Choices the user approved are not faults, though a scene that carries one out badly can be.\n\n${LEDGER_RULES}`;
 learn('review', () => [REVIEW(), reviewSchema]);
 
 type Material = (scenes?: string[]) => string;
@@ -108,6 +116,7 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
   }
   const weak = scope ? before!.areas.filter((x) => !x.works).map((x) => x.area) : [];
   const history = ledgerText(p, { reading: { rev: rev.id, agent } });
+  const defers = (v: ReviewAnswer) => deferenceFaults(agent, RESPONSIBLE.screenplay, v.decision, mine.filter((i) => v.earlier_issues.some((e) => e.issue === i.id && e.status === 'stands')), v.issues);
   const q = {
     stage: 'agents', step, agent, label: `${rev.id} reviewed: ${AGENTS.find((x) => x.key === agent)!.short}`, schema: reviewSchema, maxTokens: 24_000,
     system: REVIEW(),
@@ -115,7 +124,7 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
       { text: material(scope?.scenes), cache: true },
       {
         text: [
-          `${roleText(agent)}${methods(p, agent)}`,
+          `${roleText(agent)}${methods(p, agent)}`, leadLine(agent, RESPONSIBLE.screenplay),
           part ? 'Only part of the book is supplied, by the user\'s choice. Judge this as an adaptation of that part: its internal progression, and what it deliberately leaves open. A setup that later chapters would answer is not a fault. Nothing in the script may invent what those chapters settle. Where a judgment concerns the whole book, such as its overall structure, arc or ending, report it with needs_later_source true and severity minor or note.' : 'The whole book is supplied, so needs_later_source is false throughout.',
           scope ? `You reviewed ${scope.base} and this is what has happened since: ${scope.why.join(' ')}\nJudge these scenes now: ${scope.scenes.join(', ')}. Then look at whether the change has broken anything elsewhere. Your judgment of ${scope.kept.join(', ')} is on record and still stands, because nothing in or behind ${scope.kept.length === 1 ? 'it' : 'them'} has changed. Under areas, give only the areas that the change bears on${weak.length ? `, and in any case ${weak.join(', ')}, which did not work before` : ''}. Your decision is for ${rev.id} as a whole.`
             : before && change?.scenes.length ? `Since you last read it, these scenes have changed: ${change.scenes.join(', ')}. The change may have solved something, or broken something else.` : '',
@@ -132,13 +141,12 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
       ...v.issues.flatMap((i) => [
         ...(i.scenes.length ? [] : [`"${i.title}" names no scene.`]),
         ...[...i.scenes, ...i.affected, ...i.quotes.map((x) => x.scene)].filter((s) => !ids.has(s)).map((s) => `"${i.title}": there is no scene ${s}.`),
-        ...badRefs(p, `"${i.title}"`, i.source),
-        ...i.quotes.filter((x) => ids.has(x.scene) && !quoted(script, x.scene, x.quote)).map((x) => `"${i.title}": the words "${x.quote.slice(0, 80)}" are not in ${x.scene}.`),
-        ...(serious(i) && !i.quotes.length && !i.source.length ? [`"${i.title}" is ${i.severity} and has to quote the screenplay or the book.`] : []),
+        ...evidenceFaults(p, i, (scene, q) => quoted(script, scene, q)),
         ...(i.needs_later_source && !part ? [`"${i.title}": the whole book is supplied, so this cannot be waiting for later source material.`] : []),
         ...(i.needs_later_source && serious(i) ? [`"${i.title}": a judgment that needs later source material is a minor point or a note.`] : []),
         ...ledgerFaults(p, i, agent, rev, scope?.kept ?? []),
       ]),
+      ...(v.own_field.trim() ? [] : [NOT_CHECKED]), ...defers(v),
       ...(v.decision === 'revision' && !v.issues.some((i) => !i.needs_later_source) && !v.earlier_issues.some((e) => e.status === 'stands') ? ['You ask for a revision but name nothing that has to change.'] : []),
       ...(v.decision === 'needs-input' && (!v.question.ask.trim() || v.question.options.length < 2) ? ['State the question for the user, with at least two options.'] : []),
       ...badRefs(p, 'The question', v.question.source), ...v.question.scenes.filter((s) => !ids.has(s)).map((s) => `The question: there is no scene ${s}.`),
@@ -148,8 +156,8 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
   try {
     a = await ask<ReviewAnswer>(ctx, q);
   } catch (e) {
-    // An agent that will not let a settled matter rest is not silenced. The matter goes to the user.
-    if (!(e instanceof AnswerRejected) || !e.answer || !e.problems.every((x) => x.startsWith(LEDGER_FAULT))) throw e;
+    // An agent that repeats a settled matter, or cannot show what it says, is still heard. The point is recorded and holds nothing up.
+    if (!(e instanceof AnswerRejected) || !e.answer || !e.problems.every(bearable)) throw e;
     a = e.answer as ReviewAnswer;
   }
 
@@ -161,7 +169,8 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
     named.push(i.id);
     st.questions.push({ id: p.nextId('D'), stage: 'review', kind: 'creative', question: a.question.ask, why: a.question.why, raisedBy: [agent], scenes: i.scenes, refs: i.refs, options: a.question.options, recommended: pick(a.question.recommended, a.question.options.length), issues: [i.id], at: now(), earlier: [] });
   }
-  const open = issuesOf(p).filter((i) => raisedBy(i).includes(agent) && serious(i) && unsettled(i) && !i.confirmed?.includes(agent));
+  // Its own field only. A defect it proved in another field stands in the way as an issue, not through its vote.
+  const open = issuesOf(p).filter((i) => raisedBy(i).includes(agent) && blocking(i) && !i.confirmed?.includes(agent) && (i.status === 'waiting' || inField(agent, RESPONSIBLE.screenplay, i.area)));
   const waits = open.some((i) => i.status === 'waiting');
   const decision = open.length ? (waits && open.every((i) => i.status === 'waiting') ? 'needs-input' : 'revision') : a.decision;
   const carried = scope ? AREA_KEYS.flatMap((k): AgentReview['areas'] => {
@@ -170,8 +179,9 @@ export async function reviewRevision(ctx: Ctx, agent: AgentKey, rev: ScreenplayR
     return x ? [x] : old ? [{ ...old, from: old.from ?? before!.revision }] : [];
   }) : a.areas;
   const review: AgentReview = {
-    agent, revision: rev.id, at: now(), stated: a.decision, decision, summary: a.summary, areas: carried, issues: uniq(named), ...(scope ? { scope } : {}),
-    ...(a.decision === 'approved' && decision !== 'approved' ? { overruled: `The agent answered "approved", but its own ${open.map((i) => i.id).join(', ')} ${open.length === 1 ? 'is' : 'are'} not settled, so the app does not count it.` } : {}),
+    agent, revision: rev.id, at: now(), stated: a.decision, decision, summary: a.summary, areas: carried, issues: uniq(named), ...(scope ? { scope } : {}), policy: POLICY.version, roles: ROLES_VERSION, position: positionOf(agent), ...howGiven(RESPONSIBLE.screenplay, decision, a.own_field, defers(a)),
+    ...(presentRevision(p)?.id !== rev.id ? { superseded: `${rev.id} changed before this answer arrived, so it cannot approve anything.` } : {}),
+    ...(affirms(a.decision) && !affirms(decision) ? { overruled: `The agent answered "${a.decision}", but its own ${open.map((i) => i.id).join(', ')} ${open.length === 1 ? 'is' : 'are'} not settled, so the app does not count it.` } : {}),
   };
   const old = reviewOf(p, agent, rev.id);
   if (old) old.superseded = 'You asked for a new review of this revision.';
@@ -185,8 +195,6 @@ const pick = (n: number, len: number) => (Number.isInteger(n) && n >= 0 && n < l
 /** Brings the script's own records up to date and fixes the exact revision everyone will read. */
 async function prepare(ctx: Ctx, why: string) {
   const p = ctx.project;
-  // Wardrobe follows the scenes as they are written now.
-  if (p.design && (staleLooks(p).length || missingLooks(p).length)) await mapLooks(ctx);
   const stale = p.drafts.filter((d) => d.notesFromVersion !== d.current && p.approvedPlan!.scenes.some((s) => s.id === d.sceneId)).map((d) => d.sceneId);
   if (stale.length) await refreshContinuity(ctx, stale);
   const script = currentScript(p);
@@ -220,7 +228,7 @@ const fixSchema = obj({
   contested: list(obj({
     issues: list(str()), kind: oneOf(['fact', 'creative'], 'fact: the book can settle it. creative: you judge it differently for a good reason'), why: str('Your reason, addressed to the agent that raised it'), source: refs,
   }), 'Issues you should not simply carry out: two that pull against each other, one the book contradicts, or one that trades one real value for another'),
-  changes_approved: list(obj({ what: str(), why: str(), whose: oneOf(['user', 'agents'], 'user: the user wrote, chose, locked or decided it. agents: the six approved it') }), 'Anything here that departs from the approved plan, the bible or a decision by the user. Empty if nothing does'),
+  changes_approved: list(obj({ what: str(), why: str(), whose: oneOf(['user', 'agents'], 'user: the user wrote, chose, locked or decided it. agents: the council approved it') }), 'Anything here that departs from the approved plan, the bible or a decision by the user. Empty if nothing does'),
   undoes: list(obj({ issue: str(), why: str() }), 'Settled issues in the review ledger that this change would bring back or go against. Empty if none'),
   affected: list(str(), 'Scenes not rewritten here that this change may touch'),
 });
@@ -432,7 +440,7 @@ export function syncFindings(p: Project) {
 
 /**
  * Code, not a seventh agent, runs the panel: six separate reviews of one exact revision, then corrections,
- * then new reviews, until all six approve the same revision or something has to stop it. Every step is
+ * then new reviews, until at least four of the six approve the same revision with no proven defect open, or something has to stop it. Every step is
  * saved, and the next step is worked out from what is saved, so a run can be cut off anywhere and carry on.
  */
 export async function runPanel(ctx: Ctx): Promise<AgentRun['status']> {
@@ -450,9 +458,10 @@ export async function runPanel(ctx: Ctx): Promise<AgentRun['status']> {
   const end = async (status: AgentRun['status'], text: string, next: string) => {
     Object.assign(r, { status, endedAt: now(), outcome: { text, next } });
     syncFindings(p);
-    await p.save('agents', 'flags', 'review');
+    recordHandoff(p, 'screenplay', status === 'approved' ? 'approved' : status === 'limit' ? 'limit' : 'waiting');
+    await p.save('agents', 'flags', 'review', 'handoffs');
     progress.log(text, status === 'approved' ? 'info' : 'warn');
-    progress.step('Editorial agents', { approved: 'All six approve', waiting: 'Waiting for you', limit: 'Stopped at a limit', running: '' }[status], 1, 1);
+    progress.step('Editorial agents', { approved: consensus(p).label, waiting: 'Waiting for you', limit: 'Stopped at a limit', running: '' }[status], 1, 1);
     return status;
   };
   const askUser = () => {
@@ -474,41 +483,51 @@ export async function runPanel(ctx: Ctx): Promise<AgentRun['status']> {
       guard();
       const { rev, script, material } = await prepare(ctx, r.rounds ? `Round ${r.rounds + 1}, after corrections` : 'The first round of this run');
       fileFindings(p, rev.id);
+      hearAgain(st.reviews.filter((x) => x.revision === rev.id));
       const pass = r.rounds + 1;
       for (const [i, a] of AGENTS.entries()) {
         if (reviewOf(p, a.key, rev.id)) continue;
         guard();
         progress.step(`Round ${pass} of up to ${st.limits.maxRounds}: independent review of ${rev.id}`, a.name, i, AGENTS.length);
         await reviewRevision(ctx, a.key, rev, script, material);
+        if (presentRevision(p)?.id !== rev.id) break;
       }
-      if (consensus(p).approved) {
-        for (const s of script) clearFlags(p, s.sceneId, `All six agents read ${rev.id} and approved it.`);
-        const left = issuesOf(p).filter((i) => i.status === 'open').length;
-        return await end('approved', `All six agents approve ${rev.id}.${left ? ` ${left === 1 ? '1 minor reservation stays' : `${left} minor reservations stay`} on record.` : ''}`, 'Read it yourself, then export it. Agreement means the checks found nothing serious. It does not prove the screenplay is perfect.');
+      // Something changed while they were reading. What they said about the old text cannot settle the new one.
+      if (presentRevision(p)?.id !== rev.id) continue;
+      const c = consensus(p);
+      if (c.approved) {
+        for (const s of script) clearFlags(p, s.sceneId, `All six agents read ${rev.id}, and ${c.approvals.length} approved it.`);
+        reserveRest(p, undefined, rev.id, c);
+        const left = issuesOf(p).filter((i) => i.status === 'open' || (i.status === 'reserved' && i.resolution?.revision === rev.id)).length;
+        return await end('approved', `Screenplay ${rev.id}: ${approvalLabel(c.approvals.length).toLowerCase()}.${left ? ` ${left === 1 ? '1 reservation stays' : `${left} reservations stay`} on record.` : ''}`, 'Read it yourself, then export it. Approval means the checks found nothing serious and proven. It does not prove the screenplay is perfect.');
       }
-      const firm = new Set(AGENTS.filter((a) => reviewOf(p, a.key, rev.id)?.decision === 'revision').map((a) => a.key));
+      const firm = new Set(AGENTS.filter((a) => !affirms(reviewOf(p, a.key, rev.id)?.decision)).map((a) => a.key));
       const todo = issuesOf(p).filter((i) => i.status === 'open' && i.scenes.length && (serious(i) || (i.severity === 'minor' && firm.has(i.agent))));
       const worst = [...todo].sort((a, b) => rank(a) - rank(b))[0];
       if (pass >= st.limits.maxRounds) {
         const asks = openQuestions(p, 'review').length;
         // Nothing is dropped and nothing is waved through. What is left goes to the user, one decision for each issue.
-        for (const i of todo.filter(serious)) escalate(p, i, rev.id, `The agents did not settle it within ${st.limits.maxRounds} review rounds.`);
-        return await end('limit', `The limit of ${st.limits.maxRounds} review rounds was reached without agreement on ${rev.id}. ${todo.length} ${todo.length === 1 ? 'issue is' : 'issues are'} still open.`, asks ? 'Settle the open decisions first, then run the agents again.' : worst ? `Decide on ${worst.id} first (${worst.title}). ${worst.status === 'waiting' ? 'It is under Decisions: have it corrected, or leave it as it is.' : 'Correct it by hand, ask for a targeted revision, or leave it as it is and say why.'} Then run the agents again.` : 'Read the open issues, then run the agents again.');
+        for (const i of todo.filter(blocking)) escalate(p, i, rev.id, `The agents did not settle it within ${st.limits.maxRounds} review rounds.`);
+        return await end('limit', `The limit of ${st.limits.maxRounds} review rounds was reached. ${rev.id} has ${c.approvals.length} of ${POLICY.seats} votes and is not approved. ${POLICY.needed} are needed, with no proven defect open. ${todo.length} ${todo.length === 1 ? 'issue is' : 'issues are'} still open.`, asks ? 'Settle the open decisions first, then run the agents again.' : worst ? `Decide on ${worst.id} first (${worst.title}). ${worst.status === 'waiting' ? 'It is under Decisions: have it corrected, or leave it as it is.' : 'Correct it by hand, ask for a targeted revision, or leave it as it is and say why.'} Then run the agents again.` : 'Read the open issues, then run the agents again.');
       }
       const stuck = todo.filter((i) => serious(i) && (i.failed ?? 0) >= 2);
-      if (stuck.length) {
-        for (const i of stuck) escalate(p, i, rev.id, `${i.failed} corrections have not satisfied the agents that raised it.`);
+      const proof = stuck.filter(blocking);
+      if (proof.length) {
+        for (const i of proof) escalate(p, i, rev.id, `${i.failed} corrections have not satisfied the agents that raised it.`);
         await p.save('agents');
         return await askUser();
       }
-      if (todo.length) {
-        await carryOut(ctx, tasksFor(todo), rev, st.limits.revisions, guard, () => { r.rounds++; });
+      // A preference that has been answered twice is put on record. It does not go to the user, and it holds nobody up.
+      for (const i of stuck) settle(i, 'reserved', 'app', rev.id, `Answered ${i.failed} times without satisfying the agent that raised it. It rests on a preference, or on nothing the app could find, so it is recorded and does not hold up the vote.`);
+      const rest = todo.filter((i) => !stuck.includes(i));
+      if (rest.length) {
+        await carryOut(ctx, tasksFor(rest), rev, st.limits.revisions, guard, () => { r.rounds++; });
       } else {
-        return await end('waiting', `${[...firm].map(agentName).join(', ')} did not approve ${rev.id}, but named nothing the app can hand on for correction.`, 'Read that review. Then change the scene by hand, or ask for a targeted revision.');
+        return await end('limit', `${rev.id} has ${c.approvals.length} of ${POLICY.seats} votes, and ${POLICY.needed} are needed. ${[...firm].map(agentName).join(', ')} did not approve it, but named nothing the app can hand on for correction.`, 'Read that review. Then change the scene by hand, or ask for a targeted revision.');
       }
     }
   } catch (e) {
     if (!(e instanceof RunLimit)) throw e;
-    return end('limit', `${e.message} The six agents have not agreed.`, 'Everything done so far is saved. Raise the limit under Limits and run the agents again to carry on, or settle the open issues by hand.');
+    return end('limit', `${e.message} The screenplay is not approved.`, 'Everything done so far is saved. Raise the limit under Limits and run the agents again to carry on, or settle the open issues by hand.');
   }
 }

@@ -42,7 +42,8 @@ let slow = 0;
 const service = await fakeService(async (r) => {
   if (slow && kindOf(r) === 'agentReview') await new Promise((ok) => setTimeout(ok, slow));
   const a = mechanical(r) as any;
-  // The older version asks about fewer areas, and takes answers about those only.
+  // The older version asks for fewer things, and takes answers about those only.
+  if (r.schema.properties && !r.schema.properties.own_field) delete a.own_field;
   const known: string[] | undefined = r.schema.properties?.areas?.items?.properties?.area?.enum;
   if (known) a.areas = a.areas.filter((x: { area: string }) => known.includes(x.area));
   return a;
@@ -186,9 +187,13 @@ try {
     says('books, bibles, plans, every scene version, reviews, ledger, answers, exports and backups are as they were');
 
     let s = await call('snapshot', was.main);
+    // Something the user accepted before the app asked why is on record as theirs, and no longer stands in for a review.
+    const accepted = Object.entries<any>(s.councils).filter(([, c]) => c.byUser).map(([k]) => k);
+    for (const k of accepted) assert.equal(s.councils[k].approved, false, `${k} is called approved`);
     if (six) {
-      assert.deepEqual([s.consensus.approvals.length, s.consensus.approved, s.status.complete], was.standing);
-      says(`the finished project still has its ${s.consensus.approvals.length} approvals`);
+      assert.deepEqual([s.consensus.approvals.length, s.consensus.approved], was.standing.slice(0, 2));
+      assert.equal(s.status.complete, was.standing[2] && !accepted.length, s.status.outstanding.join(' '));
+      says(`the finished project still has its ${s.consensus.approvals.length} approvals${accepted.length ? `, and ${accepted.join(' and ')} wait for their review` : ''}`);
     } else {
       assert.equal(s.consensus.approvals.length, 5);
       assert.equal(s.consensus.approved, false);
@@ -227,10 +232,12 @@ try {
     const kinds = service.seen.slice(n).map((r) => kindOf(r));
     console.log(`      requests: ${JSON.stringify(kinds.reduce((a, k) => ({ ...a, [k]: (a[k] ?? 0) + 1 }), {} as Record<string, number>))}`);
     assert.ok(!kinds.some((k) => ['read', 'bible', 'structure', 'sequence', 'draft'].includes(k)), 'work finished in the older version was asked for again');
-    // The user accepted the bible and the plan in the older version. That stands, under its own name, until the six review them.
+    // A plan the council had approved is not sent through steps that did not exist then. Any other gets them now.
+    const steps = ['mandate', 'outline', 'beats', 'treatment'];
+    const inOrder = steps.every((k) => s.councils[k].state !== 'none');
     for (const [k, c] of Object.entries<any>(s.councils)) {
       console.log(`      ${k}: ${c.state}, ${c.approvals.length} approvals`);
-      if (['bible', 'plan'].includes(k) && c.state === 'accepted') continue;
+      if (!inOrder && steps.includes(k)) { assert.equal(c.state, 'none', k); continue; }
       assert.deepEqual([k, c.state, new Set(c.approvals.map((x: any) => x.agent ?? x)).size], [k, 'approved', 6], c.why.join(' '));
     }
     assert.deepEqual([s.consensus.approved, s.consensus.approvals.length], [true, 6]);

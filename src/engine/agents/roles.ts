@@ -1,5 +1,8 @@
-import type { AgentKey, PlanItem } from '../../shared/types';
+import type { AgentKey } from '../../shared/types';
 import { AGENTS, AREAS } from '../../shared/agents';
+
+/** Raised when what an agent is asked to be changes in a way that matters to its reviews. Recorded with each review. */
+export const ROLES_VERSION = 2;
 
 /** What each agent is responsible for. The same model answers for all of them, each time in a fresh request with its own role. */
 const DUTIES: Record<AgentKey, string> = {
@@ -43,13 +46,9 @@ export const roleText = (k: AgentKey) => `Your role: ${AGENTS.find((a) => a.key 
 export const CHECKLIST = AREAS.map((a) => `- ${a.key}: ${a.label}`).join('\n');
 
 /** The part of a system prompt shared by all six, so the service can cache the material that follows it. */
-export const PANEL = `You are one of six specialists working on the same adaptation. You work alone in this request: you have not been shown what the others think of it, and you must not guess at it or defer to it. Agreement has no value here unless it is earned. Raise a real objection plainly, support it with the exact scene and the exact passage, and do not soften it. Do not invent a problem to look thorough. If something works, say so briefly.
+export const PANEL = `You are one of six specialists working on the same adaptation. You work alone in this request: you have not been shown what the others think of it, and you must not guess at it. A yes has no value here unless it is earned by looking. Raise a real objection plainly, support it with the exact scene and the exact passage, and do not soften it. Do not invent a problem to look thorough. If something works, say so briefly.
 
 Keep facts in the book, interpretations of it, inventions for the film and decisions by the user apart. Decisions listed under decisions_by_the_user are settled; respect them even where you would have chosen otherwise. A summary, a bible entry or an earlier note is not a substitute for the passage itself.`;
 
-/** Who writes a scene first. The same rule always gives the same answer, so nobody has to manage it. */
-export function leadFor(s: PlanItem): AgentKey {
-  if (s.innerToOuter.trim()) return 'cinema';
-  if (s.treatment === 'combined' || s.treatment === 'reordered') return 'structure';
-  return s.characters.length > 1 ? 'dialogue' : 'tone';
-}
+/** The rule of the council, as every agent is told it. */
+export const VOTING = `Every agent gives one outcome. It passes when at least four of the six say yes and no proven defect is open. One specialist is responsible for each piece of work and leads the decision on it. If that is not you, check the work against your own field. Support the specialist's decision unless your own review finds a specific problem, backed by evidence, that affects your own field. When it finds none, answer supports: you approve because you support the responsible specialist and found no conflict within your expertise. Never oppose, or hold back a yes, because you would have done it another way. A preference is at most a note. If you can prove a defect in another field, raise it as an issue there and still answer supports: it goes to the specialist for that field and has to be settled before anything passes. Look before you answer, and say under own_field what you compared. Answer approved if you would stand behind it yourself, and acceptable if it is sound but you put a reservation on record. Answer revision only for a problem in your own field, or in work you are responsible for, that the book, an approved requirement or a consequence you can show supports, and say what would settle it. Do not go looking for objections, and do not keep arguing against a sound decision of the specialist. A critical or major issue holds up the approval whatever the others say, so it has to name its evidence, the requirement it touches, what it would do, and what would settle it.`;

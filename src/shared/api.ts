@@ -4,7 +4,7 @@ import type { App } from '../engine/app';
 export const CALLABLE = [
   'getSettings', 'saveSettings', 'setKey', 'clearKey', 'testConnection', 'library', 'createProject', 'openExample', 'openProjectFile', 'snapshot', 'renameProject', 'setSpendLimit',
   'chapter', 'paragraphs', 'search', 'editParagraph', 'setIncluded', 'setBookDetails', 'renameChapter', 'resolveIssue', 'decideInterpretation', 'saveEntry', 'deleteEntry', 'lockEntry', 'accept', 'reconsider',
-  'saveBrief', 'savePlanItem', 'decide', 'lockItem', 'setTechnique', 'moveScene', 'releaseOrder', 'addScene', 'removeScene', 'waive', 'saveFeature', 'lockFeature', 'rejectFeature', 'saveOutfit', 'lockOutfit', 'saveLook', 'lockLook', 'saveGuide', 'lockGuide', 'saveScene', 'restoreVersion', 'confirmScene', 'setFinding', 'acceptRevision', 'rejectRevision', 'answerQuestion', 'setIssueAside', 'setAgentLimits', 'setStopAfter', 'allowWeb', 'skills', 'useSkill', 'retireSkill', 'applySkills',
+  'saveBrief', 'savePlanItem', 'decide', 'lockItem', 'setTechnique', 'saveHandoffItem', 'moveScene', 'releaseOrder', 'addScene', 'removeScene', 'waive', 'saveFeature', 'lockFeature', 'rejectFeature', 'saveOutfit', 'lockOutfit', 'saveLook', 'lockLook', 'saveGuide', 'lockGuide', 'saveScene', 'restoreVersion', 'confirmScene', 'setFinding', 'acceptRevision', 'rejectRevision', 'answerQuestion', 'setIssueAside', 'setAgentLimits', 'setStopAfter', 'allowWeb', 'skills', 'useSkill', 'retireSkill', 'applySkills',
   'backup', 'backups', 'restoreBackup', 'estimate', 'consent', 'startJob', 'lastExport', 'pauseJob', 'stopJob', 'resumeJob', 'dismissJob', 'acceptRetry', 'unfinished', 'keepStep',
 ] as const satisfies readonly (keyof App)[];
 

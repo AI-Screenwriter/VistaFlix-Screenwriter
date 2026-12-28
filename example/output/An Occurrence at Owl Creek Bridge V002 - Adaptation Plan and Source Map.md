@@ -1,6 +1,6 @@
 # Adaptation Plan and Source Map
 
-An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 17 smaller findings open. Screenplay revision: V002, approved by all six editorial agents. Exported 2026-12-28.
 
 **Status:** Approved, version 1
 
@@ -308,23 +308,21 @@ _Book scenes: B017. c04.p0021 "swung gently from side to side beneath the timber
 
 **Treatment:** Left out
 
-**What happens:** The paragraph on his family, his politics, his reasons for not serving and his longing for distinction.
+**What happens:** The paragraph on his family, politics and reasons for not serving is left out.
 
-**What it did in the book:** It turns an unknown man on a plank into one with a cause and a weakness, and it makes our pity uneasy.
+**What it did in the book:** It gives an unknown man a cause and a weakness, and makes our pity uneasy.
 
-**Where that survives:** His envy, his cause and his household are played in SC003. That something kept him from enlisting does not survive.
+**Where that survives:** His look at the uniform, his talk, and the man he does not listen to. The reason he did not serve does not survive.
 
-**What is at risk:** Some viewers may take him for a man who avoided the war.
+**What is at risk:** The gate scene has to carry his envy of the uniform.
 
 **Smaller substitute considered:** A half-line about having been refused, begun and dropped. It was weighed and left out, because the look at the uniform says most of it.
 
-**Why:** It is telling, not a scene. What matters in it is played at the gate: his eagerness, his envy of the uniform, and the man he does not listen to.
+**Why:** It is telling and not a scene. What matters in it can be played at the gate.
 
 **Gained:** The film never stops to explain him.
 
-**Cost:** We never learn that something kept him from enlisting, only that he is not in uniform.
-
-**Character:** The gate scene has to carry his shame at not having served.
+**Cost:** That something kept him from enlisting. Some viewers may think that he avoided the war.
 
 _Book scenes: B004. c03.p0002 "Circumstances of an imperious nature, which it is unnecessary to relate here"_
 

@@ -30,7 +30,7 @@ export function BibleView() {
   const move = async (f: () => void) => { if (await mayLeave()) { setEditing(null); f(); } };
   return (
     <>
-      <Head title="Story bible" note="What the book establishes, what is only believed or implied, and what a film must not lose. The six agents approve it. You can change or lock any entry.">{build}</Head>
+      <Head title="Story bible" note="What the book establishes, what is only believed or implied, and what a film must not lose. The council approves it. You can change or lock any entry.">{build}</Head>
       <CouncilBar k="bible" />
       <div className="panes three">
         <div className="pane list narrow" role="navigation" aria-label="Sections of the bible">

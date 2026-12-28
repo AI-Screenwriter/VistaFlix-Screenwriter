@@ -105,6 +105,14 @@ describe('decorated PDF pages', () => {
   });
 });
 
+describe('a large first letter on a line of its own', () => {
+  it('goes back to its sentence, and is not taken for a chapter', async () => {
+    const { p } = await load('letters.txt', 'CHAPTER I\n\nI\n\nwalked down to the harbor before it was light. I was cold.\n\nCHAPTER II\n\nT\n\nhe boat was gone. The rope lay on the stones.\n\nIII\n\nNobody came that day.\n');
+    expect(p.book!.chapters.map((c) => c.title)).toEqual(['CHAPTER I', 'CHAPTER II', 'III']);
+    expect(body(p)).toEqual(['I walked down to the harbor before it was light. I was cold.', 'The boat was gone. The rope lay on the stones.', 'Nobody came that day.']);
+  });
+});
+
 describe('working from part of a book', () => {
   it('says so instead of passing for the whole book', async () => {
     const { app, id } = await load('book.txt', txt());

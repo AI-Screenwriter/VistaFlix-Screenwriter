@@ -10,8 +10,8 @@ afterEach(closeAll);
 test('one start takes the book to an approved screenplay and guide without another click', async () => {
   const { app, id, s } = await fresh(mechanical);
   const x = await run(app, id, 'prepare');
-  expect(x.job!.outcome).toMatchObject({ state: 'finished', text: 'The screenplay and its Editor Guide are approved.' });
-  for (const k of ['reading', 'bible', 'plan', 'design', 'guide'] as const) expect([k, x.councils[k].state]).toEqual([k, 'approved']);
+  expect(x.job!.outcome).toMatchObject({ state: 'finished', text: 'The screenplay, its designs and its Editor Guide are approved.' });
+  for (const k of ['reading', 'bible', 'mandate', 'outline', 'beats', 'treatment', 'plan', 'design', 'guide'] as const) expect([k, x.councils[k].state]).toEqual([k, 'approved']);
   expect(x.consensus.approved).toBe(true);
   expect(x.status.outstanding).toEqual([]);
   expect(x.status.complete).toBe(true);

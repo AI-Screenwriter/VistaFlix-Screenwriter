@@ -168,7 +168,7 @@ function Launching() {
           {!local && !noKey && needsConsent && <Check checked={agreed} onChange={setAgreed} testid="consent">I have the right to use this book, and I agree to send this material to {host} for this project.</Check>}
           {mayWeb && !noKey && <Check checked={web} onChange={setWeb} testid="web">The agents may also look up facts on the public web, up to {snap.agents.limits.research} questions for this project. Questions about usage, history or craft are sent, never text from the book. Searches cost about $0.01 each.</Check>}
           {l.kind === 'prepare' && <div className="row stop"><span>How far</span><StopAt /></div>}
-          {l.kind === 'prepare' && <p className="hint">The six agents approve each step before the next one begins. The work stops when a limit is reached or when only you can decide. A limit never counts as approval.</p>}
+          {l.kind === 'prepare' && <p className="hint">All six agents review each step before the next one begins. At least four have to approve, and no proven serious defect may be open. A limit that is reached never counts as approval.</p>}
         </>
       )}
       <div className="row end">

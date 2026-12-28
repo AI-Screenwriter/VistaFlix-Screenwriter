@@ -126,7 +126,7 @@ describe('agreement on one exact revision', () => {
     // On the revision where it is raised nobody else hears of it. Afterwards it is in the ledger that all six read.
     for (const r of reviews.slice(0, KEYS.length)) expect(r.text).not.toContain('UNIQUE-OBJECTION');
     for (const r of reviews.slice(KEYS.length)) expect(r.text.split('<review_ledger>')[1]).toContain('UNIQUE-OBJECTION');
-    expect(earlier(reviews[KEYS.length + 3])).toEqual(['A001']);
+    expect(earlier(reviews[KEYS.length + KEYS.indexOf('dialogue')])).toEqual(['A001']);
     expect(roleOf(asked(s.seen, 'fix')[0])).toBe('dialogue');
     expect(x.agents.issues[0]).toMatchObject({ status: 'resolved', agent: 'dialogue', scenes: [scene] });
     expect(x.agents.issues[0].evidence[0].verified).toBe(true);
@@ -138,7 +138,7 @@ describe('agreement on one exact revision', () => {
   });
 
   it('does not count "approved" from an agent with a serious issue of its own open', async () => {
-    const { app, id } = await drafted((r) => (kindOf(r) === 'agentReview' && roleOf(r) === 'story' ? { ...approval(r), earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Still there.' })), issues: earlier(r).length ? [] : [issue(firstScene(r))] } : mechanical(r)));
+    const { app, id } = await drafted((r) => (kindOf(r) === 'agentReview' && roleOf(r) === 'story' ? { ...approval(r), earlier_issues: earlier(r).map((i) => ({ issue: i, status: 'stands', reason: 'Still there.' })), issues: earlier(r).length ? [] : [issue(firstScene(r), { area: 'motivation' })] } : mechanical(r)));
     await app.setAgentLimits(id, { maxRounds: 2, spend: 0, requests: 0, revisions: 'automatic', minutes: 0, research: 8 });
     const x = await run(app, id, 'agents');
     expect(x.consensus.approved).toBe(false);
@@ -156,7 +156,7 @@ describe('agreement on one exact revision', () => {
     const x = await run(app, id, 'agents');
     expect(x.consensus.approved).toBe(true);
     expect(x.agents.issues.filter((i) => i.status === 'open').length).toBe(1);
-    expect(x.agents.runs.at(-1)!.outcome!.text).toMatch(/1 minor reservation/);
+    expect(x.agents.runs.at(-1)!.outcome!.text).toMatch(/1 reservation stays/);
   });
 
   it('stops at the budget of the run without agreement, and carries on when it is raised', async () => {
@@ -164,7 +164,7 @@ describe('agreement on one exact revision', () => {
     await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 3, revisions: 'automatic', minutes: 0, research: 8 });
     let x = await run(app, id, 'agents');
     expect(asked(s.seen, 'agentReview').length).toBe(3);
-    expect(x.agents.runs[0].status).toBe('limit');
+    expect(x.agents.runs.at(-1)!.status).toBe('limit');
     expect(x.consensus).toMatchObject({ approved: false, reviewed: KEYS.slice(0, 3) });
     await app.setAgentLimits(id, { maxRounds: 3, spend: 0, requests: 60, revisions: 'automatic', minutes: 0, research: 8 });
     x = await run(app, id, 'agents');
@@ -300,7 +300,7 @@ describe('interruptions, part of a book, and export', () => {
     await again.app.settle(id);
     x = again.app.snapshot(id);
     expect(asked(d.s.seen, 'agentReview').length - at).toBe(2 * KEYS.length - 7);
-    expect(x.agents.runs.length).toBe(1);
+    expect(x.agents.runs.filter((y) => !y.artifact).length).toBe(1);
     expect(x.drafts.reduce((m, y) => m + y.versions.length, 0)).toBe(x.drafts.length + 1);
     expect(x.consensus).toMatchObject({ approved: true, revision: 'V002' });
   });

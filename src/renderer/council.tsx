@@ -1,15 +1,15 @@
 import { type ReactNode, useState } from 'react';
 import { AGENTS, agentShort, DECISION_LABEL, ISSUE_STATUS_LABEL, unsettled } from '../shared/agents';
-import { ARTIFACT_LABEL, COUNCIL_LABEL } from '../shared/labels';
+import { ARTIFACT_LABEL } from '../shared/labels';
 import type { AgentKey, ArtifactKey, ArtifactReview, Council, CouncilState, DesignChange, JobKind, ProjectSnapshot } from '../shared/types';
 import { act, busyWhy, engine, go, launch, question, useSnap } from './store';
-import { Btn, Dialog, Tag, when } from './ui';
+import { Btn, Dialog, Tag, Text, when } from './ui';
 
 export type Tone = 'ink' | 'blue' | 'amber' | 'red' | 'green';
 export const COUNCIL_TONE: Record<CouncilState, Tone> = {
   none: 'ink', waiting: 'ink', reviewing: 'blue', revising: 'blue', approved: 'green', accepted: 'blue', source: 'red', user: 'amber', limit: 'amber', changed: 'amber',
 };
-export const StateTag = ({ c }: { c: Council }) => <Tag tone={COUNCIL_TONE[c.state]}>{COUNCIL_LABEL[c.state]}</Tag>;
+export const StateTag = ({ c }: { c: Council }) => <Tag tone={COUNCIL_TONE[c.state]}>{c.label}</Tag>;
 
 /** Who said or did something, in the user's words. */
 export const by = (k: AgentKey | 'user' | 'app' | 'agents') => (k === 'user' ? 'You' : k === 'app' ? 'The app' : k === 'agents' ? 'The six agents' : agentShort(k));
@@ -18,15 +18,12 @@ export const by = (k: AgentKey | 'user' | 'app' | 'agents') => (k === 'user' ? '
 export function CouncilBar({ k, children }: { k: ArtifactKey; children?: ReactNode }) {
   const s = useSnap();
   const c = s.councils[k];
+  const [asking, setAsking] = useState(false);
   if (c.state === 'none') return null;
   const asks = s.agents.questions.filter((q) => q.stage === k && !q.answer).length;
-  const settled = c.approved || !!c.byUser;
+  const settled = c.approved || c.purpose === 'final';
   const busy = busyWhy(s);
   const name = ARTIFACT_LABEL[k];
-  const accept = async () => {
-    const n = await question({ title: `Accept the ${name.toLowerCase()} as it stands?`, body: 'This is recorded as your decision, never as the approval of the six agents. Open objections stay on record as set aside by you.', input: { label: 'Reason (optional)', long: true }, confirm: 'Accept as it stands' });
-    if (n !== null) await act(() => engine.accept(s.meta.id, k, n), 'Accepted by you');
-  };
   return (
     <section className="council" data-testid={`council-${k}`} data-state={c.state}>
       <div className="row between">
@@ -34,14 +31,35 @@ export function CouncilBar({ k, children }: { k: ArtifactKey; children?: ReactNo
         <div className="row">
           {children}
           {asks > 0 && <Btn small kind="primary" onClick={() => go('agents', { tab: 'decisions' })}>Decide</Btn>}
-          <Btn small testid={`review-${k}`} why={busy ?? (c.approved ? 'All six agents approve this revision. They review again when something in it or behind it changes.' : asks ? 'A decision by you comes first.' : undefined)} onClick={() => launch('council', { artifact: k }, `${name}: review by the six agents`)}>Have the six review it</Btn>
-          <Btn small testid={`accept-${k}`} why={busy ?? (c.approved ? 'All six agents already approve it.' : c.byUser ? 'You already accepted it as it stands.' : undefined)} onClick={accept}>Accept as it stands</Btn>
+          <Btn small testid={`review-${k}`} why={busy ?? (c.approved ? `${c.label}. They review again when something in it or behind it changes.` : asks ? 'A decision by you comes first.' : undefined)} onClick={() => launch('council', { artifact: k }, `${name}: review by the six agents`)}>Have the six review it</Btn>
+          <Btn small testid={`accept-${k}`} why={busy ?? (c.approved ? 'The council already approved it.' : c.purpose === 'final' ? 'You already accepted it as it stands.' : undefined)} onClick={() => setAsking(true)}>Accept as it stands</Btn>
           <Btn small kind="quiet" onClick={() => go('agents', { tab: 'meetings', item: k })}>Meetings</Btn>
         </div>
       </div>
       {!settled && c.why.length > 0 && (c.why.length === 1 ? <p className="hint">{c.why[0]}</p> : <details><summary className="hint">{c.why.length} things stand in the way</summary><ul>{c.why.map((w) => <li key={w}>{w}</li>)}</ul></details>)}
-      {c.byUser && !c.approved && <p className="hint">You accepted this yourself. The six agents have not all approved it.</p>}
+      {c.covered && <p className="hint">{c.why[0]}</p>}
+      {c.byUser && !c.approved && <p className="hint">{c.purpose === 'inspect' ? 'You opened the later stages to look at them. Nothing is decided by that. The agents still review this, and what was made after it is reviewed again too.' : 'This is your decision, not an approval by the council. Open objections stay on record.'}</p>}
+      {asking && <AcceptDialog k={k} close={() => setAsking(false)} />}
     </section>
+  );
+}
+
+/** A decision and a look ahead are two things, and only the user knows which one is meant. */
+function AcceptDialog({ k, close }: { k: ArtifactKey; close(): void }) {
+  const s = useSnap();
+  const [purpose, setPurpose] = useState<'final' | 'inspect' | null>(null);
+  const [why, setWhy] = useState('');
+  const name = ARTIFACT_LABEL[k].toLowerCase();
+  const pick = (v: 'final' | 'inspect', title: string, text: string) => <label className="check"><input type="radio" name="purpose" checked={purpose === v} data-testid={`purpose-${v}`} onChange={() => setPurpose(v)} /><span><strong>{title}</strong><br /><span className="muted">{text}</span></span></label>;
+  return (
+    <Dialog title={`Go on without the council's approval of the ${name}?`} onClose={close}>
+      <fieldset className="options"><legend className="sr">What you mean by it</legend>
+        {pick('inspect', 'Only to look at later stages', 'The later stages open so that you can see them. Every objection stays open, and the agents still review this before anything counts as approved.')}
+        {pick('final', 'It is my final decision', 'The work builds on it as it stands. It is recorded as a manual override, never as an approval by the six agents. Open objections stay on record as set aside by you.')}
+      </fieldset>
+      <Text label="Reason (optional)" long value={why} onChange={setWhy} testid="accept-why" />
+      <div className="row end"><Btn onClick={close}>Cancel</Btn><Btn kind="primary" testid="accept-go" why={purpose ? undefined : 'First say what you mean by it.'} onClick={async () => { if (await act(() => engine.accept(s.meta.id, k, why, purpose!), purpose === 'final' ? 'Recorded as your decision' : 'The later stages are open. Nothing is approved by that.')) close(); }}>Continue</Btn></div>
+    </Dialog>
   );
 }
 
@@ -114,9 +132,9 @@ export function Matrix() {
   const s = useSnap();
   const c = s.consensus;
   const cols: { key: string; label: string; rev: string | null; of(a: AgentKey): 'yes' | 'no' | 'none'; open(): void }[] = [
-    ...(['reading', 'bible', 'plan', 'design'] as ArtifactKey[]).map((k) => col(k)),
+    ...(['reading', 'bible', ...(s.handoffs.mandate ? ['mandate', 'outline', 'beats', 'treatment'] : []), 'plan'] as ArtifactKey[]).map((k) => col(k)),
     { key: 'script', label: 'Screenplay', rev: c.revision, of: (a) => (c.approvals.includes(a) ? 'yes' : c.reviewed.includes(a) ? 'no' : 'none'), open: () => void go('agents', { tab: 'meetings', item: 'script' }) },
-    col('guide'),
+    col('design'), col('guide'),
   ];
   function col(k: ArtifactKey) {
     const x = s.councils[k];

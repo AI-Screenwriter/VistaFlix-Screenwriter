@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AGENTS, agentName, agentShort, areaLabel, DECISION_LABEL, ENTRY_LABEL, GROUND_LABEL, ISSUE_STATUS_LABEL, PROPOSAL_LABEL, raisedBy, SEVERITY_LABEL, unsettled } from '../../shared/agents';
 import { ARTIFACT_LABEL, CHECKS, TREATMENT_LABEL } from '../../shared/labels';
+import { affirms } from '../../shared/approval';
 import type { AgentIssue, AgentKey, AgentLimits, AgentQuestion, AgentReview, ArtifactKey, ArtifactReview, ProjectSnapshot } from '../../shared/types';
 import { Matrix } from '../council';
 import { ScriptPage, now } from '../script';
@@ -11,8 +12,8 @@ import { Proposal, SceneLinks } from './review';
 type Tab = 'panel' | 'meetings' | 'issues' | 'decisions' | 'changes' | 'findings' | 'limits';
 type Tone = 'ink' | 'blue' | 'amber' | 'red' | 'green';
 const SEV: Record<AgentIssue['severity'], Tone> = { critical: 'red', major: 'red', minor: 'amber', note: 'ink' };
-const DEC: Record<string, Tone> = { approved: 'green', revision: 'red', 'needs-input': 'amber' };
-const STAT: Record<AgentIssue['status'], Tone> = { open: 'red', revised: 'blue', resolved: 'green', withdrawn: 'ink', waiting: 'amber', decided: 'blue', 'set-aside': 'ink', later: 'ink' };
+const DEC: Record<string, Tone> = { approved: 'green', acceptable: 'green', supports: 'green', revision: 'red', 'needs-input': 'amber' };
+const STAT: Record<AgentIssue['status'], Tone> = { open: 'red', revised: 'blue', resolved: 'green', withdrawn: 'ink', waiting: 'amber', decided: 'blue', 'set-aside': 'ink', later: 'ink', reserved: 'ink' };
 const PANEL_JOBS = ['prepare', 'council', 'plan', 'bible', 'design', 'guide', 'rework', 'read', 'crosscheck', 'research', 'draft', 'study', 'agents', 'agentReview', 'agentRevise'];
 const PARTS = ['reading', 'bible', 'plan', 'design', 'guide'] as ArtifactKey[];
 const about = (k?: ArtifactKey) => (k ? ARTIFACT_LABEL[k] : 'Screenplay');
@@ -51,11 +52,11 @@ export function AgentsView() {
   const c = s.consensus;
   const studyWhy = busyWhy(s) ?? (stage(s, 'study').state === 'locked' ? 'The whole text has to be read and cross-checked first.' : undefined);
   const waits = openDecisions(s).filter((q) => q.stage === 'review').length + changes;
-  const why = busyWhy(s) ?? reviewWhy(s) ?? (c.approved ? `Approved by all six agents, ${c.revision}. They review again when the screenplay or a decision changes.` : waits ? `${plural(waits, 'decision')} for you first. The agents cannot go on without ${waits === 1 ? 'it' : 'them'}.` : undefined);
+  const why = busyWhy(s) ?? reviewWhy(s) ?? (c.approved ? `${c.label}, ${c.revision}. They review again when the screenplay or a decision changes.` : waits ? `${plural(waits, 'decision')} for you first. The agents cannot go on without ${waits === 1 ? 'it' : 'them'}.` : undefined);
   return (
     <>
-      <Head title="Editorial council" note="Six separate roles challenge each part of the work until all of them approve the same revision, or until something needs you.">
-        <Btn why={busyWhy(s) ?? (!s.agents.studies.length ? 'The agents have not worked on this project yet.' : undefined)} testid="export-agents" onClick={async () => { await runLocal('export', { script: s.drafts.length ? ['pdf', 'fdx'] : [], reports: ['agents', 'decisions', 'issues'], sourceMap: false, sceneNumbers: false, writer: '', contact: '' }); await go('export'); }}>Export draft and reports</Btn>
+      <Head title="Editorial council" note="Six separate roles review each part of the work. It goes on when at least four approve the same revision and no proven serious defect is open.">
+        <Btn why={busyWhy(s) ?? (!s.agents.studies.length ? 'The agents have not worked on this project yet.' : undefined)} testid="export-agents" onClick={async () => { await go('export'); await runLocal('export', { script: s.drafts.length ? ['pdf', 'fdx'] : [], reports: ['agents', 'decisions', 'issues'], sourceMap: false, sceneNumbers: false, writer: '', contact: '' }); }}>Export draft and reports</Btn>
         {early && !s.bible
           ? <Btn kind="primary" testid="run-study" why={studyWhy} onClick={() => launch('study')}>{s.agents.studies.length ? 'Finish first findings' : 'Start first findings'}</Btn>
           : <Btn kind="primary" testid="run-agents" why={why} onClick={() => launch('agents')}>{run?.status === 'running' ? 'Carry on' : s.agents.reviews.length ? 'Review the screenplay again' : 'Review the screenplay'}</Btn>}
@@ -90,7 +91,7 @@ function status(s: ProjectSnapshot, k: AgentKey, running: boolean): { text: stri
 function steps(s: ProjectSnapshot) {
   const st = (k: string) => stage(s, k).state;
   const a = s.agents;
-  const team = (k: ArtifactKey, t: string) => { const x = s.councils[k]; return { t, d: x.approved ? `All six approve ${x.revision}` : x.byUser ? 'Accepted by you' : x.revision ? `${x.approvals.length} of 6 approve ${x.revision}` : 'Not reviewed yet', s: ['source', 'user', 'limit'].includes(x.state) ? 'attention' : done(x.approved || !!x.byUser, !!x.reviewed.length) }; };
+  const team = (k: ArtifactKey, t: string) => { const x = s.councils[k]; return { t, d: x.approved || x.byUser ? `${x.label}${x.revision ? `, ${x.revision}` : ''}` : x.revision ? `${x.approvals.length} of 6 approve ${x.revision}` : 'Not reviewed yet', s: ['source', 'user', 'limit'].includes(x.state) ? 'attention' : done(x.approved || x.purpose === 'final', !!x.reviewed.length) }; };
   const done = (x: boolean, part = false) => (x ? 'done' : part ? 'partial' : 'ready');
   const seen = a.reviews.length > 0;
   const fixes = s.review.proposals.filter((p) => p.agent && p.status === 'accepted').length;
@@ -98,12 +99,12 @@ function steps(s: ProjectSnapshot) {
   return [
     { t: 'Text and records checked', d: stage(s, 'reading').detail, s: done(st('source') === 'done' && ['done', 'attention'].includes(st('reading'))) },
     { t: 'Six separate studies', d: `${a.studies.length} of 6`, s: done(a.studies.length === 6, a.studies.length > 0) },
-    team('reading', 'Interpretation agreed'), team('bible', 'Story bible agreed'), team('plan', 'Adaptation plan agreed'), team('design', 'Characters and wardrobe agreed'),
-    { t: 'Scenes written by the fitting agent', d: stage(s, 'draft').detail, s: done(st('draft') === 'done', s.drafts.length > 0) },
+    team('reading', 'Interpretation agreed'), team('bible', 'Story bible agreed'), ...(s.handoffs.mandate ? [team('mandate', 'Creative mandate agreed'), team('outline', 'Story outline agreed'), team('beats', 'Beat sheet agreed'), team('treatment', 'Visual treatment agreed')] : []), team('plan', 'Adaptation plan agreed'),
+    { t: 'Scenes written from the approved plan', d: stage(s, 'draft').detail, s: done(st('draft') === 'done', s.drafts.length > 0) },
     { t: 'All six review the same screenplay', d: s.consensus.revision ? `${s.consensus.reviewed.length} of 6 on ${s.consensus.revision}` : seen ? 'Has to be done again' : 'Not yet', s: done(s.consensus.reviewed.length === 6, seen) },
     { t: 'Corrections and new reviews', d: `${plural(fixes, 'correction')}, ${plural(rounds, 'revision')} reviewed`, s: s.consensus.approved ? 'done' : openDecisions(s).length || waitingChanges(s).length ? 'attention' : done(false, seen) },
-    { t: 'Agreement on one screenplay', d: s.consensus.approved ? `All six approve ${s.consensus.revision}` : 'Not reached', s: done(s.consensus.approved) },
-    team('guide', 'Editor Guide agreed'),
+    { t: 'Agreement on one screenplay', d: s.consensus.approved ? `${s.consensus.label}, ${s.consensus.revision}` : 'Not reached', s: done(s.consensus.approved) },
+    team('design', 'Characters, wardrobe and lookbook agreed'), team('guide', 'Editor Guide agreed'),
   ] as { t: string; d: string; s: string }[];
 }
 
@@ -119,7 +120,7 @@ function Panel({ running, show }: { running: boolean; show(t: Tab): void }) {
     <div className="pad scroll">
       <section className={`verdict ${c.approved ? 'yes' : ''}`} aria-live="polite" data-testid="consensus" data-approved={c.approved}>
         <div>
-          <h2>{c.approved ? `Screenplay approved by all six agents: revision ${c.revision}` : running ? 'The agents are at work' : c.revision ? `${c.approvals.length} of 6 approve screenplay revision ${c.revision}` : s.agents.reviews.length ? 'No agreement on the present screenplay' : 'The screenplay has not been reviewed'}</h2>
+          <h2>{c.approved ? `Screenplay revision ${c.revision}: ${c.label}` : running ? 'The agents are at work' : c.revision ? `${c.approvals.length} of 6 approve screenplay revision ${c.revision}` : s.agents.reviews.length ? 'No agreement on the present screenplay' : 'The screenplay has not been reviewed'}</h2>
           {c.approved ? <p>No critical or major issue is open and your decisions were respected. That is an editorial check, not proof that the screenplay is perfect.{left > 0 && ` ${plural(left, 'smaller point')} stay${left === 1 ? 's' : ''} on record.`}</p> : <ul>{c.why.map((w) => <li key={w}>{w}</li>)}</ul>}
           {!running && !c.approved && run?.outcome && <p><strong>{run.outcome.text}</strong> {run.outcome.next}</p>}
         </div>
@@ -173,7 +174,7 @@ function Reviews({ agent, why }: { agent: AgentKey; why?: string }) {
       <div className="row between">
         <h2>{agentName(agent)}</h2>
         <div className="row">
-          {all.length > 1 && <select aria-label="Revision" value={at} onChange={(e) => setAt(Number(e.target.value))}>{all.map((x, i) => <option key={i} value={i}>{x.revision}, {DECISION_LABEL[x.decision].toLowerCase()}</option>)}</select>}
+          {all.length > 1 && <select aria-label="Revision" value={at} onChange={(e) => setAt(Number(e.target.value))}>{all.map((x, i) => <option key={i} value={i}>{x.revision}, {DECISION_LABEL[x.decision]}</option>)}</select>}
           <Btn small testid="run-one" why={why ?? (seen ? `It has already reviewed ${s.consensus.revision}. It reviews again when the screenplay or a decision changes. To ask it again about the same text, use Progress and recovery.` : undefined)} onClick={() => launch('agentReview', { agent }, `Review by ${agentShort(agent)} alone`)}>Review with this agent only</Btn>
         </div>
       </div>
@@ -182,7 +183,9 @@ function Reviews({ agent, why }: { agent: AgentKey; why?: string }) {
           <p className="row"><Tag tone={DEC[r.decision]}>{DECISION_LABEL[r.decision]}</Tag><span className="hint">{r.revision}, {when(r.at)}</span></p>
           {r.overruled && <p className="callout amber">{r.overruled}</p>}
           {r.superseded && <p className="callout amber">No longer counted. {r.superseded}</p>}
+          {r.dissent && <p className="callout">{r.dissent}</p>}
           <p className="lead">{r.summary}</p>
+          {r.checked && <p><strong>Checked against its own field:</strong> {r.checked}</p>}
           {r.scope && <p className="callout">It read the whole of {r.revision} and judged {r.scope.scenes.join(', ')} again. Its judgment of {r.scope.kept.join(', ')} was kept from {r.scope.base}, because nothing in or behind {r.scope.kept.length === 1 ? 'that scene' : 'those scenes'} had changed. What had changed: {r.scope.why.join(' ')}</p>}
           <table className="areas"><tbody>{r.areas.map((x) => <tr key={x.area}><td>{areaLabel(x.area)}</td><td><Tag tone={x.works ? 'green' : 'amber'}>{x.works ? 'Works' : 'Not yet'}</Tag></td><td>{x.note}{x.from && <span className="hint"> Kept from {x.from}.</span>}</td></tr>)}</tbody></table>
           {r.issues.length > 0 && <ul className="plain">{r.issues.map((x) => { const i = s.agents.issues.find((y) => y.id === x)!; return <li key={x}><button type="button" className="link" onClick={() => go('agents', { tab: 'issues', finding: x })}>{x} {i.title}</button> <span className="hint">{ISSUE_STATUS_LABEL[i.status]}</span></li>; })}</ul>}
@@ -207,7 +210,7 @@ function Meetings({ first }: { first?: string }) {
   const at = met.find((r) => r.id === sel) ?? met[0];
   const present = script ? s.consensus.revision : s.councils[part].revision;
   const all = [...PARTS.slice(0, 4), 'script', 'guide'] as (ArtifactKey | 'script')[];
-  const n = (id: string) => { const x = reviews.filter((r) => r.revision === id && !r.superseded); return `${x.filter((r) => r.decision === 'approved').length} of 6 approve`; };
+  const n = (id: string) => { const x = reviews.filter((r) => r.revision === id && !r.superseded); return `${x.filter((r) => affirms(r.decision)).length} of 6 approve`; };
   return (
     <div className="panes two">
       <div className="pane list">
@@ -238,7 +241,9 @@ function Said({ r }: { r: AgentReview | ArtifactReview }) {
       <div className="row"><strong>{agentName(r.agent)}</strong><Tag tone={DEC[r.decision]}>{DECISION_LABEL[r.decision]}</Tag><span className="hint">{when(r.at)}</span></div>
       {r.overruled && <p className="callout amber">{r.overruled}</p>}
       {r.superseded && <p className="callout amber">No longer counted. {r.superseded}</p>}
+      {r.dissent && <p className="callout">{r.dissent}</p>}
       <p>{r.summary}</p>
+      {r.checked && <p><strong>Checked against its own field:</strong> {r.checked}</p>}
       {no.map((v) => <p key={v.item} className="callout amber"><strong>Objects to <Items k={art!.artifact} ids={[v.item]} /></strong> {v.note}</p>)}
       {r.issues.length > 0 && <ul className="plain">{r.issues.map((x) => { const i = s.agents.issues.find((y) => y.id === x); return i && <li key={x}><button type="button" className="link" onClick={() => go('agents', { tab: 'issues', finding: x })}>{x} {i.title}</button> <span className="hint">{ISSUE_STATUS_LABEL[i.status]}</span></li>; })}</ul>}
       <details><summary>What it checked</summary>

@@ -1,18 +1,21 @@
+import { settledLabel } from '../../shared/approval';
 import { useEffect, useRef, useState } from 'react';
 import { agentName } from '../../shared/agents';
-import { BRIEF_FIELDS, TECHNIQUES, TECHNIQUE_DECISION, TREATMENT_LABEL } from '../../shared/labels';
-import type { Brief, BriefField, PlanItem, Technique, Treatment } from '../../shared/types';
+import { ARTIFACT_LABEL, BRIEF_FIELDS, TECHNIQUES, TECHNIQUE_DECISION, TREATMENT_LABEL } from '../../shared/labels';
+import type { Brief, BriefField, HandoffKey, PlanItem, Settled, Technique, Treatment } from '../../shared/types';
 import { BuildAgain, Changed, CouncilBar, ItemButtons, Verdicts } from '../council';
+import { BeatRows, Document, HandoffRecords, VisualRows } from './documents';
 import { act, busyWhy, engine, go, launch, markUnsaved, mayLeave, question, set, use, useSnap } from '../store';
 import { Btn, Empty, Head, Pick, Refs, Row, Strip, Tabs, Tag, Text, when } from '../ui';
 
 const TONE = { retained: 'ink', condensed: 'blue', combined: 'blue', reordered: 'amber', omitted: 'red', new: 'green' } as const;
-type Tab = 'brief' | 'scenes' | 'left-out' | 'techniques';
+type Tab = 'brief' | HandoffKey | 'scenes' | 'left-out' | 'techniques' | 'records';
+const DOCS: HandoffKey[] = ['mandate', 'outline', 'beats', 'treatment'];
 
 export function PlanView() {
   const s = useSnap();
   const focus = use((x) => x.focus);
-  const [tab, setTab] = useState<Tab>(focus.item?.startsWith('CT') ? 'techniques' : focus.item?.startsWith('OM') ? 'left-out' : s.plan ? 'scenes' : 'brief');
+  const [tab, setTab] = useState<Tab>((focus.tab as Tab) ?? (focus.item?.startsWith('CT') ? 'techniques' : focus.item?.startsWith('OM') ? 'left-out' : s.plan ? 'scenes' : s.handoffs.outline ? 'outline' : s.handoffs.mandate ? 'mandate' : 'brief'));
   const [sel, setSel] = useState(focus.item ?? '');
   const id = s.meta.id;
   const busy = busyWhy(s);
@@ -23,17 +26,18 @@ export function PlanView() {
   const move = async (f: () => void) => { if (await mayLeave()) f(); };
   return (
     <>
-      <Head title="Adaptation plan" note={approved ? `Version ${plan!.approved!.version}, ${plan!.approved!.by === 'agents' ? 'approved by all six agents' : 'accepted by you'} ${when(plan!.approved!.at)}. Scenes are written from this.` : plan ? 'What the film keeps, changes and leaves out, and what each choice costs. The six agents approve it, then writing starts.' : 'The agents recommend a brief and make the plan. Fill in the brief yourself wherever you already know what you want.'}>
+      <Head title="Adaptation plan" note={approved ? `Version ${plan!.approved!.version}. ${settledLabel(plan!.approved as Settled)}, ${when(plan!.approved!.at)}. Scenes are written from this.` : plan ? 'What the film keeps, changes and leaves out, and what each choice costs. Four experts write it one after the other, and the council approves each part and then the whole.' : 'The agents recommend a brief and make the plan. Fill in the brief yourself wherever you already know what you want.'}>
         {plan ? (
           <BuildAgain what="adaptation plan" options={[
             { label: 'Only what is out of date', what: 'Scenes, omissions and techniques that rest on something changed are brought into line. The six agents then review what changed.', why: approved ? 'Nothing in the plan is out of date.' : undefined, kind: 'council', args: { artifact: 'plan' }, title: 'Bring the plan up to date' },
-            { label: 'A completely new plan', what: 'The present plan is replaced, along with your edits and decisions in it. Written scenes stay until the new plan is approved, and are then checked against it. Back up first if you want to keep this plan.', full: true, kind: 'plan', args: { fresh: true }, title: 'Make a new plan' },
+            ...(s.handoffs.mandate ? (['mandate', 'outline', 'treatment'] as const).map((k) => ({ label: ARTIFACT_LABEL[k], what: { mandate: 'It is written again. The outline and everything after it is then reviewed against the new one.', outline: 'The outline and the register are written again. The beat sheet and what follows are then brought into line and reviewed.', treatment: 'Every scene gets a new visual treatment. What happens in the scenes stays.' }[k], full: true, kind: 'handoff' as const, args: { artifact: k, fresh: true }, title: `Write again: ${ARTIFACT_LABEL[k]}` })) : []),
+            { label: 'A completely new beat sheet', what: 'The present plan is replaced, along with your edits and decisions in it. Written scenes stay until the new plan is approved, and are then checked against it. Back up first if you want to keep this plan.', full: true, kind: 'plan', args: { fresh: true }, title: 'Make a new beat sheet' },
           ]} />
         ) : <Btn kind="primary" testid="make-plan" why={busy ?? locked} onClick={() => launch(s.brief?.confirmedAt || s.brief?.recommendation ? 'plan' : 'brief')}>{s.brief?.confirmedAt || s.brief?.recommendation ? 'Make the plan' : 'Recommend a brief'}</Btn>}
       </Head>
-      <CouncilBar k="plan" />
-      <Tabs<Tab> label="Plan" value={tab} onChange={(t) => void move(() => { setTab(t); setSel(''); })} tabs={[{ key: 'brief', label: 'Brief' }, { key: 'scenes', label: 'Scenes', count: plan?.scenes.length }, { key: 'left-out', label: 'Left out', count: plan?.omissions.length }, { key: 'techniques', label: 'Craft techniques', count: plan?.techniques?.length }]} />
-      {tab === 'brief' ? <BriefForm locked={locked} /> : !plan ? <Empty title="No plan yet" action={!s.brief?.confirmedAt && <Btn onClick={() => setTab('brief')}>Open the brief</Btn>}>The plan maps each film scene to the book, says what was kept, condensed, combined, moved, added or left out, and what each choice costs.</Empty> : tab === 'techniques' ? <Techniques sel={sel} /> : (
+      <CouncilBar k={DOCS.includes(tab as HandoffKey) ? (tab as HandoffKey) : 'plan'} />
+      <Tabs<Tab> label="Plan" value={tab} onChange={(t) => void move(() => { setTab(t); setSel(''); })} tabs={[{ key: 'brief', label: 'Brief' }, { key: 'mandate', label: '1. Mandate' }, { key: 'outline', label: '2. Outline' }, { key: 'beats', label: '3. Beat sheet' }, { key: 'treatment', label: '4. Treatment' }, { key: 'scenes', label: 'Scenes', count: plan?.scenes.length }, { key: 'left-out', label: 'Left out', count: plan?.omissions.length }, { key: 'techniques', label: 'Craft techniques', count: plan?.techniques?.length }, { key: 'records', label: 'Handoffs', count: s.handoffs.records.length }]} />
+      {tab === 'brief' ? <BriefForm locked={locked} /> : DOCS.includes(tab as HandoffKey) ? <Document key={tab} k={tab as HandoffKey} /> : tab === 'records' ? <HandoffRecords /> : !plan ? <Empty title="No plan yet" action={!s.brief?.confirmedAt && <Btn onClick={() => setTab('brief')}>Open the brief</Btn>}>The plan maps each film scene to the book, says what was kept, condensed, combined, moved, added or left out, and what each choice costs.</Empty> : tab === 'techniques' ? <Techniques sel={sel} /> : (
         <>
           {tab === 'scenes' && plan.orderByUser && <p className="callout">You set the order of the scenes, so the agents leave it alone. <Btn small why={busy} onClick={() => act(() => engine.releaseOrder(id), 'The agents may move scenes again')}>Let them move scenes</Btn></p>}
           {tab === 'scenes' && <Strip scenes={plan.scenes.map((x) => ({ id: x.id, heading: x.heading, minutes: x.minutes, group: x.sequence, mark: x.decision === 'rejected' ? 'pending' as const : undefined }))} selected={sel} onSelect={(x) => void move(() => setSel(x))} />}
@@ -179,6 +183,8 @@ function Item({ x, busy, choose }: { x: PlanItem; busy?: string; choose(id: stri
         {flags.length > 0 && <Btn why={busy} onClick={() => act(() => engine.confirmScene(id, x.id, 'Checked in the plan'), 'Marked as checked')}>Still right</Btn>}
       </div>
       <dl>{LONG.map(([k, l]) => <Row key={k} k={l}>{x[k]}</Row>)}</dl>
+      {x.beat && <><h3>Beat and timeline</h3><BeatRows b={x.beat} /></>}
+      {x.visual && <><h3>Visual treatment</h3><VisualRows v={x.visual} /></>}
       {x.omission && <><h3>What it did in the book</h3><dl><Row k="Function">{x.omission.function}</Row><Row k="Where that survives">{x.omission.survives}</Row><Row k="Risk">{x.omission.risks}</Row><Row k="Smaller substitute">{x.omission.substitute}</Row></dl></>}
       {techniques.length > 0 && <><h3>Craft techniques used here</h3><div className="row">{techniques.map((t) => <button key={t.id} type="button" className="link" onClick={() => go('plan', { item: t.id })}>{TECHNIQUES.find((y) => y.id === t.id)?.label}</button>)}</div></>}
       {Object.values(x.consequences).some(Boolean) && <h3>Consequences</h3>}

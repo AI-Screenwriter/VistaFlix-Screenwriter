@@ -21,7 +21,7 @@ export function useNext(): Next {
   const o = s.job?.kind === 'prepare' && s.job.status === 'done' ? s.job.outcome : undefined;
   const begun = s.records.units.some((u) => u.readAt);
   return {
-    text: o ? `${o.text} ${o.next}` : begun ? 'Continue from here to the finished screenplay and its Editor Guide. What is done is kept and not paid for again.' : 'The six agents read the book, agree on what it means, plan the film, design its people, write and review the screenplay, then write the Editor Guide.',
+    text: o ? `${o.text} ${o.next}` : begun ? 'Continue from here to the finished screenplay and its Editor Guide. What is done is kept and not paid for again.' : 'The six agents read the book and agree on what it means. Then each makes one part of the film from what the one before handed on: the mandate, the outline, the beat sheet, the visual treatment, the screenplay and the designs. The Editor Guide comes last.',
     action: begun ? 'Continue' : 'Start', run: () => launch('prepare'),
   };
 }
@@ -77,10 +77,10 @@ export function Overview() {
         <div>
           <h2>Status</h2>
           <p><Tag tone={s.status.complete ? 'green' : 'ink'}>{s.status.headline}</Tag></p>
-          <p className="hint">{s.status.complete ? 'Every stage is finished, no serious finding is open, and the approvals below belong to the present revisions. That is a check of the work, not a verdict on its quality.' : 'The app calls the work complete only when the whole chosen text was read, every stage is approved in its present form, all six agents approve the same screenplay revision, and the Editor Guide explains that revision.'}</p>
+          <p className="hint">{s.status.complete ? 'Every stage is finished, no serious finding is open, and the approvals below belong to the present revisions. That is a check of the work, not a verdict on its quality.' : 'The app calls the work complete only when the whole chosen text was read, every stage is approved in its present form, at least four of the six agents approve the same screenplay revision after all six have reviewed it, no proven serious defect is open, and the Editor Guide explains that revision.'}</p>
           <dl>
             <div className="kv"><dt>Source used</dt><dd>{s.status.partOnly ?? (s.book ? `The whole book, ${plural(story.length, 'chapter')}` : 'None')}{read.length > 0 && `. ${read.filter((x) => x === 1).length} of ${plural(story.length, 'chapter')} read in full`}</dd></div>
-            <div className="kv"><dt>Screenplay</dt><dd>{s.consensus.revision ? `Revision ${s.consensus.revision}, ${s.consensus.approved ? 'approved by all six agents' : `approved by ${s.consensus.approvals.length} of 6`}` : s.drafts.length ? 'Not reviewed in its present form' : 'Not written'}</dd></div>
+            <div className="kv"><dt>Screenplay</dt><dd>{s.consensus.revision ? `Revision ${s.consensus.revision}, ${s.consensus.approved ? s.consensus.label : `${s.consensus.label}, ${s.consensus.approvals.length} of 6 approve it`}` : s.drafts.length ? 'Not reviewed in its present form' : 'Not written'}</dd></div>
             <div className="kv"><dt>Looked up</dt><dd>{s.research.length ? <button type="button" className="link" onClick={() => go('research')}>{plural(answered, 'question')} answered of {count(s.research.length)}</button> : 'Nothing'}{s.skills.length > 0 && <>, <button type="button" className="link" onClick={() => go('research', { tab: 'methods' })}>{plural(s.skills.length, 'method')} in use</button></>}</dd></div>
           </dl>
           <h2>AI use</h2>

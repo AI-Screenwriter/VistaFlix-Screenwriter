@@ -179,6 +179,7 @@ const SENDS: Partial<Record<JobKind, [string, string]>> = {
   agentRevise: ['Ask for a targeted revision', 'The scenes to change, their neighbors, the story bible, the approved plan, your decisions and the passages behind them.'],
   bible: ['Build the story bible', 'The notes from the reading, the findings of the six agents and the book text they refer to.'],
   brief: ['Recommend a brief', 'The story bible.'],
+  handoff: ['Make this document again', 'The story bible, your brief, the documents approved so far and the book passages behind them. The six agents then review it.'],
   plan: ['Plan the adaptation', 'The story bible, your brief, the list of book scenes and passages from the book.'],
   rework: ['Rework this part of the plan', 'The story bible, your brief, the plan outline and the book scenes behind this item.'],
   draft: ['Write the screenplay', 'The story bible, your brief, the approved plan, scenes already written, and the book passages behind each scene.'],

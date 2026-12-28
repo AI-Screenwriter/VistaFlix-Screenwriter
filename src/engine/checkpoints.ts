@@ -1,5 +1,5 @@
 import type { AgentKey, ArtifactKey, Checkpoint, InputKey, JobKind, ProviderSettings, Recovery, Step } from '../shared/types';
-import { AGENTS } from '../shared/agents';
+import { AGENTS, DECISION_LABEL } from '../shared/agents';
 import { ARTIFACT_LABEL, REVIEWS, TECHNIQUES } from '../shared/labels';
 import { ADAPTERS } from './agents/artifacts';
 import { artifactReview, presentOf } from './agents/council';
@@ -10,6 +10,8 @@ import { promptHash } from './ai/prompts';
 import { bibleScope, bibleText, GROUPS, recordsText, staleBible } from './pipeline/bible';
 import { active, missingCast, missingLooks, staleLooks, staleProfiles } from './pipeline/design';
 import { guideId, staleGuide } from './pipeline/guide';
+import { madeBefore, passed, staleIn, staleVisuals, untimed } from './pipeline/handoffs';
+import { staleMovement, wantsPackage } from './pipeline/package';
 import { ownerOf, unresolved } from './pipeline/interpret';
 import { staleTechniques } from './pipeline/techniques';
 import { needsDraft } from './pipeline/draft';
@@ -116,24 +118,28 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
   const changed = (id: string) => { const s = stale(p.checkpoints[id]); return s.length ? `Since it was made, ${s.join(' and ')} changed.` : undefined; };
   /** Six separate reviews of whatever is to be approved, and the corrections that follow. */
   const council = (k: ArtifactKey) => {
+    // The four documents before the scenes are stages of the planning.
+    const stage: Step['stage'] = k === 'mandate' || k === 'outline' || k === 'beats' || k === 'treatment' ? 'plan' : k;
     const A = ADAPTERS[k];
     const here = A.exists(p);
     const rev = here ? presentOf(p, A) : null;
     // What the user accepted as it stands needs no reviews, and any that exist speak for themselves.
     const own = here ? A.accepted?.(p) : undefined;
-    if (own) add(`accepted-${k}`, k, 'Accepted by you as it stands', { done: true, at: own });
-    if (own && !p.agents.artifactReviews.some((r) => r.artifact === k)) return;
+    if (own) add(`accepted-${k}`, stage, own.purpose === 'final' ? 'Accepted by you as it stands' : 'Accepted by you before the agents had finished. They still review it', { done: true, at: own.at });
+    if (own?.purpose === 'final' && !p.agents.artifactReviews.some((r) => r.artifact === k)) return;
+    const whole = (k === 'beats' || k === 'treatment') && passed(p, k);
+    if (whole && !p.agents.artifactReviews.some((r) => r.artifact === k)) return;
     for (const x of AGENTS) {
       const cur = rev ? artifactReview(p, k, x.key, rev.id) : undefined;
       const last = p.agents.artifactReviews.filter((r) => r.artifact === k && r.agent === x.key).at(-1);
-      add(`council-${k}:${x.key}`, k, `Review of the ${ARTIFACT_LABEL[k].toLowerCase()}${rev ? `, ${rev.id}` : ''}`, {
-        agent: x.key, done: !!last, at: (cur ?? last)?.at, out: !cur && last && here ? last.superseded ?? `It read ${last.revision}. Only what changed since is reviewed again.` : undefined,
-        detail: cur ? { approved: 'Approved', revision: 'Revision required' }[cur.decision] : undefined, ...(cur ? { rerun: ['council', { artifact: k, agent: x.key }] as [JobKind, Record<string, unknown>] } : {}),
+      add(`council-${k}:${x.key}`, stage, `Review of the ${ARTIFACT_LABEL[k].toLowerCase()}${rev ? `, ${rev.id}` : ''}`, {
+        agent: x.key, done: !!last, at: (cur ?? last)?.at, out: !cur && last && here && !whole ? last.superseded ?? `It read ${last.revision}. Only what changed since is reviewed again.` : undefined,
+        detail: cur ? DECISION_LABEL[cur.decision] : whole && last ? 'Later changes are reviewed with the plan as a whole.' : undefined, ...(cur ? { rerun: ['council', { artifact: k, agent: x.key }] as [JobKind, Record<string, unknown>] } : {}),
       });
     }
     const id = `mend-${k}`;
     const todo = p.agents.issues.filter((i) => i.artifact === k && ['open', 'decided'].includes(i.status) && (i.severity === 'critical' || i.severity === 'major')).length;
-    if (todo || p.requests.open.some((r) => r.step === id) || (live && job!.step === id)) add(id, k, 'Corrections', { done: false, detail: todo ? `${todo} ${todo === 1 ? 'point' : 'points'} to correct.` : undefined });
+    if (todo || p.requests.open.some((r) => r.step === id) || (live && job!.step === id)) add(id, stage, 'Corrections', { done: false, detail: todo ? `${todo} ${todo === 1 ? 'point' : 'points'} to correct.` : undefined });
   };
   const few = (ids: string[]) => `${ids.slice(0, 6).join(', ')}${ids.length > 6 ? ` and ${ids.length - 6} more` : ''}`;
 
@@ -168,26 +174,37 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
   const cast = active(p.design);
   const oldCast = [...missingCast(p).map((c) => c.name), ...staleProfiles(p).map((c) => c.name)];
   add('design', 'design', 'Character designs', { agent: 'design', done: cast.length > 0, at: p.design?.builtAt, out: cast.length && oldCast.length ? `${few(oldCast)} ${oldCast.length === 1 ? 'is' : 'are'} new or rest${oldCast.length === 1 ? 's' : ''} on something that changed.` : undefined, rerun: ['design', { characters: cast.map((c) => c.id) }] });
+  const ordered = !madeBefore(p);
+  const doc = (k: 'mandate' | 'outline', agent: AgentKey) => {
+    const x = p.handoffs[k];
+    const old = x ? staleIn(p, k) : [];
+    add(k, 'plan', ARTIFACT_LABEL[k], { agent, done: !!x, at: x?.builtAt, out: old.length ? `${few(old)} ${old.length === 1 ? 'rests' : 'rest'} on something that changed. Only ${old.length === 1 ? 'it is' : 'they are'} weighed again.` : undefined, rerun: ['handoff', { artifact: k }] });
+    council(k);
+  };
+  if (ordered) doc('mandate', 'tone');
   const oldTech = staleTechniques(p);
   for (const lead of [...new Set(TECHNIQUES.map((t) => t.lead))]) {
     const mine = TECHNIQUES.filter((t) => t.lead === lead);
     const out = mine.filter((t) => oldTech.includes(t.id)).map((t) => t.id);
-    const done = mine.every((t) => p.plan?.techniques?.some((x) => x.key === t.key));
+    const done = mine.every((t) => (p.plan?.techniques ?? p.handoffs.outline?.techniques)?.some((x) => x.key === t.key));
     add(`techniques:${lead}`, 'plan', `Craft techniques: ${mine.map((t) => t.label.toLowerCase()).join(', ')}`, { agent: lead, done, at: p.checkpoints[`techniques:${lead}`]?.at, out: done && out.length ? `${out.join(', ')} rest${out.length === 1 ? 's' : ''} on something that changed.` : undefined });
   }
+  if (ordered) doc('outline', 'story');
   const oldPlan = p.plan ? stalePlan(p).filter((x) => !x.startsWith('CT')) : [];
-  add('plan', 'plan', 'Scenes and what is left out', { done: !!p.plan, at: p.plan?.builtAt, out: oldPlan.length ? `${few(oldPlan)} ${oldPlan.length === 1 ? 'rests' : 'rest'} on something that changed. Only ${oldPlan.length === 1 ? 'it is' : 'they are'} weighed again.` : undefined, detail: hurt.length && !p.drafts.length ? `Check ${[...new Set(hurt.map((f) => f.target))].join(', ')}: ${hurt[0].reason}` : undefined, rerun: ['plan', {}] });
-  council('plan');
-  for (const q of p.plan?.sequences ?? []) {
-    const ids = p.plan!.scenes.filter((s) => s.sequence === q.id).map((s) => s.id);
-    const old = staleLooks(p).filter((l) => ids.includes(l.scene)).map((l) => l.scene);
-    const gone = missingLooks(p).filter((x) => ids.includes(x.s.id)).map((x) => x.s.id);
-    const have = (p.design?.looks ?? []).some((l) => ids.includes(l.scene));
-    if (!ids.length || (!have && !gone.length)) continue;
-    add(`looks:${q.id}`, 'design', `Wardrobe through ${q.title}`, { agent: 'design', done: have, at: p.checkpoints[`looks:${q.id}`]?.at, out: have && (old.length || gone.length) ? `${few([...new Set([...old, ...gone])])} changed since.` : undefined, rerun: ['design', { looks: ids }] });
+  add('plan', 'plan', ordered ? ARTIFACT_LABEL.beats : 'Scenes and what is left out', { agent: 'structure', done: !!p.plan, at: p.plan?.builtAt, out: oldPlan.length ? `${few(oldPlan)} ${oldPlan.length === 1 ? 'rests' : 'rest'} on something that changed. Only ${oldPlan.length === 1 ? 'it is' : 'they are'} weighed again.` : undefined, detail: hurt.length && !p.drafts.length ? `Check ${[...new Set(hurt.map((f) => f.target))].join(', ')}: ${hurt[0].reason}` : undefined, rerun: ['plan', {}] });
+  if (ordered) {
+    const oldBeats = untimed(p).map((x) => x.id);
+    if (p.plan && oldBeats.length) add('timeline', 'plan', 'Timeline of the scenes', { agent: 'structure', done: false, detail: `${few(oldBeats)} ${oldBeats.length === 1 ? 'has' : 'have'} no place in the timeline yet.` });
+    council('beats');
+    const oldLook = staleVisuals(p);
+    for (const q of p.plan?.sequences ?? []) {
+      const mine = p.plan!.scenes.filter((x) => x.sequence === q.id);
+      const old = mine.filter((x) => oldLook.includes(x)).map((x) => x.id);
+      if (mine.length) add(`treatment:${(old[0] ?? mine[0].id)}`, 'plan', `Visual treatment of ${q.title}`, { agent: 'cinema', done: mine.some((x) => x.visual), at: p.checkpoints[`treatment:${mine[0].id}`]?.at, out: old.length && mine.some((x) => x.visual) ? `${few(old)} changed since.` : undefined, rerun: ['handoff', { artifact: 'treatment' }] });
+    }
+    council('treatment');
   }
-  if (cast.length) council('design');
-
+  council('plan');
   const scenes = p.approvedPlan?.scenes ?? [];
   if (!scenes.length) add('draft', 'draft', 'Writing the scenes', { done: false });
   for (const s of scenes) {
@@ -215,10 +232,25 @@ export function recovery(p: Project, settings?: ProviderSettings): Recovery {
       const d = changesSince(p, last.revision);
       out = last.superseded && last.revision === rev?.id ? last.superseded : `It read ${last.revision}. ${d ? `Since then ${d.why.join(' ')}${d.kept.length ? ` Its judgment of ${d.kept.join(', ')} is kept.` : ''}` : 'What changed since cannot be traced, so it reads everything again.'}`;
     }
-    add(`review:${x.key}`, 'agents', rev ? `Review of ${rev.id}` : 'Review of the screenplay', { agent: x.key, done: !!cur || !!last, at: (cur ?? last)?.at, out, detail: cur ? { approved: 'Approved', revision: 'Revision required', 'needs-input': 'Needs source or your input' }[cur.decision] : undefined, ...(cur ? { rerun: ['agentReview', { agent: x.key }] as [JobKind, Record<string, unknown>] } : {}) });
+    add(`review:${x.key}`, 'agents', rev ? `Review of ${rev.id}` : 'Review of the screenplay', { agent: x.key, done: !!cur || !!last, at: (cur ?? last)?.at, out, detail: cur ? DECISION_LABEL[cur.decision] : undefined, ...(cur ? { rerun: ['agentReview', { agent: x.key }] as [JobKind, Record<string, unknown>] } : {}) });
   }
   const todo = a.issues.filter((i) => ['open', 'decided'].includes(i.status) && (i.severity === 'critical' || i.severity === 'major')).length;
   if (todo || p.requests.open.some((r) => r.step === 'fix') || (live && job!.step === 'fix')) add('fix', 'agents', 'Corrections', { done: false, detail: todo ? `${todo} critical or major ${todo === 1 ? 'issue' : 'issues'} to correct.` : undefined });
+
+  for (const q of p.plan?.sequences ?? []) {
+    const ids = p.plan!.scenes.filter((s) => s.sequence === q.id).map((s) => s.id);
+    const old = staleLooks(p).filter((l) => ids.includes(l.scene)).map((l) => l.scene);
+    const gone = missingLooks(p).filter((x) => ids.includes(x.s.id)).map((x) => x.s.id);
+    const have = (p.design?.looks ?? []).some((l) => ids.includes(l.scene));
+    if (!ids.length || (!have && !gone.length)) continue;
+    add(`looks:${q.id}`, 'design', `Wardrobe through ${q.title}`, { agent: 'design', done: have, at: p.checkpoints[`looks:${q.id}`]?.at, out: have && (old.length || gone.length) ? `${few([...new Set([...old, ...gone])])} changed since.` : undefined, rerun: ['design', { looks: ids }] });
+  }
+  if (wantsPackage(p) || (ordered && c.approved)) {
+    const oldMove = staleMovement(p).map((x) => x.id);
+    add('lookbook', 'design', 'Lookbook', { agent: 'design', done: !!p.design?.lookbook?.length, at: p.checkpoints.lookbook?.at });
+    add(`movement:${oldMove[0] ?? 'all'}`, 'design', 'Movement notes', { agent: 'design', done: !!p.design?.movement?.length, at: p.design?.movement?.[0]?.history.at(-1)?.at, out: p.design?.movement?.length && oldMove.length ? `${few(oldMove)} changed since.` : undefined });
+  }
+  if (cast.length) council('design');
 
   const oldGuide = staleGuide(p);
   if (!p.guide?.sections.length) add('guide', 'guide', 'Writing the Editor Guide', { done: false });

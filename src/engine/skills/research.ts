@@ -1,5 +1,6 @@
 import type { AgentKey, ResearchRecord, ResearchSource, SkillVersion } from '../../shared/types';
 import { AGENTS, agentName } from '../../shared/agents';
+import { approvalLabel, POLICY, tally } from '../../shared/approval';
 import { ask, type Ctx, type Web } from '../ai/ask';
 import { block, learn } from '../ai/prompts';
 import { bool, list, obj, oneOf, str, type Gap } from '../ai/schema';
@@ -194,7 +195,7 @@ async function develop(ctx: Ctx, d: Answer['skill'], from: ResearchRecord, by: A
   for (const k of judges) {
     const v = await ask<{ approves: boolean; note: string; conflicts_with: string[] }>(ctx, {
       stage: 'research', step, agent: k, plain: true, label: `${agentName(k)} checks ${skill.name}`, system: LAB, schema: judgeSchema, maxTokens: 4000,
-      parts: [{ text: `You are the ${agentName(k)}.\n${block('method', `${skill.name}. ${text}`)}\n${block('evidence', sources.map((s) => `${s.publisher}, "${s.title}": "${s.quote}"`).join('\n'))}\n${block('active_methods', active.map((s) => `${s.id} ${s.name}. ${s.text}`).join('\n'))}\nApprove it only if the evidence supports it, it is not stated more widely than the evidence allows, and it does not contradict an active method.` }],
+      parts: [{ text: `You are the ${agentName(k)}.\n${block('method', `${skill.name}. ${text}`)}\n${block('evidence', sources.map((s) => `${s.publisher}, "${s.title}": "${s.quote}"`).join('\n'))}\n${block('active_methods', active.map((s) => `${s.id} ${s.name}. ${s.text}`).join('\n'))}\nApprove it only if the evidence supports it, it is not stated more widely than the evidence allows, and it does not contradict an active method. If it lies outside your field and you find no conflict with yours, approve it. Do not refuse it over a preference.` }],
       check: (x) => x.conflicts_with.filter((c) => !active.some((s) => s.id === c)).map((c) => `${c} is not an active method.`),
     });
     reviews.push({ agent: k, approves: v.approves, note: v.note });
@@ -202,9 +203,12 @@ async function develop(ctx: Ctx, d: Answer['skill'], from: ResearchRecord, by: A
   }
   checks.push({ check: 'conflicts', passed: !clash.length, note: clash.length ? `It contradicts ${clash.join(', ')}.` : active.length ? 'It contradicts no active method.' : 'There are no other active methods.' });
   const no = reviews.filter((r) => !r.approves);
-  checks.push({ check: 'review', passed: !no.length, note: no.length ? no.map((r) => `${agentName(r.agent)}: ${r.note}`).join(' ') : `Approved by ${d.changes_how_everyone_works ? 'all six agents, because it changes how everyone works' : reviews.map((r) => agentName(r.agent)).join(' and ')}.` });
+  // What changes how everyone works passes by the same rule as everything else the six approve. A narrow method needs both of its judges.
+  const vote = tally(reviews.map((r) => ({ agent: r.agent, decision: r.approves ? 'approved' as const : 'revision' as const, policy: POLICY.version })), `version ${version.version}`);
+  const passed = d.changes_how_everyone_works ? vote.carried : !no.length;
+  checks.push({ check: 'review', passed, note: [d.changes_how_everyone_works ? (passed ? `${approvalLabel(vote.affirmative.length)}. All six were asked, because it changes how everyone works.` : vote.why.join(' ')) : passed ? `Approved by ${reviews.map((r) => agentName(r.agent)).join(' and ')}.` : '', ...no.map((r) => `${agentName(r.agent)}: ${r.note}`)].filter(Boolean).join(' ') });
   finish(ctx, step);
-  if (clash.length || no.length) return end('retired', [...(clash.length ? [checks.at(-2)!.note] : []), ...(no.length ? [checks.at(-1)!.note] : [])].join(' '));
+  if (clash.length || !passed) return end('retired', [...(clash.length ? [checks.at(-2)!.note] : []), ...(passed ? [] : [checks.at(-1)!.note])].join(' '));
   version.checks = checks;
   version.reviews = reviews;
   await library.mark(skill.id, version.version, 'validated');
