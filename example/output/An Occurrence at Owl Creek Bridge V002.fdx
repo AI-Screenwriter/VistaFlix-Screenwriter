@@ -1,0 +1,801 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+  <Content>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. OWL CREEK BRIDGE - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Water, fast and brown, seen between railroad ties. It is twenty feet down.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A coil of new rope drops onto the ties. Hands in army gloves pull it straight and measure the slack against a man's leg: thigh, knee. The hands are satisfied.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Loose boards are laid across the ties. A boot tests one. It rocks. The boot shifts it an inch and tests it again. It holds.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Nobody speaks. A railroad bridge in northern Alabama, 1862. A SENTINEL stands at each end with his rifle upright against his shoulder, facing away, as if what is happening in the middle were none of his concern.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>On the far slope is a stockade of raw logs with one brass cannon looking out of it. Below it a company of FEDERAL INFANTRY stands at parade rest. At the end of their line is the LIEUTENANT, 25, both hands on the hilt of his sword. A hundred men, and the only thing moving is the mist.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>At the center of the bridge stands the CAPTAIN, 40, arms folded. He might be waiting for a train.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Before him the SERGEANT, 45, heavy, unhurried, a county man who has done this before in other clothes, draws the noose down over a head of long dark hair and settles the knot behind the left ear. He frees a lock of hair caught under it. It is almost kind.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>PEYTON FARQUHAR, 35, trim beard, good frock coat, wrists tied behind him. He has large gray eyes and the face of a man you would ask for directions.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Sergeant steps back and looks him over. A gold watch chain crosses the waistcoat. He lifts it with one finger and looks to the Captain.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEANT</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>His watch, sir?</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Captain considers it as a point of order.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>CAPTAIN</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>That is his property.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Sergeant lets the chain fall. He tucks the watch back into its pocket and pats it flat.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEANT</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(to Farquhar)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You want your eyes covered?</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar looks at the offered cloth, and at the man offering it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Thank you. No.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Sergeant folds the cloth in four and puts it away.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Two PRIVATES stand on the boards on either side of Farquhar. The Sergeant nods. Each steps off and draws his board away. They have practiced this.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>That leaves one plank. It runs out across the ties and ends in air. Farquhar stands on the air end. The Captain stands on the other.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Sergeant salutes. The Captain returns it and steps off as the Sergeant steps on. The plank dips under Farquhar and comes level.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar looks down at his shoes. They are very well polished.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. OWL CREEK BRIDGE - CONTINUOUS</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar looks past his shoes at the water. It is racing.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A piece of DRIFTWOOD comes out from under the bridge, turning. A forked branch, pale, stripped of its bark. He follows it. The creek boils past it on both sides, but the branch takes its time. It hardly moves at all.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He frowns.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He shuts his eyes. His lips shape a name, then a shorter one, then another.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>CLANG. Metal on metal. Far away, or very near.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He opens his eyes. No one else has heard it. The Captain is studying the line of the far trees.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>CLANG. A hammer on an anvil. Farquhar looks for the smith: the stockade, the slope, the company. Nothing there is moving.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He shuts his eyes again. The names. He has lost his place in them.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He waits for the next stroke. It is late. His shoulders rise to meet it. Still it does not come.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>CLANG. He flinches as if struck.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Longer, now. The river itself seems to be holding back. He looks down at his own chest.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The waistcoat pocket. The chain, trembling a little with his breath.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>CLANG. It is his watch.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Behind his back his fingers find the knot in the cord. One thumb works under it. His eyes have changed. They go to the water below. They go along it, down the current, to the bend. The gravel at the foot of the bank. The trees above it. Beyond the trees.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He very nearly smiles.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Captain sees the smile. He gives it a moment, out of politeness. He nods.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Sergeant steps aside.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The empty end of the plank flies up.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. FARQUHAR PLANTATION - GATE - EVENING</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Gold evening. Cicadas. A good white house at the end of a white walk, with a gate standing open.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>On a rustic bench by the gate sit FARQUHAR, in shirtsleeves and waistcoat, a newspaper open on his knee, and MRS. FARQUHAR, 30, sewing. Beyond them, far down the rows, bent figures are still at work in the last of the light. The Farquhars do not look at them.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>ISOM, 55, one of the men this family holds in slavery, is mending a hinge on the gate.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A SOLDIER, 30, in dusty Confederate gray, rides up and stops short of the gate. He takes his hat off to the lady.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Ma'am. I'd be grateful for some water.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She is on her feet before Isom can put down his hammer.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MRS. FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>No, Isom. I shall fetch it myself.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She goes up the walk, almost running. The Soldier gets down. Isom takes the bridle.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar has come to the gate. He is looking at the uniform the way another man looks at a horse he could not afford.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>What news from the front?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Yanks are mending the railroad. Fixing to come on again. They've got as far as Owl Creek bridge.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Isom wipes the horse's shoulder with his sleeve. Mud comes away. Under it is a brand: U.S.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He stops wiping. He looks up. The Soldier is looking straight at him.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Neither man's face does anything at all.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER (CONT'D)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Put it in order. Built a stockade on the north bank. There's a notice up on every post and tree. Any civilian caught meddling with the road, the bridges, the trains, he's to be hanged. No trial about it.</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(beat)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I read it myself.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>How far is it to the bridge?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Thirty miles.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>And no force on this side of the creek?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>A picket half a mile out on the track. One sentinel, this end.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar folds his newspaper. He folds it again.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Suppose a man. A civilian, and a student of hanging.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He is pleased with that. He waits for the Soldier to be pleased with it too.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR (CONT'D)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Suppose he got around the picket, and got the better of the sentinel. What could he accomplish?</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Soldier looks up the walk, where Mrs. Farquhar is coming with a glass held in both hands. He seems to decide something. Or he is only tired.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I was there a month back. The winter flood left a deal of driftwood up against the pier, this end. Wood pier. It's dry now.</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(beat)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It'd go up like tinder.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Would it.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Mrs. Farquhar gives the Soldier the glass. He drinks it all, slowly, and hands it back with a bow.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I won't forget the kindness.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He takes the reins from Isom. For a moment both of them have hold of the leather. The Soldier mounts, bows to Farquhar, and rides away south. They watch him go.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>There is a fine animal, Isom.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ISOM</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Yes, sir. Somebody's army been taking good care of him.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar laughs. He is looking down the road.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Somebody's army.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ISOM</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Yes, sir. Got the letters on his shoulder.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>But Farquhar has already turned to his wife, and has taken her arm.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Thirty miles. That's nothing. That's one night's ride.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She laughs, not knowing at what. He takes out his watch and looks at the time.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Isom looks at the mud on his sleeve. He goes back to the hinge.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. RAILROAD - PICKET POST - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Moonlight on two rails. Hoofbeats, walking.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The same horse. The SOLDIER rides beside the track, going north, his hat on the saddle horn. He undoes the gray jacket button by button. The shirt under it is blue.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A rifle comes up out of the dark.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>PICKET</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Halt there.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Scout, coming in.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The PICKET, 19, steps into the moonlight in Federal blue and lowers the rifle.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>PICKET</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Anything?</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The Soldier thinks about it. He takes off the gray jacket, rolls it, and ties it behind him.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SOLDIER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>One gentleman.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He rides on up the line toward the lamps of the bridge.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. OWL CREEK - UNDERWATER - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The plank, still rising. FARQUHAR drops out of the light.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A CRACK. Black.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Roaring. Not water yet: blood. Then a splash, huge, and cold, and the roar closes over.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Dark green. FARQUHAR sinks, feet first, coat spreading. The rope trails up from his neck and ends in nothing, in a frayed tuft.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Far above is a coin of light. It shrinks. He watches it go with something like interest.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>It stops shrinking. It begins to grow.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Behind him his wrists are at work. He turns his head to see. One hand slides out of the cord, and then the other. They float up in front of his face, white, belonging to nobody.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The hands go for the noose. They tear at it. He shakes his head at them. No. His mouth opens and silver pours out of it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(underwater, all but lost)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Put it back!</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The hands take no notice. The noose comes over his head and uncoils downward like a water snake.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Then everything in him wants air. The hands beat at the water. The light comes down on him like a wall.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He breaks the surface and SCREAMS a breath in.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. OWL CREEK - SURFACE - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Silence. FARQUHAR floats, mouth open, eyes wide. The morning is enormous.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>One by one, small sounds: water parting at his chin. A gnat. A second gnat, a slightly different note.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He looks at the bank, a hundred yards off. He sees a tree. He sees a leaf on the tree. He sees the veins of the leaf, and a gray spider letting itself down from it on a thread, and the dew on the thread, and in each drop of the dew a small upside-down river.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A fish goes by under his chin. He hears it.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He laughs out loud.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The current turns him, gently, like a hand on the shoulder. The bank slides off. The bridge slides on.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>It is black against the sky and so are the men on it. They are far too big. The CAPTAIN is shouting without a sound. An arm as long as a tree points down at him.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A puff of blue smoke at the rail. The water by his cheek jumps. Then the shot.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He finds the man. The nearest SENTINEL, rifle at his shoulder. The barrel, a black dot. Above the dot, the sight. Behind the sight, an eye.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>It is gray. The lashes are fair. It is looking directly into his.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar stops laughing.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. OWL CREEK - DOWNSTREAM - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>FARQUHAR swims. Over the water behind him comes a high, clear, patient voice, almost singing.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>LIEUTENANT (O.S.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Company. Attention.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar looks back. On the slope the line of infantry comes alive as one animal.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>LIEUTENANT (O.S.) (CONT'D)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Shoulder arms. Ready.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A hundred rifles come level. The LIEUTENANT has not raised his voice or his sword.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>LIEUTENANT (CONT'D)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Aim.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Farquhar watches the man's mouth. He fills his lungs. He is timing it. For the first time he looks like the soldier he has always meant to be.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>LIEUTENANT (CONT'D)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Fire.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He is already under.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Beneath the surface it is green and quiet. Thunder, far off. Then the bullets come down all around him, spent, flattened, bright as new coins, rocking as they sink. One settles in his collar. He picks it out. It is warm. He lets it go.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He comes up a good way downstream. Behind him ramrods flash, all at once.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A flat BOOM from the stockade. The river beside him stands up and falls on his head. Beyond the bank, trees crack and come down.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He shakes the water out of his eyes. He looks back at the brass cannon and its slow smoke, and he grins at it.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The river takes hold of him. It turns him once, lazily, and then not lazily. Bridge, trees, sky, bridge, trees. The colors run into rings, green and gold and blue, and the voice is counting somewhere inside them, and then there is only the turning.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. OWL CREEK - GRAVEL BANK - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The turning stops. FARQUHAR lies face down on gravel, half out of the water. Behind him a spur of rock hides the river, the bridge, everything.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He moves one hand. It is scraped raw. He looks at the blood on it, delighted.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He begins to shake. It might be cold. It is laughing, and then it is not.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He digs his fingers into the sand, lifts a handful to the sun and lets it run. It falls as rubies. As emeralds. He pours it over his head and his ruined coat. He kisses his own fist with the sand in it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(to the sand)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Thank you. Thank you. Thank you.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The trees above the bank stand in even rows, like a garden somebody planted. There is a pink light behind them. The wind goes through the branches and it is a chord.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He lies back to listen. He has nowhere to be.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A RATTLE of grapeshot high in the leaves. The chord breaks. Twigs come down on his face.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He is up, slipping, clawing at the bank. He gets hold of a root, and then of a trunk, and the forest closes behind him like a door.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. FOREST ROAD - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Black trees, very tall, on either side of a road as wide as a city street. The road runs dead straight and closes to a point.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>FARQUHAR comes out of the forest and stands in the middle of it. A day's walking is on him: torn sleeves, dried mud, bare head.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>No fence. No field. No wheel marks. He listens for a dog. There is no dog.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Overhead, in the long gap between the trees, the stars are large and gold. He finds the place where the North Star ought to be. He turns all the way round, looking for one thing he knows.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He tries to do up his collar. It will not meet. He feels why: the neck has swollen past it, and there is a groove all the way around.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He tries to blink. His eyes stay open. He puts out his tongue to the cold air like a dog, and is ashamed, though there is nobody to see.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He walks on. His shoes strike the road. Then they do not. He hears it and looks down.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>His feet move over the ground without a sound.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He looks up. From the trees on both sides comes whispering, close and courteous, in no language he knows. He nods to it, as a man nods to strangers on a street.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>TICK. A long way off. He puts his hand to his waistcoat and holds it there.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He waits for the next one. The stars wait. It does not come.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He smiles, and walks faster.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. FARQUHAR PLANTATION - HOUSE - MORNING</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The gate. It swings open under FARQUHAR'S hand without a sound. The hinge has been mended.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Behind him there is no road. Only brightness.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>It is morning, and everything is as he left it, but more so. The walk is whiter. The house is taller. The rows beyond it are empty.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A door. A stir of pale cloth on the veranda.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MRS. FARQUHAR comes down the steps, fresh as water. She stops on the last one and holds out both her hands. She has been standing there, it seems, since the evening he left.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She smiles. She does not look at his neck.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FARQUHAR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I'm late.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She shakes her head: no, not at all.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He starts up the walk. He is walking, then he is running. His coat is whole. His arms go out.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Her hands. His hands. An inch of morning between them.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A CRACK.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>White.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Nothing.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. OWL CREEK BRIDGE - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The river. Birds. An ordinary morning.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>FARQUHAR hangs beneath the bridge, his head on one side, his wrists still tied behind him. He swings gently, and a little less each time.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>One thumb is under the cord.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Above him, boots. The SERGEANT looks over the edge, counts under his breath, and straightens up.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEANT</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>That's him, sir.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The CAPTAIN unfolds his arms.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>CAPTAIN</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Dismiss the company.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>From the slope comes the high, clear, patient voice.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>LIEUTENANT (O.S.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Company. Attention.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Below, on the bright water, a piece of driftwood, forked and pale. It has gone perhaps ten yards from the bridge.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>It turns once, and the current takes it.</Text>
+    </Paragraph>
+    <Paragraph Type="Transition">
+      <Text>FADE OUT.</Text>
+    </Paragraph>
+  </Content>
+  <TitlePage>
+    <Content>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12">AN OCCURRENCE AT OWL CREEK BRIDGE</Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12">Screenplay adaptation</Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12">Based on &quot;An Occurrence at Owl Creek Bridge&quot; by Ambrose Bierce</Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Center" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12"></Text>
+      </Paragraph>
+      <Paragraph Alignment="Left" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
+        <Text Font="Courier Final Draft" Size="12">Draft V002, 2026-12-28</Text>
+      </Paragraph>
+    </Content>
+  </TitlePage>
+</FinalDraft>
