@@ -4,6 +4,7 @@ import { block, EDITOR } from '../ai/prompts';
 import { bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
 import type { Project } from '../project';
 import { now, sha, stable, uniq, UserError, words } from '../util';
+import { decisionsText, openQuestions, studiesText } from '../agents/state';
 import { bibleText } from './bible';
 import { unreadParagraphs } from './read';
 
@@ -32,7 +33,7 @@ export async function recommendBrief(ctx: Ctx): Promise<void> {
   const a = await ask<BriefAnswer>(ctx, {
     stage: 'brief', label: 'Adaptation brief', schema: briefSchema, maxTokens: 12_000,
     system: `${EDITOR}\n\nRecommend an adaptation brief. Judge the runtime from the dramatic material, not from a standard length. A short story may not sustain a feature; if so, say what length it does sustain and what stretching it would cost. A long novel may need more than two hours or real cuts; say which. The user will make the final choices.`,
-    parts: [{ text: `${bookFacts(project)}\n${block('bible', bibleText(project.bible))}` }],
+    parts: [{ text: `${bookFacts(project)}\n${block('bible', bibleText(project.bible))}${studiesText(project, true)}` }],
     check: (v) => (v.runtime < v.runtime_min || v.runtime > v.runtime_max || v.runtime_min < 1 ? ['The recommended runtime must lie within its own range.'] : []),
   });
   const old = project.brief;
@@ -112,7 +113,9 @@ export async function buildPlan(ctx: Ctx): Promise<void> {
   if (!project.bible?.confirmedAt) throw new UserError('Review and confirm the story bible first.');
   if (!project.brief?.confirmedAt) throw new UserError('Confirm the adaptation brief first.');
   if (unreadParagraphs(project).length) throw new UserError('Part of the book has not been read yet.', 'Finish reading the book first.');
-  const shared = `${bookFacts(project)}\n${block('brief', briefText(project.brief))}\n${block('bible', bibleText(project.bible))}`;
+  const undecided = openQuestions(project, 'study').length;
+  if (undecided) throw new UserError(`The agents disagree about ${undecided === 1 ? 'a choice' : `${undecided} choices`} that only you can settle.`, 'Open Editorial agents, then Decisions. The plan is made from what you choose.');
+  const shared = `${bookFacts(project)}\n${block('brief', briefText(project.brief))}\n${block('bible', bibleText(project.bible))}${studiesText(project, true)}`;
   const ids = project.records.scenes.map((s) => s.id);
 
   progress.step('Planning the adaptation', 'Overall structure', 0, null);
@@ -199,7 +202,7 @@ export async function reworkItem(ctx: Ctx, id: string, instruction: string): Pro
     stage: 'plan', label: `Rework ${id}`, schema: omission ? omissionSchema : sceneSchema, check, maxTokens: 12_000,
     system: `${EDITOR}\n\n${PLAN_RULES}\n\nRework one item of the plan as the user asks. Follow the instruction even where you would have chosen otherwise, and state its real cost. Under consequences, name other scenes that will have to change.`,
     parts: [
-      { text: `${bookFacts(project)}\n${block('brief', briefText(project.brief!))}\n${block('bible', bibleText(project.bible!))}`, cache: true },
+      { text: `${bookFacts(project)}\n${block('brief', briefText(project.brief!))}\n${block('bible', bibleText(project.bible!))}\n${decisionsText(project)}`, cache: true },
       { text: `${block('plan', outline)}\n${block('current_version', JSON.stringify(old))}\n${block('book_scenes', serialScenes(project, new Set(old.bookScenes)))}\n\nThe user's instruction: ${instruction}` },
     ],
   });

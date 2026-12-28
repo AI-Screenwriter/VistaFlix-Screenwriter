@@ -11,6 +11,8 @@ import { reportDocx, scriptDocx } from './docx';
 import { readFdx, toFdx } from './fdx';
 import { readFountain, toFountain, type TitlePage } from './fountain';
 import { toPdf } from './pdf';
+import { consensus } from '../agents/state';
+import { scriptHash } from '../screenplay/script';
 import { report, REPORT_TITLE, sourceMapCsv, toMarkdown, type ReportKey } from './reports';
 
 export type ScriptFormat = 'pdf' | 'docx' | 'fountain' | 'fdx';
@@ -22,7 +24,12 @@ export interface ExportRequest {
   writer: string;
   contact: string;
 }
-export interface ExportResult { folder: string; files: { name: string; checks: string }[] }
+export interface ExportResult {
+  folder: string;
+  files: { name: string; checks: string }[];
+  /** The reviewed revision these files contain, and whether all five agents approved exactly that text. */
+  revision?: { id: string; approved: boolean; scriptHash: string } | null;
+}
 
 const flat = (s: ScriptScene[]) => s.flatMap((x) => x.elements).map((e): ScriptElement => ({ type: e.type, text: displayText(e).replace(/\s+/g, ' ') }));
 const squash = (s: string) => s.replace(/\s+/g, '');
@@ -40,6 +47,12 @@ export async function exportProject(P: Project, req: ExportRequest, fonts: strin
   const script = currentScript(P);
   if (req.script.length && !script.length) throw new UserError('No scenes have been written yet.');
   const status = P.snapshot().status;
+  const panel = consensus(P);
+  const rev = P.agents.revisions.find((r) => r.id === panel.revision);
+  // The files are made from `script` below, so this is the text that was approved or the label is not used.
+  if (rev && rev.scriptHash !== scriptHash(script)) throw new UserError('The screenplay changed while it was being exported.', 'Export it again.');
+  const revision = rev ? { id: rev.id, approved: panel.approved, scriptHash: rev.scriptHash } : null;
+  const label = revision ? `${revision.id}, ${revision.approved ? 'approved by all five editorial agents' : 'not approved by all five editorial agents'}` : 'not reviewed by the editorial agents in this form';
   const day = new Date();
   const stamp = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   const book = P.book;
@@ -47,7 +60,7 @@ export async function exportProject(P: Project, req: ExportRequest, fonts: strin
   const title: TitlePage = {
     title: book?.title ?? P.meta.name, credit: req.writer ? 'Adapted for the screen by' : 'Screenplay adaptation', writer: req.writer,
     source: book ? `Based on "${book.title}"${book.author ? ` by ${book.author}` : ''}` : '', contact: req.contact,
-    draft: `${status.complete ? 'Draft' : full ? 'Working draft' : 'Partial draft'}, ${stamp}`,
+    draft: `${status.complete ? 'Draft' : full ? 'Working draft' : 'Partial draft'}${revision ? ` ${revision.id}` : ''}, ${stamp}`,
   };
   const base = (book?.title ?? P.meta.name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').slice(0, 60).trim() || 'Screenplay';
   const folder = path.join(P.dir, 'exports', `${stamp} ${String(day.getHours()).padStart(2, '0')}${String(day.getMinutes()).padStart(2, '0')}${String(day.getSeconds()).padStart(2, '0')}`);
@@ -81,7 +94,7 @@ export async function exportProject(P: Project, req: ExportRequest, fonts: strin
       await save(`${base}.docx`, data, 'Opened and text matched');
     }
   }
-  const sub = `${base}. ${status.headline}. Exported ${stamp}.`;
+  const sub = `${base}. ${status.headline}. Screenplay revision: ${label}. Exported ${stamp}.`;
   for (const r of req.reports) {
     progress.check();
     progress.step('Exporting', REPORT_TITLE[r], done, total);
@@ -96,7 +109,7 @@ export async function exportProject(P: Project, req: ExportRequest, fonts: strin
     await save(`${base} - Source Map.csv`, sourceMapCsv(P), `${P.storyParagraphs().length} paragraphs listed`);
   }
   progress.step('Exporting', 'Finished', total, total);
-  return { folder, files };
+  return { folder, files, revision };
 }
 
 async function checkDocx(data: Uint8Array, texts: string[]) {

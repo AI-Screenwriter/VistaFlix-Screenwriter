@@ -1,6 +1,7 @@
 import type { ProjectStatus, StageStatus } from '../shared/types';
 import { REVIEWS } from '../shared/labels';
 import { openBlocking } from './ingest/coverage';
+import { consensus, openQuestions } from './agents/state';
 import { scopeNote, type Project } from './project';
 import { planBlockers, planIsApproved } from './pipeline/plan';
 import { needsDraft } from './pipeline/draft';
@@ -32,7 +33,14 @@ export function projectStatus(p: Project): ProjectStatus {
   else add('reading', 'Reading', 'done', 'Every paragraph read and cross-checked');
   const crossOk = readOk && !!p.records.crossCheckedAt;
 
-  if (!crossOk && !p.bible) add('bible', 'Story bible', 'locked', 'Waiting for the full reading');
+  const studied = !!p.agents.studiedAt;
+  const choices = openQuestions(p, 'study');
+  if (!crossOk) add('study', 'Agents\' first findings', 'locked', 'Waiting for the full reading');
+  else if (!studied) add('study', 'Agents\' first findings', p.agents.studies.length ? 'partial' : 'ready', p.agents.studies.length ? `${p.agents.studies.length} of 5 agents finished` : 'Not started');
+  else if (choices.length) add('study', 'Agents\' first findings', 'attention', `${n(choices.length, 'choice')} for you`, choices.map((q) => q.question));
+  else add('study', 'Agents\' first findings', 'done', `Five separate studies, ${n(p.agents.proposals.length, 'proposal')}`);
+
+  if ((!crossOk || !studied) && !p.bible) add('bible', 'Story bible', 'locked', crossOk ? 'Waiting for the agents\' first findings' : 'Waiting for the full reading');
   else if (!p.bible) add('bible', 'Story bible', 'ready', 'Not started');
   else if (!p.bible.confirmedAt) add('bible', 'Story bible', 'attention', 'Waiting for you to confirm it', ['The story bible is not confirmed.']);
   else add('bible', 'Story bible', 'done', n(p.bible.entries.length, 'entry', 'entries'));
@@ -62,10 +70,14 @@ export function projectStatus(p: Project): ProjectStatus {
   const serious = p.review.findings.filter((f) => f.status === 'open' && (f.severity === 'blocker' || f.severity === 'major'));
   const revised = p.review.findings.filter((f) => f.status === 'revised' && !reviewIsCurrent(p, f.review));
   const todo: string[] = [];
+  const panel = consensus(p);
   if (drafted) {
-    if (current.length < REVIEWS.length) todo.push(`${n(REVIEWS.length - current.length, 'review')} not run on the present version.`);
+    // Once all ten have been run, the agents' agreement on the present revision covers what changed afterwards.
+    const never = REVIEWS.filter((r) => !p.review.runs.some((x) => x.review === r.key));
+    const missing = panel.approved ? never.length : REVIEWS.length - current.length;
+    if (missing) todo.push(`${n(missing, 'review')} not run${panel.approved ? '' : ' on the present version'}.`);
     if (serious.length) todo.push(`${n(serious.length, 'serious finding')} open.`);
-    if (revised.length) todo.push(`${n(revised.length, 'revision')} not yet confirmed by a fresh review.`);
+    if (revised.length && !panel.approved) todo.push(`${n(revised.length, 'revision')} not yet confirmed by a fresh review.`);
     if (flags.length) todo.push(`${n(flags.length, 'scene check')} outstanding after changes elsewhere.`);
   }
   if (!drafted) add('review', 'Review', 'locked', 'Waiting for a full draft');
@@ -73,9 +85,15 @@ export function projectStatus(p: Project): ProjectStatus {
   else if (todo.length) add('review', 'Review', 'attention', serious.length ? n(serious.length, 'serious finding') : 'Needs another look', todo);
   else add('review', 'Review', 'done', 'No serious findings open');
 
+  const waits = p.agents.runs.at(-1)?.status === 'waiting' ? p.agents.runs.at(-1)!.outcome!.text : '';
+  if (!drafted || old.length || !approved) add('agents', 'Editorial agents', 'locked', drafted ? 'Waiting for the script to match the plan' : 'Waiting for a full draft');
+  else if (panel.approved) add('agents', 'Editorial agents', 'done', `All five approve ${panel.revision}`);
+  else if (!p.agents.reviews.length) add('agents', 'Editorial agents', 'ready', 'Not started', panel.why);
+  else add('agents', 'Editorial agents', 'attention', waits || (panel.revision ? `${panel.approvals.length} of 5 approve ${panel.revision}` : 'Changed since the last review'), panel.why);
+
   const partOnly = scopeNote(p);
   const complete = stages.every((s) => s.state === 'done');
-  const minor = p.review.findings.filter((f) => f.status === 'open').length;
+  const minor = p.review.findings.filter((f) => f.status === 'open').length + p.agents.issues.filter((i) => i.status === 'open').length;
   const at = stages.find((s) => s.state !== 'done');
   const outstanding = stages.flatMap((s) => (s.state === 'done' || s.state === 'locked' ? [] : s.blockers.length ? s.blockers : [`${s.label}: ${s.detail}.`]));
   return { complete, outstanding, stages, ...(partOnly ? { partOnly } : {}), headline: complete ? `Complete${partOnly ? ' for the chosen part' : ''}${minor ? `, ${n(minor, 'smaller finding')} open` : ''}` : drafted ? `Drafted, ${n(outstanding.length, 'matter')} outstanding` : `${at!.label}: ${at!.detail}` };

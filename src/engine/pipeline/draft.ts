@@ -6,6 +6,8 @@ import type { Project } from '../project';
 import { currentVersion, sceneText, scriptStats } from '../screenplay/script';
 import { elementProblems } from '../screenplay/validate';
 import { now, stable, uniq, UserError } from '../util';
+import { leadFor, roleText } from '../agents/roles';
+import { decisionsText } from '../agents/state';
 import { bibleText } from './bible';
 import { briefText, itemHash, planIsApproved } from './plan';
 
@@ -84,7 +86,7 @@ export function sourceFor(p: Project, s: PlanItem) {
 }
 
 /** Context shared by every scene, so it can be cached by the service. */
-export const filmContext = (p: Project) => `${block('brief', briefText(p.brief!))}\n${block('bible', bibleText(p.bible!))}\n${block('plan', `${p.approvedPlan!.structureNote}\n${p.approvedPlan!.scenes.map(planLine).join('\n')}`)}\n${block('left_out_by_agreement', p.approvedPlan!.omissions.map((o) => `${o.heading}: ${o.whatHappens}`).join('\n'))}`;
+export const filmContext = (p: Project) => `${block('brief', briefText(p.brief!))}\n${block('bible', bibleText(p.bible!))}\n${block('plan', `${p.approvedPlan!.structureNote}\n${p.approvedPlan!.scenes.map(planLine).join('\n')}`)}\n${block('left_out_by_agreement', p.approvedPlan!.omissions.map((o) => `${o.heading}: ${o.whatHappens}`).join('\n'))}\n${decisionsText(p)}`;
 
 export async function draftScreenplay(ctx: Ctx, only?: string[]): Promise<void> {
   const { project, progress } = ctx;
@@ -100,14 +102,15 @@ export async function draftScreenplay(ctx: Ctx, only?: string[]): Promise<void> 
     const prevDraft = project.drafts.find((d) => d.sceneId === scenes[at - 1]?.id);
     const next = scenes[at + 1];
     const inf = project.records.interpretations.filter((x) => x.refs.some((r) => sourceFor(project, s).some((p) => p.id === r.pid)));
+    const lead = leadFor(s);
     const a = await ask<DraftAnswer>(ctx, {
-      stage: 'draft', label: `${s.id} ${s.heading}`, schema, maxTokens: 32_000,
+      stage: 'draft', agent: lead, label: `${s.id} ${s.heading}`, schema, maxTokens: 32_000,
       system: `${EDITOR}\n\nYou are writing one scene of a complete feature screenplay from an adaptation plan the user has approved. Follow the approved plan. Do not reopen its decisions. If the scene needs something neither the book nor the plan provides, keep it small and list it under departures.\n\n${CRAFT}`,
       parts: [
         { text: shared, cache: true },
         { text: `${block('continuity_so_far', ledger(project, s.id))}\n${prevDraft ? block('previous_scene_as_written', sceneText(currentVersion(prevDraft).elements)) : 'This is the first scene of the film.'}` },
         { text: `The book's own text for this scene:\n${bookText(sourceFor(project, s))}\n${block('interpretations_of_these_passages', inf.map((x) => `[${x.basis}] ${x.reading}`).join('\n'))}` },
-        { text: `Write ${s.id} now. The approved plan for it:\n${JSON.stringify({ heading: s.heading, treatment: s.treatment, what_happens: s.whatHappens, dramatic_purpose: s.dramaticPurpose, emotional_purpose: s.emotionalPurpose, inner_to_outer: s.innerToOuter, characters: s.characters, minutes: s.minutes, explanation: s.explanation, consequences: s.consequences, user_note: s.note })}\n\nAim for about ${s.minutes} ${s.minutes === 1 ? 'page' : 'pages'}; a page runs about a minute.\n${next ? `It is followed by: ${planLine(next)}` : 'This is the final scene. End the film.'}` },
+        { text: `${roleText(lead)}\nThis scene has been given to you to write.\n\nWrite ${s.id} now. The approved plan for it:\n${JSON.stringify({ heading: s.heading, treatment: s.treatment, what_happens: s.whatHappens, dramatic_purpose: s.dramaticPurpose, emotional_purpose: s.emotionalPurpose, inner_to_outer: s.innerToOuter, characters: s.characters, minutes: s.minutes, explanation: s.explanation, consequences: s.consequences, user_note: s.note })}\n\nAim for about ${s.minutes} ${s.minutes === 1 ? 'page' : 'pages'}; a page runs about a minute.\n${next ? `It is followed by: ${planLine(next)}` : 'This is the final scene. End the film.'}` },
       ],
       check: (v) => [
         ...elementProblems(v.elements),
@@ -120,7 +123,7 @@ export async function draftScreenplay(ctx: Ctx, only?: string[]): Promise<void> 
     const old = project.drafts.find((d) => d.sceneId === s.id);
     // A resumed job replays saved answers; do not store the same text as another version.
     if (old && currentVersion(old).planHash === itemHash(s) && stable(currentVersion(old).elements) === stable(a.elements)) continue;
-    const version: SceneVersion = { v: (old?.versions.at(-1)?.v ?? 0) + 1, at: now(), by: 'model', reason: old ? 'Written again' : 'First draft', elements: a.elements, planHash: itemHash(s) };
+    const version: SceneVersion = { v: (old?.versions.at(-1)?.v ?? 0) + 1, at: now(), by: 'model', agent: lead, reason: old ? 'Written again' : 'First draft', elements: a.elements, planHash: itemHash(s) };
     const d: SceneDraft = { sceneId: s.id, current: version.v, versions: [...(old?.versions ?? []), version], sourceUse: a.source_use, departures: a.departures, continuity: toContinuity(a.continuity), companion, notesFromVersion: version.v };
     project.drafts = [...project.drafts.filter((x) => x.sceneId !== s.id), d];
     clearFlags(project, s.id, 'The scene was written again.');

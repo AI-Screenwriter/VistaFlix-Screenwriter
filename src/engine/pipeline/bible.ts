@@ -5,6 +5,7 @@ import { block, bookText, EDITOR } from '../ai/prompts';
 import { BASES, list, obj, oneOf, refs, str } from '../ai/schema';
 import type { Project } from '../project';
 import { now, tokens, uniq, UserError } from '../util';
+import { studiesText } from '../agents/state';
 import { around } from './crosscheck';
 import { honest, unreadParagraphs } from './read';
 
@@ -31,7 +32,8 @@ const SCHEMAS = new Map(GROUPS.map((g) => [g, schemaFor(g.sections)]));
 const RULES = `You are building the story bible from the records of a complete reading. The bible describes the book only. Do not suggest changes for the film.
 
 Each entry needs at least one reference with exact words from the book. Use importance honestly: essential means the story breaks without it.
-Where a reading is marked uncertain, conflicting, or waiting for the user, keep it that way.`;
+Where a reading is marked uncertain, conflicting, or waiting for the user, keep it that way.
+Five editors have studied the book separately. Reconcile their findings with the records. Where they read a passage differently, go by the passage, and if it allows both readings mark the entry conflicting and give both.`;
 
 export function recordsText(r: Records): string {
   const R = (x: { refs: { pid: string; quote: string }[] }) => x.refs.map((q) => `${q.pid} "${q.quote}"`).join('; ');
@@ -52,8 +54,10 @@ export async function buildBible(ctx: Ctx): Promise<void> {
   const missing = unreadParagraphs(project);
   if (missing.length) throw new UserError(`${missing.length} paragraphs have not been read yet.`, 'Finish reading the book first.');
   if (!project.records.crossCheckedAt) throw new UserError('The first readings have not been checked against the whole book yet.', 'Run the whole-book check first.');
+  // A bible made before the agents existed can still be rebuilt once they have studied the book.
+  if (!project.agents.studiedAt) throw new UserError('The five agents have not studied the book yet.', 'Have them give their first findings, so the bible is built from all of them.');
   const rec = project.records;
-  const all = recordsText(rec);
+  const all = `${recordsText(rec)}${studiesText(project, false)}`;
   if (tokens(all) > inputBudget(settings) * 0.85) {
     throw new UserError(
       `The records of this book come to about ${Math.round(tokens(all) / 1000)}k tokens, too many for ${settings.model} to weigh together.`,

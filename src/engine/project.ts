@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import type {
-  Bible, Book, Brief, Chapter, ImpactFlag, Job, LibraryItem, Paragraph, Plan, ProjectMeta, ProjectSnapshot, Records,
+  AgentKey, AgentState, Bible, Book, Brief, Chapter, ImpactFlag, Job, LibraryItem, Paragraph, Plan, ProjectMeta, ProjectSnapshot, Records,
   ReviewState, SceneDraft, SourceIssue, SourceRef, UsageEntry,
 } from '../shared/types';
 import { exists, readJson, writeAtomic, writeJson } from './files';
@@ -13,6 +13,7 @@ import { planBlockers, unpreserved } from './pipeline/plan';
 import { unreadParagraphs } from './pipeline/read';
 import { reviewIsCurrent } from './pipeline/review';
 import { projectStatus } from './status';
+import { consensus, emptyAgents, LIMITS } from './agents/state';
 import { currentScript, scriptStats } from './screenplay/script';
 import { fold, now, pad, UserError, words } from './util';
 
@@ -33,12 +34,13 @@ const FILES = {
   drafts: 'screenplay/scenes.json',
   review: 'screenplay/review.json',
   flags: 'screenplay/flags.json',
+  agents: 'agents/state.json',
   job: 'jobs/latest.json',
 } as const;
 
 type Parts = {
   meta: ProjectMeta; book: Book | null; issues: SourceIssue[]; records: Records; bible: Bible | null; brief: Brief | null;
-  plan: Plan | null; approvedPlan: Plan | null; drafts: SceneDraft[]; review: ReviewState; flags: ImpactFlag[]; job: Job | null;
+  plan: Plan | null; approvedPlan: Plan | null; drafts: SceneDraft[]; review: ReviewState; flags: ImpactFlag[]; agents: AgentState; job: Job | null;
 };
 export type Part = keyof Parts;
 
@@ -67,6 +69,7 @@ export class Project implements Parts {
   drafts: SceneDraft[] = [];
   review: ReviewState = emptyReview();
   flags: ImpactFlag[] = [];
+  agents: AgentState = emptyAgents();
   job: Job | null = null;
   usage: UsageEntry[] = [];
   onChange: () => void = () => undefined;
@@ -113,6 +116,8 @@ export class Project implements Parts {
     p.drafts = (await read('drafts')) ?? [];
     p.review = (await read('review')) ?? emptyReview();
     p.flags = (await read('flags')) ?? [];
+    const ag = await read('agents');
+    p.agents = { ...emptyAgents(), ...ag, limits: { ...LIMITS, ...ag?.limits } };
     p.job = await read('job');
     const log = await fs.readFile(path.join(dir, 'usage.jsonl'), 'utf8').catch(() => '');
     for (const line of log.split('\n')) {
@@ -312,7 +317,7 @@ export class Project implements Parts {
         words: this.storyParagraphs().reduce((n, x) => n + words(x.p.text), 0),
       },
       issues: this.issues, records: this.records, bible: this.bible, brief: this.brief, plan: this.plan, drafts: this.drafts,
-      review: this.review, flags: this.flags,
+      review: this.review, flags: this.flags, agents: this.agents, consensus: consensus(this), agentUse: this.agentUse(),
       status: projectStatus(this),
       approvedPlan: this.approvedPlan,
       derived: {
@@ -331,6 +336,19 @@ export class Project implements Parts {
       },
       job: this.job,
     };
+  }
+
+  private agentUse(): ProjectSnapshot['agentUse'] {
+    const out: ProjectSnapshot['agentUse'] = {};
+    for (const x of this.usage) {
+      if (!x.agent) continue;
+      const t = (out[x.agent as AgentKey] ??= { calls: 0, input: 0, output: 0, cost: 0 });
+      t.calls++;
+      t.input += x.input + x.cachedInput + x.cacheWrite;
+      t.output += x.output;
+      t.cost += x.cost ?? 0;
+    }
+    return out;
   }
 
   /** Share of each chapter's story paragraphs that a finished reading covers. */

@@ -1,5 +1,7 @@
-import type { PlanItem } from '../../shared/types';
+import type { PlanItem, SourceRef } from '../../shared/types';
 import { BASIS_LABEL, BIBLE_SECTIONS, REVIEWS, TREATMENT_LABEL } from '../../shared/labels';
+import { AGENTS, agentName, areaLabel, DECISION_LABEL, ISSUE_STATUS_LABEL, SEVERITY_LABEL, unsettled } from '../../shared/agents';
+import { consensus, reviewOf } from '../agents/state';
 import type { Project } from '../project';
 import { currentScript, currentVersion, scriptStats } from '../screenplay/script';
 import { cueName } from '../screenplay/validate';
@@ -12,15 +14,15 @@ export type Block =
   | { t: 'break' }
   | { t: 'table'; head: string[]; rows: string[][]; widths: number[] };
 
-export type ReportKey = 'bible' | 'plan' | 'continuity' | 'issues' | 'breakdown' | 'companion';
+export type ReportKey = 'bible' | 'plan' | 'continuity' | 'issues' | 'agents' | 'breakdown' | 'companion';
 export const REPORT_TITLE: Record<ReportKey, string> = {
-  bible: 'Story Bible', plan: 'Adaptation Plan and Source Map', continuity: 'Continuity Report', issues: 'Outstanding Editorial Issues', breakdown: 'Production Breakdown', companion: 'Shot and Video Notes',
+  bible: 'Story Bible', plan: 'Adaptation Plan and Source Map', continuity: 'Continuity Report', issues: 'Outstanding Editorial Issues', agents: 'Editorial Agents Report', breakdown: 'Production Breakdown', companion: 'Shot and Video Notes',
 };
 
 const h1 = (text: string): Block => ({ t: 'h1', text });
 const h2 = (text: string): Block => ({ t: 'h2', text });
 const p = (label: string, text: string): Block[] => (text.trim() ? [{ t: 'p', label, text }] : []);
-const refsText = (r: { pid: string; quote: string; verified: boolean }[]) => r.map((x) => `${x.pid} "${x.quote}"${x.verified ? '' : ' (not verified)'}`).join('; ');
+const refsText = (r: SourceRef[]) => r.map((x) => `${x.pid} "${x.quote}"${x.verified ? '' : ' (not verified)'}`).join('; ');
 
 export function report(project: Project, key: ReportKey): Block[] {
   switch (key) {
@@ -28,6 +30,7 @@ export function report(project: Project, key: ReportKey): Block[] {
     case 'plan': return plan(project);
     case 'continuity': return continuity(project);
     case 'issues': return issues(project);
+    case 'agents': return agents(project);
     case 'breakdown': return breakdown(project);
     case 'companion': return companion(project);
   }
@@ -89,17 +92,64 @@ function continuity(P: Project): Block[] {
 
 function issues(P: Project): Block[] {
   const st = P.snapshot().status;
-  const out: Block[] = [h1('Where the project stands'), { t: 'p', text: st.complete ? 'Every paragraph of the chosen text was read, the plan is approved, every scene is written, and all ten reviews of the present version leave no serious finding open. Smaller points that are still open are listed below.' : 'The project is not complete.' }, ...p('', st.partOnly ?? ''), ...st.outstanding.map((t): Block => ({ t: 'li', text: t }))];
+  const out: Block[] = [h1('Where the project stands'), { t: 'p', text: st.complete ? 'Every paragraph of the chosen text was read, the plan is approved, every scene is written, the ten reviews leave no serious finding open, and all five editorial agents approve the same present revision. Smaller points that are still open are listed below.' : 'The project is not complete.' }, ...p('', st.partOnly ?? ''), ...st.outstanding.map((t): Block => ({ t: 'li', text: t }))];
   const src = P.issues.filter((i) => !i.resolution || i.resolution.action === 'accepted');
   if (src.length) out.push(h1('Source text'), ...src.map((i): Block => ({ t: 'li', text: `${i.message}${i.resolution ? ` Accepted: ${i.resolution.note || 'no note'}` : ''}` })));
   const unsure = P.records.interpretations.filter((i) => i.question || i.basis === 'uncertain' || i.basis === 'conflicting');
   if (unsure.length) out.push(h1('Unsettled interpretations'), ...unsure.flatMap((i): Block[] => [{ t: 'p', label: `${i.id}, ${BASIS_LABEL[i.basis].toLowerCase()}`, text: `${i.reading}${i.alternatives ? ` Other readings: ${i.alternatives}` : ''}${i.question ? ` Question: ${i.question}` : ''}` }]));
   const lost = P.plan ? unpreserved(P) : [];
   if (lost.length) out.push(h1('Must-preserve elements without a scene'), ...lost.map((e): Block => ({ t: 'li', text: e.title })));
+  const ai = P.agents.issues.filter((i) => unsettled(i) || i.status === 'later');
+  if (ai.length) out.push(h1('Raised by the editorial agents'), ...ai.flatMap((i) => [h2(`${i.id}  ${i.title}`), ...p('Status', `${SEVERITY_LABEL[i.severity]}. ${ISSUE_STATUS_LABEL[i.status]}. ${agentName(i.agent)}`), ...p('Scenes', i.scenes.join(', ')), ...p('Problem', i.problem), ...p('Suggested correction', i.correction)]));
   for (const r of REVIEWS) {
     const fs = P.review.findings.filter((f) => f.review === r.key && f.status !== 'dismissed');
     if (!fs.length) continue;
     out.push(h1(r.label), ...fs.flatMap((f) => [h2(`${f.title}`), ...p('Severity', `${f.severity}${f.status === 'revised' ? `. ${f.statusNote ?? 'Revised'}` : ''}`), ...p('Scenes', f.scenes.join(', ')), ...p('Problem', f.problem), ...p('Impact', f.impact), ...p('Suggested correction', f.correction), ...p('Also affects', f.affected.join(', '))]));
+  }
+  return out;
+}
+
+/** The panel's whole record: who read which revision, what they said, what was disputed and who decided. */
+function agents(P: Project): Block[] {
+  const a = P.agents;
+  if (!a.studies.length && !a.reviews.length) throw new UserError('The editorial agents have not worked on this project yet.');
+  const c = consensus(P);
+  const out: Block[] = [h1('Agreement')];
+  out.push({ t: 'p', text: c.approved ? `All five agents reviewed ${c.revision} separately and approve it. The app withdraws an approval when the screenplay, plan, brief, story bible or one of your decisions changes. Agreement means these checks found nothing serious. It does not prove that the screenplay is perfect.` : 'The five agents have not agreed on the present screenplay.' }, ...c.why.map((t): Block => ({ t: 'li', text: t })));
+  out.push({ t: 'table', head: ['Agent', 'Last revision reviewed', 'Decision'], widths: [4, 2, 3], rows: AGENTS.map((x) => { const r = (c.revision && reviewOf(P, x.key, c.revision)) || a.reviews.filter((y) => y.agent === x.key).at(-1); return [x.name, r?.revision ?? 'None', r ? `${DECISION_LABEL[r.decision]}${r.revision === c.revision ? '' : ' (out of date)'}` : 'Not reviewed']; }) });
+  const run = a.runs.at(-1);
+  if (run?.outcome) out.push(...p('Last run', `${run.outcome.text} ${run.outcome.next}`));
+  const left = a.issues.filter((i) => unsettled(i));
+  const later = a.issues.filter((i) => i.status === 'later');
+  const openQ = a.studies.flatMap((s) => s.questions.filter((q) => q.later).map((q) => ({ s, q })));
+  if (left.length) out.push(h1('Still open'), ...left.map((i): Block => ({ t: 'li', text: `${i.id}, ${SEVERITY_LABEL[i.severity].toLowerCase()}, ${agentName(i.agent)}, ${i.scenes.join(', ')}: ${i.title}. ${i.problem}` })));
+  if (later.length || openQ.length) out.push(h1('Needs later source material'), ...later.map((i): Block => ({ t: 'li', text: `${agentName(i.agent)}: ${i.title}. ${i.problem}` })), ...openQ.map(({ s, q }): Block => ({ t: 'li', text: `${agentName(s.agent)}: ${q.question} ${q.why}` })));
+  const done = a.questions.filter((q) => q.answer);
+  if (done.length) out.push(h1('Your decisions'), ...done.flatMap((q) => [h2(`${q.id}  ${q.question}`), ...p('Why it was asked', q.why), ...p('Decided', `${q.answer!.text}${q.answer!.note ? ` ${q.answer!.note}` : ''}`), ...q.earlier.flatMap((e) => p('Before that', e.text))]));
+  const fixes = P.review.proposals.filter((x) => x.agent);
+  if (fixes.length) out.push(h1('Changes to the screenplay'), ...fixes.map((x): Block => ({ t: 'li', text: `${x.id} on ${x.revision}, by ${agentName(x.agent!)}, ${x.status}${x.automatic ? ' within the approved plan' : ''}: ${x.scenes.map((s) => `${s.sceneId}. ${s.changeNote}`).join(' ')}` })));
+  if (a.reviews.length) out.push(h1('Reviews'));
+  for (const v of [...a.revisions].reverse()) {
+    const rs = a.reviews.filter((r) => r.revision === v.id);
+    if (!rs.length) continue;
+    out.push(h1(`${v.id}. ${v.why}`));
+    for (const r of rs) {
+      out.push(h2(`${agentName(r.agent)}: ${DECISION_LABEL[r.decision]}`), { t: 'p', text: r.summary }, ...p('Not counted', r.superseded ?? ''), ...p('Corrected by the app', r.overruled ?? ''));
+      out.push(...r.areas.map((x): Block => ({ t: 'li', text: `${areaLabel(x.area)}: ${x.works ? 'works' : 'does not work yet'}. ${x.note}` })));
+      for (const i of a.issues.filter((y) => r.issues.includes(y.id))) out.push(
+        { t: 'p', label: `${i.id}, ${SEVERITY_LABEL[i.severity].toLowerCase()}`, text: `${i.title}. ${i.problem}` }, ...p('Scenes', i.scenes.join(', ')), ...p('On the page', i.evidence.map((e) => `${e.sceneId} "${e.quote}"`).join('; ')), ...p('In the book', refsText(i.refs)),
+        ...p('Effect', i.effect), ...p('Suggested correction', i.correction), ...p('What happened', i.history.map((h) => h.text).join(' ')),
+      );
+    }
+  }
+  if (a.studies.length) out.push(h1('First findings, made separately'));
+  for (const s of a.studies) {
+    out.push(h2(agentName(s.agent)), { t: 'p', text: s.summary }, ...s.findings.map((f): Block => ({ t: 'li', text: `${BASIS_LABEL[f.basis]}: ${f.point} ${refsText(f.refs)}` })));
+    for (const x of a.proposals.filter((y) => y.agent === s.agent)) out.push({ t: 'p', label: `${x.id}, a proposal for the film`, text: `${x.topic}: ${x.choice}` }, ...p('Gained', x.gained), ...p('Lost', x.lost), ...p('Kept alive by', x.preservedBy), ...x.replies.filter((r) => r.stance !== 'agree').flatMap((r) => p(`${agentName(r.agent)} ${r.stance === 'object' ? 'objected' : 'had a concern'}`, r.reason)), ...p('Outcome', x.outcome ?? ''));
+  }
+  if (P.usage.some((u) => u.agent)) {
+    const use = P.snapshot().agentUse;
+    out.push(h1('Use of the AI service'), { t: 'table', head: ['Agent', 'Requests', 'Tokens in', 'Tokens out', 'Cost'], widths: [4, 1, 2, 2, 1], rows: AGENTS.filter((x) => use[x.key]).map((x) => { const u = use[x.key]!; return [x.name, String(u.calls), u.input.toLocaleString('en-US'), u.output.toLocaleString('en-US'), `$${u.cost.toFixed(2)}`]; }) });
   }
   return out;
 }

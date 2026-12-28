@@ -3,6 +3,11 @@ import type { Seen } from './fakeService';
 /** Which question the app is asking, worked out from the request as a real service would see it. */
 export function kindOf(s: Seen): string {
   const p = Object.keys(s.schema.properties ?? {});
+  if (p.includes('proposals')) return 'study';
+  if (p.includes('replies')) return 'challenge';
+  if (p.includes('ruling')) return 'ruling';
+  if (p.includes('earlier_issues')) return 'agentReview';
+  if (p.includes('changes_approved')) return 'fix';
   if (p.includes('story_so_far')) return 'read';
   if (p.includes('verdicts')) return 'crosscheck';
   if (p.includes('entries')) return 'bible';
@@ -17,6 +22,14 @@ export function kindOf(s: Seen): string {
   if (p.includes('time_elapsed')) return 'continuity';
   return 'unknown';
 }
+
+export const AREAS = ['fidelity', 'motivation', 'causality', 'continuity', 'emotion', 'pacing', 'dialogue', 'viewpoint', 'filmability', 'completeness'];
+const ROLES = { story: 'Core Story', cinema: 'Cinematic Storytelling', structure: 'Structure, Pacing', dialogue: 'Dialogue, Character', tone: 'Point of View' };
+/** Which of the five agents a request is addressed to. */
+export const roleOf = (s: Seen) => Object.entries(ROLES).find(([, n]) => s.text.includes(`Your role: ${n}`))?.[0];
+export const earlier = (s: Seen) => [...(s.text.split('<your_earlier_issues>')[1]?.split('</your_earlier_issues>')[0] ?? '').matchAll(/^(A\d+) \[/gm)].map((m) => m[1]);
+export const noQuestion = { ask: '', why: '', scenes: [], source: [], options: [], recommended: 0 };
+export const approval = (s: Seen) => ({ decision: 'approved', summary: 'It holds.', areas: AREAS.map((area) => ({ area, works: true, note: 'Read and found sound.' })), earlier_issues: earlier(s).map((issue) => ({ issue, status: 'resolved', reason: 'The page now shows it.' })), issues: [], question: noQuestion });
 
 export const passage = (s: Seen) => {
   const t = s.text.split('The passage to read now')[1] ?? '';
@@ -78,6 +91,21 @@ export function mechanical(s: Seen): unknown {
       for (let i = 0; i < minutes * 5; i++) elements.push({ type: 'action', text: `Beat ${i + 1} of ${id}. The light moves across the floor, slow as water. Something shifts outside and is gone before it can be named or seen at all.` }, { type: 'character', text: 'NARRATOR' }, { type: 'dialogue', text: `I remember it <differently>, "${id}" — or I say I do.` });
       return { elements, source_use: pid ? [{ pid, how: 'basis' }] : [], departures: [], continuity: { time_elapsed: 'a day', changes: [{ subject: 'Narrator', change: `seated in ${id}` }], knowledge: [{ who: 'Narrator', knows: `fact of ${id}` }], planted: [], paid_off: [] }, companion: { shots: ['Wide'], video_prompts: ['A room'], sound: ['Wind'], props: ['Chair'], production: ['Room set'] } };
     }
+    case 'study': {
+      const f = s.text.match(/\[(c\d+\.p\d+)\] (.*)/)!;
+      const r = [{ pid: f[1], quote: quote(f[2]) }];
+      const who = roleOf(s);
+      return { summary: `The view of ${who}.`, findings: [{ point: `Finding by ${who}`, basis: 'explicit', refs: r, matters: 'It shapes the film.' }], proposals: [{ topic: `Choice of ${who}`, choice: 'Keep it.', reason: 'It carries the story.', refs: r, gained: 'Clarity', lost: 'Little', preserved_by: 'An image', book_scenes: [], significant: false, alternatives: [] }], questions: [] };
+    }
+    case 'challenge': return { replies: [...s.text.split('<proposals>')[1].matchAll(/^(AP\d+) by/gm)].map((m) => ({ proposal: m[1], stance: 'agree', kind: 'creative', reason: 'It serves the film.', refs: [], alternative: '' })) };
+    case 'ruling': { const f = s.text.match(/\[(c\d+\.p\d+)\] (.*)/)!; return { ruling: 'stands', reason: 'The passage says so.', refs: [{ pid: f[1], quote: quote(f[2]) }], confidence: 0.9 }; }
+    case 'agentReview': return approval(s);
+    case 'fix': {
+      const scenes = JSON.parse(s.text.split('Scenes to revise:\n<screenplay>\n')[1].split('\n</screenplay>')[0]) as { sceneId: string; elements: { type: string; text: string }[] }[];
+      const ids = [...(s.text.split('<issues>')[1]?.split('</issues>')[0] ?? '').matchAll(/^(A\d+) \[/gm)].map((m) => m[1]);
+      return { scenes: scenes.map((x) => ({ scene: x.sceneId, change_note: `Corrected ${x.sceneId}.`, elements: [...x.elements, { type: 'action', text: `The correction for ${ids.join(' and ') || 'the user'} is on the page.` }], continuity: { time_elapsed: 'a day', changes: [], knowledge: [], planted: [], paid_off: [] } })), addressed: ids, contested: [], changes_approved: [], affected: [] };
+    }
+    case 'continuity': return { time_elapsed: 'a day', changes: [], knowledge: [], planted: [], paid_off: [] };
     case 'review': return { summary: 'Works in the main.', findings: [] };
     default: throw new Error(`No mechanical answer for ${kind}`);
   }

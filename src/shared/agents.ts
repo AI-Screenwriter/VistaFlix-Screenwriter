@@ -1,0 +1,36 @@
+import type { AgentKey, AreaKey, AgentIssue } from './types';
+
+export const AGENTS: { key: AgentKey; name: string; short: string; about: string }[] = [
+  { key: 'story', name: 'Core Story and Adaptation Strategist', short: 'Story', about: 'The dramatic spine, what to keep, cut, combine or reorder, and what each choice costs' },
+  { key: 'cinema', name: 'Cinematic Storytelling and Externalization Specialist', short: 'Cinema', about: 'Turning thought and narration into behavior, choice, image, sound and silence' },
+  { key: 'structure', name: 'Structure, Pacing and Continuity Architect', short: 'Structure', about: 'Turning points, escalation, rhythm, chronology, setups and payoffs' },
+  { key: 'dialogue', name: 'Dialogue, Character Voice and Subtext Editor', short: 'Dialogue', about: 'Distinct voices, subtext, and lines an actor can speak' },
+  { key: 'tone', name: 'Point of View, Tone and Emotional Fidelity Director', short: 'Viewpoint', about: 'Whose experience the audience shares, what they know, and what they feel' },
+];
+export const agentName = (k: AgentKey) => AGENTS.find((a) => a.key === k)!.name;
+export const agentShort = (k: AgentKey) => AGENTS.find((a) => a.key === k)!.short;
+
+/** The checklist every agent works through, whatever its specialty. `lead` is who corrects a problem of this kind. */
+export const AREAS: { key: AreaKey; label: string; lead: AgentKey }[] = [
+  { key: 'fidelity', label: 'Source interpretation and fidelity', lead: 'story' },
+  { key: 'motivation', label: 'Character motivation', lead: 'story' },
+  { key: 'causality', label: 'Cause and effect', lead: 'structure' },
+  { key: 'continuity', label: 'Continuity', lead: 'structure' },
+  { key: 'emotion', label: 'Emotional impact', lead: 'tone' },
+  { key: 'pacing', label: 'Structure and pacing', lead: 'structure' },
+  { key: 'dialogue', label: 'Dialogue', lead: 'dialogue' },
+  { key: 'viewpoint', label: 'Viewpoint and tone', lead: 'tone' },
+  { key: 'filmability', label: 'Filmability', lead: 'cinema' },
+  { key: 'completeness', label: 'Completeness and formatting', lead: 'structure' },
+];
+export const areaLabel = (k: AreaKey) => AREAS.find((a) => a.key === k)!.label;
+
+export const serious = (i: Pick<AgentIssue, 'severity'>) => i.severity === 'critical' || i.severity === 'major';
+/** Not yet settled: it still needs a correction, a decision, or its own agent's confirmation. */
+export const unsettled = (i: Pick<AgentIssue, 'status'>) => ['open', 'waiting', 'decided', 'revised'].includes(i.status);
+
+export const SEVERITY_LABEL = { critical: 'Critical', major: 'Major', minor: 'Minor', note: 'Note' } as const;
+export const DECISION_LABEL = { approved: 'Approved', revision: 'Revision required', 'needs-input': 'Needs source or your input' } as const;
+export const ISSUE_STATUS_LABEL = {
+  open: 'Open', revised: 'Revised, not yet confirmed', resolved: 'Confirmed solved', withdrawn: 'Withdrawn after a source check', waiting: 'Waiting for you', decided: 'Decided by you, to be carried out', 'set-aside': 'Left as it is by your decision', later: 'Needs later source material',
+} as const;

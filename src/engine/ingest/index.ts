@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { Book, SourceFormat } from '../../shared/types';
+import type { AgentKey, Book, SourceFormat } from '../../shared/types';
 import { readJson, writeAtomic, writeJson } from '../files';
 import { emptyRecords, type Project } from '../project';
 import { now, sha, UserError } from '../util';
@@ -18,6 +18,7 @@ export interface Progress {
   check(): void;
   /** Characters received so far for the answer in progress. */
   pulse?(chars: number): void;
+  agent?(key: AgentKey | null): void;
   log(text: string, level?: 'info' | 'warn' | 'error'): void;
 }
 

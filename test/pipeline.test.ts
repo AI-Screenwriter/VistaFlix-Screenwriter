@@ -28,6 +28,7 @@ async function withBook(app: App, text = txt(), name = 'Harbor') {
 }
 async function toPlan(app: App, id: string) {
   await run(app, id, 'read');
+  await run(app, id, 'study');
   await run(app, id, 'bible');
   await app.confirmBible(id);
   await run(app, id, 'brief');
@@ -50,7 +51,8 @@ describe('the whole workflow over HTTP', () => {
     await run(app, id, 'read');
     expect(unreadParagraphs(app.project(id))).toEqual([]);
     await expect(run(app, id, 'plan')).rejects.toThrow(/confirm the story bible/);
-    await run(app, id, 'bible');
+    await run(app, id, 'study');
+  await run(app, id, 'bible');
     await app.confirmBible(id);
     await run(app, id, 'brief');
     await expect(run(app, id, 'plan')).rejects.toThrow(/Confirm the adaptation brief/);

@@ -1,5 +1,6 @@
 import type { Finding, ReviewKind, RevisionProposal, ScriptElement } from '../../shared/types';
 import { REVIEWS } from '../../shared/labels';
+import { applyFix } from '../agents/consensus';
 import { ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR } from '../ai/prompts';
 import { list, obj, oneOf, str } from '../ai/schema';
@@ -96,7 +97,7 @@ export async function reviewScreenplay(ctx: Ctx, kinds: ReviewKind[]): Promise<v
   progress.step('Reviewing the screenplay', 'Finished', kinds.length, kinds.length);
 }
 
-const quoted = (script: ScriptScene[], id: string, q: string) => {
+export const quoted = (script: ScriptScene[], id: string, q: string) => {
   const s = script.find((x) => x.sceneId === id);
   return !!s && !!q.trim() && fold(s.elements.map((e) => e.text).join(' ')).includes(fold(q).replace(/^["'.\s#@>(]+|["'.\s)]+$/g, ''));
 };
@@ -215,6 +216,12 @@ export async function acceptRevision(p: Project, id: string): Promise<void> {
     r.status = 'stale';
     await p.save('review');
     throw new UserError('A scene in this revision has changed since it was proposed.', 'Ask for the revision again so it starts from the present version.');
+  }
+  if (r.agent) {
+    if (r.changesApproved?.length) p.agents.questions.push({ id: p.nextId('D'), stage: 'review', kind: 'change', question: `${r.id} changes something you had approved: ${r.changesApproved.map((c) => c.what).join(' ')}`, why: r.changesApproved.map((c) => c.why).join(' '), raisedBy: [r.agent], scenes: r.scenes.map((s) => s.sceneId), refs: [], options: [], recommended: 0, issues: r.issues ?? [], at: r.at, earlier: [], answer: { at: now(), text: 'You accepted the change.', note: '' } });
+    applyFix(p, r, 'user');
+    await p.save('drafts', 'review', 'flags', 'agents');
+    return;
   }
   for (const s of r.scenes) {
     addVersion(p, s.sceneId, 'revision', s.elements, s.changeNote);

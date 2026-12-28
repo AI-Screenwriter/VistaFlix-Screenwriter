@@ -1,6 +1,6 @@
 import { Ajv, type ValidateFunction } from 'ajv';
 import path from 'node:path';
-import type { ProviderSettings } from '../../shared/types';
+import type { AgentKey, ProviderSettings } from '../../shared/types';
 import { readJson, writeJson } from '../files';
 import { scopeNote, type Project } from '../project';
 import { now, sha, stable, tokens, UserError } from '../util';
@@ -35,6 +35,8 @@ export interface Ask<T> {
   /** Extra checks the schema cannot express. Each problem is sent back for correction. */
   check?: (v: T) => string[];
   maxTokens?: number;
+  /** The editorial agent this question is put to. */
+  agent?: AgentKey;
 }
 
 export const inputBudget = (s: ProviderSettings) => Math.max(4000, Math.floor((s.contextTokens - Math.min(s.maxOutputTokens, s.contextTokens / 3)) * 0.92));
@@ -58,6 +60,7 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
   const file = path.join(project.dir, 'calls', q.stage, `${key}.json`);
   const saved = await readJson<{ answer: T }>(file).catch(() => null);
   if (saved) return saved.answer;
+  progress.agent?.(q.agent ?? null);
 
   const size = tokens(system) + q.parts.reduce((n, p) => n + tokens(p.text), 0);
   if (size > inputBudget(settings)) {
@@ -83,7 +86,7 @@ export async function ask<T>(ctx: Ctx, q: Ask<T>): Promise<T> {
       system, parts: fix ? [...q.parts, fix] : q.parts, schema: q.schema, maxTokens: max, effort: settings.effort, signal, onOutput: (n) => progress.pulse?.(n),
     });
     await project.addUsage({
-      at: now(), stage: q.stage, label: q.label, provider: settings.kind, model: r.model,
+      at: now(), stage: q.stage, label: q.label, ...(q.agent ? { agent: q.agent } : {}), provider: settings.kind, model: r.model,
       input: r.input, cachedInput: r.cachedInput, cacheWrite: r.cacheWrite, output: r.output, cost: costOf(settings, r),
     });
     if (r.stop === 'refused') {

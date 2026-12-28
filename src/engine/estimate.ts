@@ -20,6 +20,7 @@ export function estimate(p: Project, s: ProviderSettings, kind: JobKind, args: {
   let fresh = 0;
   let cached = 0;
   let output = 0;
+  let note = '';
   switch (kind) {
     case 'read': {
       const share = p.records.units.length ? unreadParagraphs(p).length / Math.max(1, p.storyParagraphs().length) : 1;
@@ -30,6 +31,28 @@ export function estimate(p: Project, s: ProviderSettings, kind: JobKind, args: {
       cached = checks * units * 1500;
       output = units * 8000 + checks * 5000;
       break;
+    }
+    case 'study': {
+      const left = 5 - (p.agents.studiedAt ? 0 : p.agents.studies.length);
+      const seen = Math.min(text, 600_000) + tokens(JSON.stringify(p.records)) * 0.7;
+      calls = left + 5; fresh = seen * 1.25 * 2 + calls * 2500; cached = seen * Math.max(0, calls - 2); output = calls * 4500;
+      note = 'Ten requests: five separate studies, then each agent answers the other four. A dispute about a fact adds one more.';
+      break;
+    }
+    case 'agentReview': { const seen = Math.min(text, 400_000) + bible + plan + script; fresh = seen * 1.25 + 2500; output = 5500; break; }
+    case 'agentRevise': fresh = 16_000 + bible + plan; output = 6500; break;
+    case 'agents': {
+      // The low end is one round in which all five approve. The high end uses every round allowed.
+      const { maxRounds, requests } = p.agents.limits;
+      const seen = Math.min(text, 400_000) + bible + plan + script;
+      const round = { fresh: seen * 1.25 + 12_000, cached: seen * 4, output: 27_000 };
+      const fix = { fresh: 45_000, cached: (bible + plan) * 3, output: 26_000 };
+      const most = maxRounds * 5 + (maxRounds - 1) * 5;
+      calls = 5;
+      const at = (r: number) => costOf(s, { input: round.fresh * r + fix.fresh * (r - 1), cachedInput: round.cached * r + fix.cached * (r - 1), cacheWrite: 0, output: (round.output * r + fix.output * (r - 1)) * effort });
+      const lo = at(1);
+      const hi = at(maxRounds);
+      return { calls, input: Math.round(round.fresh + round.cached), output: Math.round(round.output * effort), costLow: lo === null ? null : lo * 0.6, costHigh: hi === null ? null : hi * 1.5, note: `That is one round. Up to ${maxRounds} ${maxRounds === 1 ? 'round is' : 'rounds are'} allowed, about ${Math.min(requests || most, most)} requests at most. The five agents share one API key and one model. Each has its own role and its own request.` };
     }
     case 'bible': calls = 5; fresh = Math.min(text, 120_000) + 20_000 + text * 0.6; cached = fresh * 4; output = 40_000; break;
     case 'brief': fresh = bible; output = 3000; break;
@@ -49,5 +72,5 @@ export function estimate(p: Project, s: ProviderSettings, kind: JobKind, args: {
   }
   output *= effort;
   const c = costOf(s, { input: fresh, cachedInput: cached, cacheWrite: 0, output });
-  return { calls, input: Math.round(fresh + cached), output: Math.round(output), costLow: c === null ? null : c * 0.6, costHigh: c === null ? null : c * 1.8, note: '' };
+  return { calls, input: Math.round(fresh + cached), output: Math.round(output), costLow: c === null ? null : c * 0.6, costHigh: c === null ? null : c * 1.8, note };
 }

@@ -270,6 +270,8 @@ export interface SceneVersion {
   v: number;
   at: string;
   by: 'model' | 'user' | 'revision' | 'restore';
+  /** The editorial agent that wrote this version, where one did. */
+  agent?: AgentKey;
   reason: string;
   elements: ScriptElement[];
   planHash: string;
@@ -340,12 +342,162 @@ export interface RevisionProposal {
   scenes: { sceneId: string; baseVersion: number; elements: ScriptElement[]; changeNote: string }[];
   affected: string[];
   status: 'proposed' | 'accepted' | 'rejected' | 'stale';
+  /** Set when an editorial agent made it. */
+  agent?: AgentKey;
+  issues?: string[];
+  /** The screenplay revision it started from. */
+  revision?: string;
+  /** What it would change in something the user has already approved. */
+  changesApproved?: { what: string; why: string }[];
+  continuity?: Record<string, SceneContinuity>;
+  /** True when the agents applied it themselves, inside the approved plan. */
+  automatic?: boolean;
 }
 
 export interface ReviewState {
   findings: Finding[];
   runs: ReviewRun[];
   proposals: RevisionProposal[];
+}
+
+// ---------- The five editorial agents ----------
+
+export type AgentKey = 'story' | 'cinema' | 'structure' | 'dialogue' | 'tone';
+export type AreaKey = 'fidelity' | 'motivation' | 'causality' | 'continuity' | 'emotion' | 'pacing' | 'dialogue' | 'viewpoint' | 'filmability' | 'completeness';
+
+/** What one agent made of the book before it saw anyone else's view. */
+export interface AgentStudy {
+  agent: AgentKey;
+  at: string;
+  summary: string;
+  findings: { point: string; basis: Basis; refs: SourceRef[]; matters: string }[];
+  questions: { question: string; why: string; refs: SourceRef[]; later: boolean }[];
+  /** Whether it was given the whole text, or the records with selected passages. */
+  saw: 'whole' | 'passages';
+}
+
+/** An adaptation choice put forward by an agent. It is never a fact about the book. */
+export interface AgentProposal {
+  id: string; // AP001
+  agent: AgentKey;
+  topic: string;
+  choice: string;
+  reason: string;
+  refs: SourceRef[];
+  gained: string;
+  lost: string;
+  preservedBy: string;
+  bookScenes: string[];
+  significant: boolean;
+  alternatives: Alternative[];
+  replies: { agent: AgentKey; stance: 'agree' | 'concern' | 'object'; kind: 'fact' | 'creative'; reason: string; refs: SourceRef[]; alternative: string }[];
+  status: 'open' | 'agreed' | 'withdrawn' | 'upheld' | 'asked';
+  outcome?: string;
+}
+
+export interface AgentIssue {
+  id: string; // A001
+  agent: AgentKey;
+  revision: string; // where it was first raised
+  area: AreaKey;
+  severity: 'critical' | 'major' | 'minor' | 'note';
+  title: string;
+  problem: string;
+  effect: string;
+  correction: string;
+  scenes: string[];
+  affected: string[];
+  evidence: { sceneId: string; quote: string; verified: boolean }[];
+  refs: SourceRef[];
+  status: 'open' | 'revised' | 'resolved' | 'withdrawn' | 'waiting' | 'decided' | 'set-aside' | 'later';
+  history: { at: string; by: 'app' | 'user' | AgentKey; revision: string; text: string }[];
+}
+
+export interface AgentReview {
+  agent: AgentKey;
+  revision: string;
+  at: string;
+  /** What counts. The app never records an approval while the agent's own serious issues are open. */
+  decision: 'approved' | 'revision' | 'needs-input';
+  stated: 'approved' | 'revision' | 'needs-input';
+  overruled?: string;
+  summary: string;
+  areas: { area: AreaKey; works: boolean; note: string }[];
+  issues: string[];
+  /** Replaced by a later review of the same revision. Kept on record, no longer counted. */
+  superseded?: string;
+}
+
+/** One exact state of the screenplay and of everything it was judged against. */
+export interface ScreenplayRevision {
+  id: string; // V001
+  at: string;
+  hash: string;
+  scriptHash: string;
+  scenes: Record<string, number>;
+  why: string;
+}
+
+/** A choice that belongs to the user, and what they chose. */
+export interface AgentQuestion {
+  id: string; // D001
+  stage: 'study' | 'review';
+  kind: 'fact' | 'creative' | 'change';
+  question: string;
+  why: string;
+  raisedBy: AgentKey[];
+  scenes: string[];
+  refs: SourceRef[];
+  options: { label: string; consequence: string }[];
+  recommended: number;
+  proposal?: string;
+  issues: string[];
+  at: string;
+  answer?: { at: string; text: string; note: string };
+  earlier: { at: string; text: string; note: string }[];
+}
+
+export interface AgentRun {
+  id: string;
+  startedAt: string;
+  endedAt?: string;
+  status: 'running' | 'approved' | 'waiting' | 'limit';
+  /** Rounds of revision already made in this run. */
+  rounds: number;
+  usageFrom: number;
+  outcome?: { text: string; next: string };
+}
+
+export interface AgentLimits {
+  maxRounds: number;
+  /** US dollars for one run. 0 means no limit beyond the project's own. */
+  spend: number;
+  /** Requests for one run, which also works when prices are unknown. 0 means no limit. */
+  requests: number;
+  revisions: 'automatic' | 'ask';
+}
+
+export interface AgentState {
+  studies: AgentStudy[];
+  challenged: AgentKey[];
+  studiedAt?: string;
+  proposals: AgentProposal[];
+  revisions: ScreenplayRevision[];
+  reviews: AgentReview[];
+  issues: AgentIssue[];
+  questions: AgentQuestion[];
+  runs: AgentRun[];
+  limits: AgentLimits;
+}
+
+/** Where agreement really stands for the screenplay as it is now. */
+export interface Consensus {
+  /** The reviewed revision that matches the present screenplay, if there is one. */
+  revision: string | null;
+  approved: boolean;
+  approvals: AgentKey[];
+  reviewed: AgentKey[];
+  why: string[];
 }
 
 /** A scene or plan item that something upstream changed underneath. */
@@ -359,7 +511,7 @@ export interface ImpactFlag {
 
 // ---------- Jobs, usage, settings ----------
 
-export type JobKind = 'ingest' | 'ocr' | 'read' | 'crosscheck' | 'bible' | 'brief' | 'plan' | 'rework' | 'draft' | 'review' | 'revise' | 'continuity' | 'export';
+export type JobKind = 'study' | 'agents' | 'agentReview' | 'agentRevise' | 'ingest' | 'ocr' | 'read' | 'crosscheck' | 'bible' | 'brief' | 'plan' | 'rework' | 'draft' | 'review' | 'revise' | 'continuity' | 'export';
 
 export interface Job {
   id: string;
@@ -378,6 +530,8 @@ export interface Job {
   activeSince: number | null;
   log: { at: string; level: 'info' | 'warn' | 'error'; text: string }[];
   error?: { message: string; help: string };
+  /** The editorial agent answering the present request. */
+  agent?: AgentKey | null;
   args: Record<string, unknown>;
 }
 
@@ -385,6 +539,7 @@ export interface UsageEntry {
   at: string;
   stage: string;
   label: string;
+  agent?: AgentKey;
   provider: string;
   model: string;
   input: number;
@@ -430,7 +585,7 @@ export interface ProjectMeta {
   generations: Record<string, number>;
 }
 
-export type StageKey = 'source' | 'reading' | 'bible' | 'plan' | 'draft' | 'review';
+export type StageKey = 'source' | 'reading' | 'study' | 'bible' | 'plan' | 'draft' | 'review' | 'agents';
 
 export interface StageStatus {
   key: StageKey;
@@ -475,6 +630,9 @@ export interface ProjectSnapshot {
   /** The plan as approved, which is what the scenes are written from. */
   approvedPlan: Plan | null;
   derived: { planBlockers: string[]; unpreserved: string[]; behindPlan: string[]; currentReviews: ReviewKind[]; readChapters: Record<string, number> };
+  agents: AgentState;
+  consensus: Consensus;
+  agentUse: Partial<Record<AgentKey, { calls: number; input: number; output: number; cost: number }>>;
   stats: ScriptStats | null;
   usage: { input: number; output: number; cachedInput: number; cost: number; unknownCost: boolean; calls: number };
   job: Job | null;

@@ -2,9 +2,12 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
-  AppSettings, Basis, BibleEntry, Brief, Job, JobKind, LibraryItem, Paragraph, PlanItem, ProjectSnapshot, ReviewKind, ScriptElement,
+  AgentKey, AgentLimits, AppSettings, Basis, BibleEntry, Brief, Job, JobKind, LibraryItem, Paragraph, PlanItem, ProjectSnapshot, ReviewKind, ScriptElement,
 } from '../shared/types';
 import { BIBLE_SECTIONS, REVIEWS } from '../shared/labels';
+import { reviewByOne, reviseByAgent, runPanel } from './agents/consensus';
+import { openQuestions } from './agents/state';
+import { studyBook } from './agents/study';
 import type { Ctx } from './ai/ask';
 import { redo } from './ai/ask';
 import { CLAUDE_MODELS, createProvider, defaultProvider, isLocal, providerHost } from './ai/provider';
@@ -37,10 +40,11 @@ class Halt extends Error {
   constructor(readonly how: 'paused' | 'stopped') { super(how); }
 }
 
-const AI_JOBS: JobKind[] = ['read', 'bible', 'brief', 'plan', 'rework', 'draft', 'review', 'revise', 'continuity'];
+const AI_JOBS: JobKind[] = ['read', 'study', 'agents', 'agentReview', 'agentRevise', 'bible', 'brief', 'plan', 'rework', 'draft', 'review', 'revise', 'continuity'];
 const TITLES: Record<JobKind, string> = {
   ingest: 'Importing the book', ocr: 'Recognizing scanned pages', read: 'Reading the book', crosscheck: 'Checking interpretations', bible: 'Building the story bible',
   brief: 'Recommending a brief', plan: 'Planning the adaptation', rework: 'Reworking the plan', draft: 'Writing the screenplay', review: 'Reviewing the screenplay',
+  study: 'First findings by the five agents', agents: 'Editorial agents', agentReview: 'Review by one agent', agentRevise: 'Targeted revision by an agent',
   revise: 'Proposing a revision', continuity: 'Updating continuity notes', export: 'Exporting',
 };
 
@@ -380,6 +384,7 @@ export class App {
   }
   async approvePlan(id: string) {
     const p = this.edit(id);
+    if (openQuestions(p, 'study').length) throw new UserError('The agents disagree about a choice that is still open.', 'Settle it under Editorial agents, Decisions, then approve the plan.');
     if (p.drafts.length) await p.backup('before plan approval', this.settings.backupsToKeep);
     await approvePlan(p);
   }
@@ -420,11 +425,57 @@ export class App {
     await p.save('review');
   }
   async acceptRevision(id: string, pid: string) { await acceptRevision(this.edit(id), pid); }
-  async rejectRevision(id: string, pid: string) {
+  async rejectRevision(id: string, pid: string, note = '') {
     const p = this.edit(id);
     const r = p.review.proposals.find((x) => x.id === pid);
     if (r) r.status = 'rejected';
-    await p.save('review');
+    if (r?.agent && r.issues?.length) {
+      const why = note.trim() || 'You prefer the scene as it is.';
+      this.settleIssues(p, r.issues, `You turned down ${r.id}. ${why}`);
+      p.agents.questions.push({ id: p.nextId('D'), stage: 'review', kind: 'change', question: `${r.id} proposed: ${r.scenes.map((s) => s.changeNote).join(' ')}`, why: r.instruction, raisedBy: [r.agent], scenes: r.scenes.map((s) => s.sceneId), refs: [], options: [], recommended: 0, issues: r.issues, at: r.at, earlier: [], answer: { at: now(), text: 'You turned it down. The scene stays as it is.', note: why } });
+    }
+    await p.save('review', 'agents');
+  }
+
+  // ---------- The five editorial agents ----------
+
+  private settleIssues(p: Project, issues: string[], text: string, status: 'set-aside' | 'decided' = 'set-aside') {
+    for (const i of p.agents.issues.filter((x) => issues.includes(x.id))) {
+      i.status = status;
+      i.history.push({ at: now(), by: 'user', revision: p.agents.revisions.at(-1)?.id ?? '', text });
+    }
+  }
+  /** Records the user's choice. It binds every agent from then on, and approvals given without it stop counting. */
+  async answerQuestion(id: string, qid: string, text: string, note = '') {
+    const p = this.edit(id);
+    const q = p.agents.questions.find((x) => x.id === qid);
+    if (!q) throw new UserError('That decision was not found.');
+    if (!text.trim()) throw new UserError('Choose an option, or write your own.');
+    if (q.answer) q.earlier.push(q.answer);
+    q.answer = { at: now(), text: text.trim(), note: note.trim() };
+    if (q.proposal) {
+      const x = p.agents.proposals.find((y) => y.id === q.proposal);
+      if (x) x.outcome = `You decided: ${q.answer.text}`;
+    }
+    if (q.issues.length) this.settleIssues(p, q.issues, `${q.id}: ${q.answer.text}${q.answer.note ? ` ${q.answer.note}` : ''}`, 'decided');
+    await p.save('agents');
+  }
+  /** Leaves a problem as it is, on the user's authority. It stays on record and all five are asked again with that known. */
+  async setIssueAside(id: string, iid: string, note: string) {
+    const p = this.edit(id);
+    const i = p.agents.issues.find((x) => x.id === iid);
+    if (!i) throw new UserError('That issue was not found.');
+    if (!note.trim()) throw new UserError('Say why this can stay as it is.', 'The agents are told your reason, and it goes into the report.');
+    this.settleIssues(p, [iid], note.trim());
+    p.agents.questions.push({ id: p.nextId('D'), stage: 'review', kind: 'creative', question: `${i.id} ${i.title}: ${i.problem}`, why: i.effect, raisedBy: [i.agent], scenes: i.scenes, refs: i.refs, options: [], recommended: 0, issues: [iid], at: now(), earlier: [], answer: { at: now(), text: 'Leave it as it is.', note: note.trim() } });
+    await p.save('agents');
+  }
+  async setAgentLimits(id: string, l: AgentLimits) {
+    const p = this.edit(id);
+    if (!(Number.isInteger(l.maxRounds) && l.maxRounds >= 1 && l.maxRounds <= 10)) throw new UserError('Choose between 1 and 10 review rounds.');
+    if (!(l.spend >= 0) || !(l.requests >= 0)) throw new UserError('Limits cannot be negative. Zero means no limit.');
+    p.agents.limits = { maxRounds: l.maxRounds, spend: l.spend, requests: Math.round(l.requests), revisions: l.revisions === 'ask' ? 'ask' : 'automatic' };
+    await p.save('agents');
   }
 
   // ---------- Backups ----------
@@ -459,7 +510,7 @@ export class App {
       throw new UserError(`You have not yet agreed to send this book to ${providerHost(this.settings.provider)}.`, 'Start the job from its button and confirm what will be sent.');
     }
     const resuming = p.job && p.job.kind === kind && ['paused', 'stopped', 'failed', 'interrupted'].includes(p.job.status) && JSON.stringify(p.job.args) === JSON.stringify(args);
-    if (args.fresh && !resuming) redo(p, String(kind === 'rework' ? 'plan' : kind));
+    if (args.fresh && !resuming) redo(p, String(kind === 'rework' ? 'plan' : kind === 'agentRevise' ? 'agents' : kind));
     const job: Job = {
       id: randomUUID(), kind, title: TITLES[kind], status: 'running', operation: 'Starting', item: '', received: 0, done: 0, total: null, startedAt: resuming ? p.job!.startedAt : now(),
       elapsedMs: resuming ? p.job!.elapsedMs : 0, activeSince: Date.now(), log: resuming ? [...p.job!.log.slice(-60), { at: now(), level: 'info', text: 'Resumed. Finished steps are not repeated.' }] : [], args,
@@ -480,6 +531,10 @@ export class App {
         Object.assign(job, { operation, item, done, total, received: 0 });
         tell();
         void p.save('job');
+      },
+      agent: (key) => {
+        job.agent = key;
+        tell();
       },
       check: () => {
         if (abort.signal.aborted) throw new Halt('stopped');
@@ -518,6 +573,8 @@ export class App {
     }
     job.elapsedMs += Date.now() - (job.activeSince ?? Date.now());
     job.activeSince = null;
+    // After a failure the card of the agent that was working shows it.
+    if (job.status !== 'failed') job.agent = null;
     this.running.delete(p.meta.id);
     await p.save('job').catch(() => undefined);
     tell();
@@ -534,6 +591,10 @@ export class App {
         return crossCheck(ctx);
       case 'crosscheck': return crossCheck(ctx);
       case 'bible': return buildBible(ctx);
+      case 'study': return studyBook(ctx, !!a.fresh);
+      case 'agents': return runPanel(ctx);
+      case 'agentReview': return reviewByOne(ctx, String(a.agent) as AgentKey);
+      case 'agentRevise': return reviseByAgent(ctx, { ...(a.issueId ? { issueId: String(a.issueId) } : {}), ...(a.agent ? { agent: String(a.agent) as AgentKey } : {}), scenes: strs(a.scenes), instruction: String(a.instruction ?? '') });
       case 'brief': return recommendBrief(ctx);
       case 'plan': return buildPlan(ctx);
       case 'rework': return reworkItem(ctx, String(a.id), String(a.instruction));
