@@ -16,7 +16,7 @@ export class MemoryKeys implements KeyStore {
 }
 
 export async function makeApp(url: string | null, dir = tmp(), kind: 'anthropic' | 'openai-compatible' = 'anthropic') {
-  const app = new App({ dataDir: path.join(dir, 'data'), documentsDir: dir, fontsDir: path.join(root, 'assets/fonts'), exampleZip: path.join(root, 'assets/example.zip'), keys: new MemoryKeys(), changed() {}, jobChanged() {} });
+  const app = new App({ dataDir: path.join(dir, 'data'), documentsDir: dir, fontsDir: path.join(root, 'assets/fonts'), brandDir: path.join(root, 'assets/brand'), exampleZip: path.join(root, 'assets/example.zip'), keys: new MemoryKeys(), changed() {}, jobChanged() {} });
   await app.init();
   if (url) app.settings.provider = { ...app.settings.provider, kind, baseUrl: url };
   return { app, dir };

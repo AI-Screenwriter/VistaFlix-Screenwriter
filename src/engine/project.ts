@@ -11,6 +11,7 @@ import { recovery } from './checkpoints';
 import { reconcile } from './requests';
 import { AGENTS } from '../shared/agents';
 import { BRIEF_FIELDS, REVIEWS } from '../shared/labels';
+import { ZIP_FOLDER, zipBrand } from './exports/brand';
 import { needsDraft } from './pipeline/draft';
 import { planBlockers, unpreserved } from './pipeline/plan';
 import { unreadParagraphs } from './pipeline/read';
@@ -151,7 +152,7 @@ export class Project implements Parts {
       }
     };
     const meta = await read('meta');
-    if (!meta) throw new UserError('This folder has no VistaFlix Screenwriter project in it.');
+    if (!meta) throw new UserError('This folder has no VistaFlix Studio Screenwriter project in it.');
     p.meta = meta;
     p.book = await read('book');
     p.issues = (await read('issues')) ?? [];
@@ -341,6 +342,7 @@ export class Project implements Parts {
       }
     };
     await add('');
+    for (const [n, data] of zipBrand()) zip.file(n, data);
     const name = `${now().replace(/[:.]/g, '-')} ${label.replace(/[^\w -]/g, '')}.zip`;
     const file = path.join(this.dir, 'backups', name);
     await writeAtomic(file, await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
@@ -364,13 +366,13 @@ export class Project implements Parts {
       throw new UserError('That file is not a readable backup.');
     });
     const metaFile = zip.file('project.json');
-    if (!metaFile) throw new UserError('That zip file is not a VistaFlix Screenwriter project backup.');
+    if (!metaFile) throw new UserError('That zip file is not a VistaFlix Studio Screenwriter project backup.');
     const meta = JSON.parse(await metaFile.async('string')) as ProjectMeta;
     const p = await Project.create(root, `${meta.name}${suffix}`, meta.spendLimit);
     const id = p.meta.id;
     const name = p.meta.name;
     for (const f of Object.values(zip.files)) {
-      if (f.dir) continue;
+      if (f.dir || f.name.startsWith(ZIP_FOLDER)) continue;
       const target = path.resolve(p.dir, f.name);
       if (!target.startsWith(path.resolve(p.dir) + path.sep)) throw new UserError('The backup contains an unsafe file path and was not restored.');
       await writeAtomic(target, await f.async('uint8array'));

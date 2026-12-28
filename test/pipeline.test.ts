@@ -80,7 +80,7 @@ describe('the whole workflow over HTTP', () => {
 
     snap = await run(app, id, 'export', { script: ['pdf', 'docx', 'fountain', 'fdx'], reports: ['bible', 'plan', 'continuity', 'issues', 'breakdown', 'companion'], sourceMap: true, sceneNumbers: true, writer: 'M', contact: '' });
     const out = (await app.lastExport(id))!;
-    expect(out.files.length).toBe(11);
+    expect(out.files.length).toBe(12);
     for (const f of out.files) expect(existsSync(path.join(out.folder, f.name))).toBe(true);
 
     // The key goes to the service and to no file.

@@ -108,3 +108,9 @@ _Story day 2, Dawn. Cool, light mist_
 | Captain | OF005 Captain's uniform | Clean | Clean | Neat. Pistol in its holster | None |
 | Sergeant | OF006 Sergeant's uniform | Clean | Clean | Under the cap. Folded white cloth | None |
 
+
+---
+
+![VistaFlix logo](<VistaFlix logo.png>)
+
+VistaFlix Property

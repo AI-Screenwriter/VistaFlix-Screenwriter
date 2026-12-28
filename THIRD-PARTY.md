@@ -1,4 +1,4 @@
-# Software and fonts used by VistaFlix Screenwriter
+# Software and fonts used by VistaFlix Studio Screenwriter
 
 These packages are part of the installed app. Electron also contains Chromium and Node.js; their notices are in `LICENSES.chromium.html` in the folder where the app is installed.
 

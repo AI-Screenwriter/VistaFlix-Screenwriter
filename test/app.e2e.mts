@@ -208,7 +208,7 @@ let ok = false;
 try {
   await step('starts in its own window with an empty library', async () => {
     await open();
-    assert.equal(await w.title(), 'VistaFlix Screenwriter');
+    assert.equal(await w.title(), 'VistaFlix Studio Screenwriter');
     assert.equal(await w.evaluate(() => typeof (window as any).require + typeof (window as any).process), 'undefinedundefined');
     if (installed) assert.equal(await app.evaluate(({ app: a }) => a.isPackaged), true);
     await shot('01-library');

@@ -1,4 +1,4 @@
-# VistaFlix Screenwriter: user guide
+# VistaFlix Studio Screenwriter: user guide
 
 The app takes a book to a finished screenplay and a plain-English Editor Guide. Six agents do the work and approve each part before the next one begins. You do not have to approve anything along the way. You can stop, look, change, lock or overrule anything at any time.
 
@@ -102,6 +102,20 @@ Choose any of these:
 - **Supporting documents:** story bible, plan and source map, decisions, character designs, outfit catalog, costume sheet (also as a spreadsheet file), continuity, open issues, council report, production breakdown and shot notes.
 
 Each file names the revision and says whether all six approved it. Each is read back and compared before it is kept. The .fdx file has been checked by this app but not opened in Final Draft itself, so try it there before you rely on it.
+
+### The VistaFlix logo in exported files
+
+| Format | Logo and label | Watermark |
+| --- | --- | --- |
+| PDF | On every page, larger on the screenplay's title page | "VistaFlix Property" behind the text of every page |
+| Word | On every page, larger on the screenplay's title page | "VistaFlix Property" behind the text of every page |
+| Markdown | The label and a link to the logo picture, at the end | None: the format has no pages |
+| Fountain | The label in a note at the end that screenwriting programs leave out. No logo | None: plain text |
+| Final Draft (.fdx) | None, so that the file stays exactly what Final Draft expects | None |
+| CSV | None: an added line would become a row of data | None |
+| Project backup (.zip) | The logo and a short manifest in a `VistaFlix` folder, which is left out when the backup is opened | None: it holds the project's own files |
+
+If an export has formats that cannot carry all of this, the logo picture and a page called **About These Files** are put beside them. The watermark says where a file came from. It is not a lock and does not stop copying.
 
 ## Progress and recovery
 

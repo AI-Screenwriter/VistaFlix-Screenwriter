@@ -101,3 +101,9 @@ _Weighed by Core Story and Adaptation Strategist. c02.p0008 "the captain nodded 
 - Invented for the film: The sergeant asking about the watch
 _Weighed by Cinematic Storytelling and Externalization Specialist. c03.p0002 "Being a slave owner"; c02.p0006 "What he heard was the ticking of his watch."_
 
+
+---
+
+![VistaFlix logo](<VistaFlix logo.png>)
+
+VistaFlix Property

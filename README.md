@@ -1,4 +1,4 @@
-# VistaFlix-Screenwriter
+# VistaFlix Studio Screenwriter
 
 A Windows desktop app that turns a whole book into a feature screenplay, and that screenplay into a plain-English Editor Guide for the people who cut the film. Six editorial agents read the book, agree on what it means, build a story bible, plan the film, design its people and their clothes, write the script, and review it until all six approve the same revision.
 
@@ -8,7 +8,7 @@ The app never calls a draft complete because it is long or well formatted. "Comp
 
 ## Install
 
-1. Get `VistaFlix-Screenwriter-Setup-1.3.0.exe` from the [latest release](https://github.com/AI-Screenwriter/VistaFlix-Screenwriter/releases/latest). `SHA256SUMS.txt` beside it holds its checksum.
+1. Get `VistaFlix-Studio-Screenwriter-Setup-1.4.0.exe` from the [latest release](https://github.com/AI-Screenwriter/VistaFlix-Screenwriter/releases/latest). `SHA256SUMS.txt` beside it holds its checksum.
 2. Run it and choose a folder. It installs for your Windows account and needs no administrator rights.
 3. The installer is not signed with a publisher certificate, so Windows SmartScreen may say it protected your PC. Select **More info**, then **Run anyway**, if you got the file from this repository.
 4. Open the app, go to **Settings**, choose the AI service and save your key.
@@ -90,7 +90,7 @@ npm run dev         # run from source
 npm test            # engine tests
 npm run build       # build the app
 npm run test:app    # drive the real window from import to export
-npm run dist        # write dist\VistaFlix-Screenwriter-Setup-1.3.0.exe
+npm run dist        # write dist\VistaFlix-Studio-Screenwriter-Setup-1.4.0.exe
 ```
 
 `npm run example` rebuilds the bundled example by running the real engine over prepared answers. `npm run licenses` refreshes [THIRD-PARTY.md](THIRD-PARTY.md). Exact versions of every dependency are in `package-lock.json`.
@@ -127,16 +127,16 @@ A project is a folder of JSON files written atomically through a journal, plus t
 
 ## Test results
 
-Version 1.3.0, on GitHub's Windows Server machines, for every push:
+Version 1.4.0, on GitHub's Windows Server machines, for every push:
 
 | Checked | How |
 | --- | --- |
-| Engine | 112 tests. They cover import, the automatic run and its stopping places, six separate approvals for each part, quotations looked up, disputes, no approval over an open serious issue, limits, locks, outfits and marks followed from scene to scene, exact dialogue in the Editor Guide, outdated guide parts, research that never sends book text, the life of a skill, and exports that match the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, reopened issues, and approvals after a change and after its undoing |
+| Engine | 115 tests. They cover import, the automatic run and its stopping places, six separate approvals for each part, quotations looked up, disputes, no approval over an open serious issue, limits, locks, outfits and marks followed from scene to scene, exact dialogue in the Editor Guide, outdated guide parts, research that never sends book text, the life of a skill, and exports that match the approved revision. 19 cover recovery: a crash in the middle of an answer or a save, reuse, selective reruns, billing warnings, reopened issues, and approvals after a change and after its undoing |
 | Installer | The real `.exe` installs, starts from its Start menu shortcut in its own window without a terminal, and uninstalls without touching projects |
 | Every control | In the installed program, a script opens every page and tab of the example and presses the buttons there, more than 500 of them, and the first two of each kind in long lists. Each has to do something or say why it cannot |
 | Installed program | 24 steps in the real window, from import to export: key encryption, text recognition on a scanned page, six approvals of each part, edits and locks, a forced shutdown, the warning before a second charge, a decision, a correction, the Editor Guide, an edit that withdraws approvals, one chosen step done again, dark mode and a small window |
-| Update | Versions 1.1.0 and 1.2.0 are installed with projects, a saved key and an unfinished review, then this installer runs over them. Books, scene versions, reviews, answers, exports, backups, settings and the key have to be as they were. The review is resumed, and an old project goes on to six approvals and an Editor Guide |
-| Exports | Each screenplay and Editor Guide file is read back and compared with the script |
+| Update | Versions 1.1.0, 1.2.0 and 1.3.0 are installed with projects, a saved key and an unfinished review, then this installer runs over them. Books, scene versions, reviews, answers, exports, backups, settings and the key have to be as they were. Windows has to list one app, with one shortcut in each place. The review is resumed, and an old project goes on to six approvals and an Editor Guide |
+| Exports | Each screenplay and Editor Guide file is read back and compared with the script. The VistaFlix logo, label and watermark are looked for on every page of every PDF and Word file |
 
 In all of these a local stand-in answers for the AI service. The **test-results** artifact of each run holds the screenshots.
 

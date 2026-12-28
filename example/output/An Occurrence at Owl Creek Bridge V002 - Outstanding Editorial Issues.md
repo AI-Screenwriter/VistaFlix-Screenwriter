@@ -242,3 +242,9 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 **Suggested correction:** Dismiss this if you accept the addition, or revise the scene.
 
+
+---
+
+![VistaFlix logo](<VistaFlix logo.png>)
+
+VistaFlix Property

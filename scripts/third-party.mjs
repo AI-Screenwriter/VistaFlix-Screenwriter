@@ -19,7 +19,7 @@ for (const [k, v] of ship) {
   const file = existsSync(dir) && readdirSync(dir).find((f) => /^(licen[sc]e|copying)(\.|$|-)/i.test(f));
   if (file) texts.push(`## ${name} ${v.version}\n\n\`\`\`\n${readFileSync(path.join(dir, file), 'utf8').trim()}\n\`\`\``);
 }
-writeFileSync(path.join(root, 'THIRD-PARTY.md'), `# Software and fonts used by VistaFlix Screenwriter
+writeFileSync(path.join(root, 'THIRD-PARTY.md'), `# Software and fonts used by VistaFlix Studio Screenwriter
 
 These packages are part of the installed app. Electron also contains Chromium and Node.js; their notices are in \`LICENSES.chromium.html\` in the folder where the app is installed.
 
