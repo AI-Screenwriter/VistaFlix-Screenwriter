@@ -475,6 +475,8 @@ export interface Mandate { /** The one person whose experience the film follows 
 export interface Outline { points: HandoffPoint[]; decisions: AdaptationDecision[]; techniques: Technique[]; builtAt: string }
 export type HandoffKey = 'mandate' | 'outline' | 'beats' | 'treatment';
 /** What was passed on, on what grounds, and what comes next. Written when a review ends and never changed. */
+/** Put together by the app from approved records. Never written by an agent. */
+export interface ContinuitySheet { scene: string; heading: string; day: string; elapsed: string; people: { name: string; outfit: string; entering: string; leaving: string; cleared: string; hair: string; carries: string }[]; props: string[]; required: string[]; optional: string[]; knowledge: string[]; changes: string[] }
 export interface HandoffRecord {
   id: string; // HO001
   at: string;
@@ -1276,7 +1278,7 @@ export interface ProjectSnapshot {
   status: ProjectStatus;
   /** The plan as approved, which is what the scenes are written from. */
   approvedPlan: Plan | null;
-  derived: { planBlockers: string[]; unpreserved: string[]; behindPlan: string[]; currentReviews: ReviewKind[]; readChapters: Record<string, number>; staleEntries: string[]; staleLooks: string[]; staleGuide: string[]; guideHard: Record<string, string[]>; guideGrade: number | null; techniqueScenes: Record<string, string[]>; lookFaults: { item: string; text: string }[]; scenesFor: Record<string, string[]>; skillChanges: { id: string; name: string; from: number | null; to: number | null }[]; noResearch?: string };
+  derived: { laterChanges: string[]; packageGaps: string[]; documentFaults: string[]; sheets: ContinuitySheet[]; planBlockers: string[]; unpreserved: string[]; behindPlan: string[]; currentReviews: ReviewKind[]; readChapters: Record<string, number>; staleEntries: string[]; staleLooks: string[]; staleGuide: string[]; guideHard: Record<string, string[]>; guideGrade: number | null; techniqueScenes: Record<string, string[]>; lookFaults: { item: string; text: string }[]; scenesFor: Record<string, string[]>; skillChanges: { id: string; name: string; from: number | null; to: number | null }[]; noResearch?: string };
   agents: AgentState;
   consensus: Consensus;
   councils: Record<ArtifactKey, Council>;

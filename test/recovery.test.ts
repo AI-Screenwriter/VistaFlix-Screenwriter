@@ -158,7 +158,7 @@ describe('reusing results and rerunning only what a change affects', () => {
     await run(app, id, 'agents');
     const n = s.seen.length;
     const x = app.snapshot(id);
-    expect(x.recovery.steps.filter((y) => !/^(check|council-|design|techniques|guide)/.test(y.id)).every((y) => y.state === 'done')).toBe(true);
+    expect(x.recovery.steps.filter((y) => !/^(check|council-|design|looks|lookbook|movement|techniques|guide)/.test(y.id)).every((y) => y.state === 'done')).toBe(true);
     for (const k of ['read', 'study', 'draft', 'agents'] as const) await run(app, id, k);
     expect(s.seen.length).toBe(n);
   });

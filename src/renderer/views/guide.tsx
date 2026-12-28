@@ -34,7 +34,7 @@ function useStanding() {
   const same = !!s.consensus.revision && s.guide?.settled?.screenplay === s.consensus.revision;
   const approved = c.approved && !old && same;
   const film = s.consensus.revision ? `screenplay ${s.consensus.revision}` : 'a screenplay that has not been reviewed in its present form';
-  return { approved, text: old ? `${plural(old, 'scene')} out of date. The guide does not match the present screenplay everywhere.` : `${c.revision ? `Guide ${c.revision}` : 'This guide'} explains ${film}. ${approved ? 'All six agents approved it for that screenplay.' : c.byUser ? 'You accepted it as it stands.' : 'It is not approved yet.'}` };
+  return { approved, text: old ? `${plural(old, 'scene')} out of date. The guide does not match the present screenplay everywhere.` : `${c.revision ? `Guide ${c.revision}` : 'This guide'} explains ${film}. ${approved ? `${c.label}, for that screenplay.` : c.byUser ? `${c.label}.` : 'It is not approved yet.'}` };
 }
 
 export function GuideView() {
@@ -53,9 +53,9 @@ export function GuideView() {
   const at = film.find((x) => x.id === sel) ?? film[0];
   const g = at && parts.get(at.id);
   const move = async (f: () => void) => { if (await mayLeave()) { setEdit(false); f(); } };
-  const blocked = s.consensus.approved ? undefined : 'The guide explains an approved screenplay only. All six agents have to approve the present screenplay first.';
+  const blocked = s.consensus.approved ? undefined : 'The guide explains an approved screenplay only. The council has to approve the present screenplay first.';
   const write = <Btn kind="primary" testid="write-guide" why={busy ?? blocked} onClick={() => launch('guide')}>Write the Editor Guide</Btn>;
-  if (!film.length || !s.drafts.length) return <><Head title="Editor Guide" /><Empty title="There is no screenplay to explain yet">The guide says in plain words what each approved scene shows, who speaks, how they say it and what is heard. It is written once all six agents approve the screenplay.</Empty></>;
+  if (!film.length || !s.drafts.length) return <><Head title="Editor Guide" /><Empty title="There is no screenplay to explain yet">The guide says in plain words what each approved scene shows, who speaks, how they say it and what is heard. It is written once the council has approved the screenplay.</Empty></>;
   const switcher = <FilmSwitch on="guide" scene={at!.id} whole={whole} setWhole={(v) => void move(() => setAll(v))} />;
   if (!s.guide?.sections.length) return <><Head title="Editor Guide">{switcher}{write}</Head><Empty title="Not written yet">{blocked ?? 'The screenplay is approved, so the guide can be written from it.'}</Empty></>;
   return (

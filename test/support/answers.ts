@@ -106,13 +106,14 @@ export function mechanical(s: Seen): unknown {
       const want = [...s.text.split('Sections to write now')[1].matchAll(/^- (\w+) \([^\n]*\): ([^\n]+)$/gm)];
       return { entries: want.map((m) => ({ section: m[1], title: `Entry for ${m[1]}`, summary: 'Summary.', details: m[2].split('; ').map((label) => ({ label, value: 'Value.' })), basis: 'explicit', refs: [{ pid: first[1], quote: quote(first[2]) }], importance: 'essential', kind: 'fact', uncertainty: '', matters: 'It drives the story.', risk: 'It could be lost.', related: [], interpretations: [], preserve: { what: 'Its function', why: 'The story needs it.', loss: 'Clarity', alternatives: 'An image' } })) };
     }
-    case 'brief': return { runtime_min: 90, runtime_max: 120, runtime: 100, runtime_reason: 'Enough story.', audience: 'Adults', genre: 'Drama', tone: 'Serious', fidelity: 'balanced', fidelity_reason: 'It suits it.', boundaries: 'None', scope: 'Modest', essentials: 'The ending', look: 'Muted and worn', risks: 'Interior voice' };
+    case 'brief': return { ...(s.text.includes('This is not a full feature') ? { runtime_min: 1, runtime_max: 5, runtime: 5 } : { runtime_min: 90, runtime_max: 120, runtime: 100 }), runtime_reason: 'Enough story.', audience: 'Adults', genre: 'Drama', tone: 'Serious', fidelity: 'balanced', fidelity_reason: 'It suits it.', boundaries: 'None', scope: 'Modest', essentials: 'The ending', look: 'Muted and worn', risks: 'Interior voice' };
     case 'mandate': return { primary_lens: 'Narrator', points: keysOf(s, 'points').map((key) => point(key, s)) };
     case 'outline': {
       const ids = bookScenes(s);
       const settled = new Set([...(s.text.match(/so (.*?) needs no decision/)?.[1] ?? '').matchAll(/B\d+/g)].map((m) => m[0]));
       const out = ids.length > 4 && !settled.has(ids.at(-1)!) ? [ids.pop()!] : [];
-      return { points: keysOf(s, 'points').map((key) => point(key, s)), decisions: [...ids.map((b) => decision('retain', b)), ...out.map((b) => decision('cut', b))].filter((d) => !settled.has(d.book_scenes[0])) };
+      const must = [...within(s, 'bible').matchAll(/^(E\d+) \[[^\]]*MUST PRESERVE/gm)].map((m) => m[1]);
+      return { points: keysOf(s, 'points').map((key, i) => ({ ...point(key, s), entries: i ? [] : must })), decisions: [...ids.map((b) => decision('retain', b)), ...out.map((b) => decision('cut', b))].filter((d) => !settled.has(d.book_scenes[0])) };
     }
     case 'structure': {
       const cut = new Set([...within(s, 'story_outline_and_decision_register').matchAll(/^AD\d+ \[cut[^\]]*\].*? Book scenes: ([^.]*)\./gm)].flatMap((m) => m[1].split(', ')));

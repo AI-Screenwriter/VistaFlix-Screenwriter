@@ -1,6 +1,6 @@
 import type { CouncilState, AgentIssue, AgentKey, AgentQuestion, AgentRun, AreaKey, ArtifactKey, ArtifactReview, ArtifactRevision, Ballot, Council, OverridePurpose, Requirement, SourceRef, VoteRecord } from '../../shared/types';
 import { AGENTS, agentName, AREAS, positionOf, raisedBy, serious, unsettled } from '../../shared/agents';
-import { affirms, approvalLabel, blocking, POLICY, REQUIREMENTS, tally } from '../../shared/approval';
+import { affirms, approvalLabel, BALLOTS, blocking, POLICY, REQUIREMENT, REQUIREMENTS, tally } from '../../shared/approval';
 import { ARTIFACT_LABEL, CHECKS, COUNCIL_LABEL } from '../../shared/labels';
 import { AnswerRejected, ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR } from '../ai/prompts';
@@ -165,9 +165,6 @@ function agreement(p: Project, A: Adapter): Omit<Council, 'state' | 'label'> {
 // ---------- One agent, one revision, alone ----------
 
 const SEVERITY = ['critical', 'major', 'minor', 'note'] as const;
-/** What each answer means. The first three count as a yes. */
-export const BALLOTS = 'approved: you would stand behind this exact revision. acceptable: it is sound within your expertise, whatever you might have preferred. supports: your field is hardly touched, you looked for a conflict with it and found none, and you support the specialist responsible. revision: something has to change first';
-export const REQUIREMENT = `What the concern touches. ${REQUIREMENTS.map((r) => r.key).join(', ')}. Use preference for anything another good writer could decide differently`;
 const reviewSchema = obj({
   decision: oneOf(['approved', 'acceptable', 'supports', 'revision'], BALLOTS),
   summary: str('Two to four candid sentences from your specialty, weaknesses first'),

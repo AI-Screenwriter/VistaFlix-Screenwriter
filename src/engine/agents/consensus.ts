@@ -1,6 +1,6 @@
 import type { AgentIssue, AgentKey, AgentReview, AgentRun, AreaKey, RevisionProposal, ScreenplayRevision, ScriptElement } from '../../shared/types';
 import { AGENTS, agentName, AREAS, positionOf, raisedBy, serious, unsettled } from '../../shared/agents';
-import { affirms, approvalLabel, blocking, POLICY, REQUIREMENTS } from '../../shared/approval';
+import { BALLOTS, REQUIREMENT, affirms, approvalLabel, blocking, POLICY, REQUIREMENTS } from '../../shared/approval';
 import { AnswerRejected, ask, inputBudget, type Ctx } from '../ai/ask';
 import { block, bookText, EDITOR, learn } from '../ai/prompts';
 import { bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
@@ -16,7 +16,7 @@ import { scopeNote, type Project } from '../project';
 import { currentScript, sceneText, scriptHash, scriptStats, type ScriptScene } from '../screenplay/script';
 import { elementProblems } from '../screenplay/validate';
 import { now, stable, tokens, uniq, UserError } from '../util';
-import { BALLOTS, hearAgain, REQUIREMENT } from './council';
+import { hearAgain } from './council';
 import { escalate, EVIDENCE_FAULT, evidenceFaults, hear, issuesOf, LEDGER_FAULT, LEDGER_RULES, reserveRest, ledgerFaults, ledgerText, note, settle, type Raised } from './ledger';
 import { RunLimit, withinBudget } from './limits';
 import { CHECKLIST, PANEL, ROLES_VERSION, roleText, VOTING } from './roles';

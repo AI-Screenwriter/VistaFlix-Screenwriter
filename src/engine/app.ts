@@ -2,9 +2,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
+  DecisionKind, DesignChange, MovementNote,
   AgentKey, AgentLimits, AppSettings, ArtifactKey, OverridePurpose, Basis, BibleEntry, Brief, CharacterDesign, DesignDetail, Job, Outfit, SceneLook, Skill, Technique, TechniqueKey, JobKind, LibraryItem, Paragraph, PlanItem, ProjectSnapshot, ReviewKind, ScriptElement,
 } from '../shared/types';
-import { ARTIFACT_LABEL, BIBLE_SECTIONS, BRIEF_FIELDS, FEATURES, REVIEWS, TECHNIQUES } from '../shared/labels';
+import { ARTIFACT_LABEL, BIBLE_SECTIONS, BRIEF_FIELDS, FEATURES, KIND_OF_DECISION, REVIEWS, TECHNIQUES } from '../shared/labels';
 import { keep as keepStep } from './checkpoints';
 import { settle, TAKEN } from './agents/ledger';
 import { readPartial, uncertain } from './requests';
@@ -25,9 +26,9 @@ import { buildBible } from './pipeline/bible';
 import { crossCheck } from './pipeline/crosscheck';
 import { addVersion, clearFlags, draftScreenplay } from './pipeline/draft';
 import { designCast, followLooks, mapLooks, outfitFaults, storeOutfit } from './pipeline/design';
-import { buildPackage, packageGaps } from './pipeline/package';
+import { buildPackage, movementFaults, packageGaps } from './pipeline/package';
 import { fieldsOf, guideProblems, storeSection, type GuideFields } from './pipeline/guide';
-import { recordHandoff } from './pipeline/handoffs';
+import { lensFaults, recordHandoff } from './pipeline/handoffs';
 import { approvePlan, itemHash, recommendBrief, reworkItem } from './pipeline/plan';
 import { readBook, reviseInterpretation } from './pipeline/read';
 import { acceptRevision, proposeRevision, refreshContinuity, reviewScreenplay } from './pipeline/review';
@@ -425,7 +426,9 @@ export class App {
   /** The user's own decision on a craft technique, or a lock on the agents'. Without a decision it goes back to the agents. */
   async setTechnique(id: string, key: TechniqueKey, d: { decision?: Technique['decision']; finding?: string; locked?: boolean; release?: boolean }) {
     const p = this.edit(id);
-    const t = p.plan?.techniques?.find((x) => x.key === key);
+    // Until there is a beat sheet, the techniques stand in the outline.
+    const where = p.plan?.techniques?.length ? 'plan' : 'outline';
+    const t = (where === 'plan' ? p.plan?.techniques : p.handoffs.outline?.techniques)?.find((x) => x.key === key);
     if (!t) throw new UserError('That technique has not been weighed yet.', 'The agents weigh all four when they plan the film.');
     if (d.release) { delete t.byUser; delete t.locked; delete t.madeFrom; }
     if (d.locked !== undefined) { if (d.locked) t.locked = true; else delete t.locked; }
@@ -435,8 +438,62 @@ export class App {
     }
     t.history.push({ at: now(), by: 'user', note: d.release ? 'Left to the agents again.' : d.decision ? 'Decided by you.' : d.locked ? 'Locked by you.' : 'Unlocked by you.' });
     // The plan has to follow the decision, so the agents take it up as an instruction.
-    if (d.decision) reconsider(p, ADAPTERS.plan, 'SHAPE', `The user decided about ${TECHNIQUES.find((x) => x.key === key)!.label.toLowerCase()}: ${t.finding} Bring the plan into line with it. If it already is, change nothing.`);
-    await p.save('plan', 'agents');
+    if (d.decision) reconsider(p, ADAPTERS[where], where === 'plan' ? 'SHAPE' : 'SO-spine', `The user decided about ${TECHNIQUES.find((x) => x.key === key)!.label.toLowerCase()}: ${t.finding} Bring the ${where} into line with it. If it already is, change nothing.`);
+    await p.save('plan', 'handoffs', 'agents');
+  }
+  /**
+   * The user's own word on one point of the documents the experts hand on: a point of the mandate or the outline, a
+   * decision of the register, an entry of the lookbook or a movement note. The agents review what follows from it.
+   */
+  async saveHandoffItem(id: string, item: string, d: { text?: string; lens?: string; kind?: DecisionKind; locked?: boolean; release?: boolean; note?: Partial<Pick<MovementNote, 'blocking' | 'entrances' | 'interactions' | 'choreography' | 'camera' | 'required' | 'optional'>> }) {
+    const p = this.edit(id);
+    const { mandate: m, outline: o } = p.handoffs;
+    const say = (x: { history: DesignChange[] }, note: string) => x.history.push({ at: now(), by: 'user', note });
+    const flag = (x: { locked?: boolean }) => { if (d.locked !== undefined) { if (d.locked) x.locked = true; else delete x.locked; } };
+    const words = d.text?.trim();
+    if (d.text !== undefined && !words) throw new UserError('Write what the film should do.');
+    const did = words || d.kind || d.lens || d.note ? 'Changed by you.' : d.release ? 'Left to the agents again.' : d.locked ? 'Locked by you.' : 'Unlocked by you.';
+    const point = [...(m?.points ?? []), ...(o?.points ?? [])].find((x) => x.id === item);
+    const choice = o?.decisions.find((x) => x.id === item);
+    if (point) {
+      if (d.lens !== undefined && point.id === 'CM-lens') {
+        const bad = lensFaults(p, d.lens);
+        if (bad.length) throw new UserError(bad[0]);
+        m!.lens = d.lens.trim();
+      }
+      if (words || d.lens) { Object.assign(point, { byUser: true }); if (words && words !== point.text) Object.assign(point, { text: words, origin: 'choice', refs: [] }); }
+      if (d.release) { delete point.byUser; delete point.locked; }
+      flag(point);
+      say(point, did);
+    } else if (choice) {
+      if (d.kind && !(d.kind in KIND_OF_DECISION)) throw new UserError('Choose one of the kinds of decision.');
+      if (words) choice.what = words;
+      if (d.kind) choice.kind = d.kind;
+      if (words || d.kind) choice.byUser = true;
+      if (d.release) { delete choice.byUser; delete choice.locked; }
+      flag(choice);
+      say(choice, did);
+      if ((words || d.kind) && p.plan) {
+        reconsider(p, ADAPTERS.plan, 'SHAPE', `The user decided about "${choice.title}" (${choice.bookScenes.join(', ')}): ${KIND_OF_DECISION[choice.kind].toLowerCase()}. ${choice.what} Bring the plan into line with it. If it already is, change nothing.`);
+      }
+    } else {
+      const look = p.design?.lookbook?.find((x) => x.id === item);
+      const move = p.design?.movement?.find((x) => x.id === item);
+      if (!look && !move) throw new UserError('That item was not found.');
+      if (look) { if (words) Object.assign(look, { text: words, origin: 'choice', refs: [], locked: true }); flag(look); say(look, did); }
+      if (move) {
+        if (d.note) {
+          const next = { ...move, ...d.note };
+          const bad = movementFaults(p, next);
+          if (bad.length) throw new UserError('This note cannot be saved yet.', bad.join(' '));
+          Object.assign(move, d.note, { locked: true });
+        }
+        flag(move);
+        say(move, did);
+      }
+      return p.save('design');
+    }
+    await p.save('handoffs', 'agents');
   }
   async moveScene(id: string, itemId: string, to: number) {
     const p = this.edit(id);
@@ -789,6 +846,7 @@ export class App {
     const steps = {
       read: args.unit ? [`read:${args.unit}`] : [], study: list(args.steps).length ? list(args.steps) : AGENTS.map((a) => `study:${a.key}`), draft: list(args.only).map((x) => `draft:${x}`), rework: [`rework:${args.id}`],
       review: list(args.kinds).map((k) => `check:${k}`), agentReview: [`review:${args.agent}`], continuity: list(args.scenes).map((x) => `continuity:${x}`), agentRevise: ['agentRevise'],
+      handoff: args.artifact === 'treatment' ? Object.keys(p.checkpoints).filter((x) => x.startsWith('treatment:')) : [String(args.artifact)], plan: ['plan'],
       bible: list(args.groups).map((x) => `bible:${x}`), council: [args.agent ? `council-${args.artifact}:${args.agent}` : `council-${args.artifact}`], guide: list(args.scenes).length ? ['guide'] : [],
     }[kind as string] ?? [];
     for (const s of steps.length ? steps : [kind]) redo(p, s);

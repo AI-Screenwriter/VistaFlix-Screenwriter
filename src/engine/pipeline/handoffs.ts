@@ -103,13 +103,14 @@ export function mandateFaults(p: Project): { item: string; text: string; area: A
   const m = p.handoffs.mandate;
   return m ? [...lensFaults(p, m.lens).map((text) => ({ item: 'CM-lens', text, area: 'viewpoint' as const })), ...MANDATE_POINTS.filter((k) => !m.points.some((x) => x.key === k.key)).map((k) => ({ item: '', text: `The mandate says nothing about: ${k.label}.`, area: 'viewpoint' as const }))] : [];
 }
+/** What the user requires to be preserved and nothing in the outline carries. */
+const uncarried = (p: Project, all: { kind?: DecisionKind; entries: string[] }[]) => (p.bible?.entries ?? []).filter((e) => e.mustPreserve && !p.plan?.waivers.some((w) => w.entryId === e.id) && !all.some((x) => x.kind !== 'cut' && x.entries.includes(e.id)));
 export function outlineFaults(p: Project): { item: string; text: string; area: AreaKey }[] {
   const o = p.handoffs.outline;
   if (!o) return [];
-  const must = (p.bible?.entries ?? []).filter((e) => e.mustPreserve && !p.plan?.waivers.some((w) => w.entryId === e.id) && ![...o.points, ...o.decisions.filter((d) => d.kind !== 'cut')].some((x) => x.entries.includes(e.id)));
   return [
     ...coverageFaults(p, o.decisions).map((text) => ({ item: '', text, area: 'completeness' as const })), ...OUTLINE_POINTS.filter((k) => !o.points.some((x) => x.key === k.key)).map((k) => ({ item: '', text: `The outline says nothing about: ${k.label}.`, area: 'causality' as const })),
-    ...must.map((e) => ({ item: '', text: `The user requires ${e.id} ("${e.title}") to be preserved, and nothing in the outline carries it.`, area: 'fidelity' as const })),
+    ...uncarried(p, [...o.points, ...o.decisions]).map((e) => ({ item: '', text: `The user requires ${e.id} ("${e.title}") to be preserved, and nothing in the outline carries it.`, area: 'fidelity' as const })),
   ];
 }
 /** The beat sheet against the outline it was made from, while the plan is still being made. */
@@ -258,6 +259,7 @@ export async function buildOutline(ctx: Ctx): Promise<void> {
     check: (v) => [
       ...each(OUTLINE_POINTS.map((x) => x.key), v.points.map((x) => x.key)), ...v.points.flatMap((x) => pointFaults(p, x)), ...v.decisions.flatMap((x) => decisionFaults(p, x)),
       ...coverageFaults(p, [...v.decisions.map((d) => ({ ...d, bookScenes: d.book_scenes })), ...decisions]),
+      ...uncarried(p, [...v.points, ...v.decisions, ...decisions]).map((e) => `${e.id} ("${e.title}") is marked MUST PRESERVE. Name it in the entries of the point or the decision that carries it.`),
     ],
   });
   const at = (k: string) => OUTLINE_POINTS.findIndex((x) => x.key === k);

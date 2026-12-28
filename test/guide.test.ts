@@ -124,7 +124,7 @@ describe('the Editor Guide', () => {
     expect(x.councils.guide.approved).toBe(false);
     const b = await word();
     expect(b.out.guide!.approved).toBe(false);
-    expect(b.text).toContain('Not approved by all six agents');
+    expect(b.text).toContain('Not approved by the council');
     expect(b.text).toContain('Show that she is afraid of the letter.');
   });
 

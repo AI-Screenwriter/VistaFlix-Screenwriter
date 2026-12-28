@@ -1,6 +1,6 @@
 import type { CharacterDesign, DesignDetail, GuideSection, Outfit, SourceRef } from '../../shared/types';
 import { AGENTS, agentName } from '../../shared/agents';
-import { ARTIFACT_LABEL, COUNCIL_LABEL, GUIDE_TERMS, HEARD_LABEL, ORIGIN_LABEL, TECHNIQUE_DECISION, TECHNIQUES, TREATMENT_LABEL } from '../../shared/labels';
+import { ARTIFACT_LABEL, GUIDE_TERMS, HEARD_LABEL, ORIGIN_LABEL, TECHNIQUE_DECISION, TECHNIQUES, TREATMENT_LABEL } from '../../shared/labels';
 import { ADAPTERS } from '../agents/artifacts';
 import { councilOf } from '../agents/council';
 import { consensus } from '../agents/state';
@@ -32,13 +32,13 @@ export function guideStanding(P: Project): { revision: string | null; screenplay
   const approved = c.approved && !old && P.guide?.settled?.screenplay === script.revision;
   return {
     revision: c.revision, screenplay: script.revision, approved,
-    text: `${c.revision ? `Editor Guide ${c.revision}` : 'Editor Guide, not reviewed in this form'}, for ${script.revision ? `screenplay ${script.revision}` : 'a screenplay that has not been reviewed in its present form'}. ${approved ? 'Approved by all six agents for that screenplay.' : c.byUser ? 'Accepted as it stands, without the approval of all six agents.' : 'Not approved by all six agents.'}${old ? ` ${old} ${old === 1 ? 'section is' : 'sections are'} out of date and marked.` : ''}`,
+    text: `${c.revision ? `Editor Guide ${c.revision}` : 'Editor Guide, not reviewed in this form'}, for ${script.revision ? `screenplay ${script.revision}` : 'a screenplay that has not been reviewed in its present form'}. ${approved ? `${c.label}, for that screenplay.` : c.byUser ? `${c.label}.` : 'Not approved by the council.'}${old ? ` ${old} ${old === 1 ? 'section is' : 'sections are'} out of date and marked.` : ''}`,
   };
 }
 
 /** The same scenes in plain words. Without `scenes` it is the whole film. */
 export function guideBlocks(P: Project, scenes?: string[]): Block[] {
-  if (!P.guide?.sections.length) throw new UserError('There is no Editor Guide yet.', 'It is written after all six agents approve the screenplay.');
+  if (!P.guide?.sections.length) throw new UserError('There is no Editor Guide yet.', 'It is written after the council has approved the screenplay.');
   const film = (P.approvedPlan?.scenes ?? []).filter((s) => !scenes?.length || scenes.includes(s.id));
   if (!film.length) throw new UserError('None of the chosen scenes is in the film any more.');
   const old = new Set(staleGuide(P));
@@ -82,7 +82,7 @@ export function decisions(P: Project): Block[] {
   const c = councilOf(P, ADAPTERS.plan);
   const who = (x: (typeof pl.scenes)[number]) => (x.decision === 'pending' ? 'Not decided' : `${x.decision === 'approved' ? 'Agreed' : 'Turned down'} by ${x.decidedBy === 'agents' ? 'the agents' : 'you'}${x.locked ? ', locked' : ''}`);
   const out: Block[] = [
-    ...p('Status', `${COUNCIL_LABEL[c.state]}${c.revision ? `, ${c.revision}` : ''}`),
+    ...p('Status', `${c.label}${c.revision ? `, ${c.revision}` : ''}`),
     h1('Scenes in the film'), { t: 'table', head: ['Scene', 'Treatment', 'What it gives the film', 'What it costs', 'Decision'], widths: [4, 2, 4, 4, 3], rows: pl.scenes.map((s) => [`${s.id} ${s.heading}`, `${TREATMENT_LABEL[s.treatment]}${s.major ? ', major' : ''}`, s.gained || s.dramaticPurpose, s.cost || 'Nothing noted', who(s)]) },
     h1('Left out of the film'),
   ];
@@ -108,7 +108,7 @@ export function decisions(P: Project): Block[] {
 const needDesign = (P: Project) => { if (!active(P.design).length) throw new UserError('There are no character designs yet.'); return P.design!; };
 const standing = (P: Project): Block[] => {
   const c = councilOf(P, ADAPTERS.design);
-  return p('Status', `${COUNCIL_LABEL[c.state]}${c.revision ? `, ${c.revision}` : ''}. "Choice for the film" marks everything that the book does not say.`);
+  return p('Status', `${c.label}${c.revision ? `, ${c.revision}` : ''}. "Choice for the film" marks everything that the book does not say.`);
 };
 const details = (all: DesignDetail[]): Block => ({ t: 'table', head: ['Feature', 'Description', 'Where it comes from'], widths: [2, 5, 4], rows: all.map((d) => [d.feature, d.value, `${ORIGIN_LABEL[d.origin]}${d.locked ? ', locked' : ''}${d.refs.length ? `. ${refsText(d.refs)}` : d.origin === 'choice' && d.why ? `. ${d.why}` : ''}`]) });
 
@@ -176,7 +176,7 @@ export const csv = (head: string[], rows: (string | number)[][]) => {
 export function councilHistory(P: Project): Block[] {
   const a = P.agents;
   const out: Block[] = [h1('Reviews before the screenplay, and of the Editor Guide')];
-  out.push({ t: 'table', head: ['What', 'Revision', 'State', 'Approved by'], widths: [3, 2, 4, 4], rows: Object.values(ADAPTERS).filter((A) => A.exists(P)).map((A) => { const c = councilOf(P, A); return [ARTIFACT_LABEL[A.key], c.revision ?? 'None', COUNCIL_LABEL[c.state], c.approvals.map((k) => AGENTS.find((x) => x.key === k)!.short).join(', ') || 'Nobody']; }) });
+  out.push({ t: 'table', head: ['What', 'Revision', 'State', 'Approved by'], widths: [3, 2, 4, 4], rows: Object.values(ADAPTERS).filter((A) => A.exists(P)).map((A) => { const c = councilOf(P, A); return [ARTIFACT_LABEL[A.key], c.revision ?? 'None', c.label, c.approvals.map((k) => AGENTS.find((x) => x.key === k)!.short).join(', ') || 'Nobody']; }) });
   for (const A of Object.values(ADAPTERS)) for (const v of [...a.artifactRevisions].filter((x) => x.artifact === A.key).reverse()) {
     const rs = a.artifactReviews.filter((r) => r.revision === v.id);
     if (!rs.length) continue;

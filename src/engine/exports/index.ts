@@ -34,8 +34,8 @@ export interface ExportRequest {
 export interface ExportResult {
   folder: string;
   files: { name: string; checks: string }[];
-  /** The reviewed revision these files contain, and whether all six agents approved exactly that text. */
-  revision?: { id: string; approved: boolean; scriptHash: string } | null;
+  /** The reviewed revision these files contain, and how the council judged exactly that text. */
+  revision?: { id: string; approved: boolean; label?: string; scriptHash: string } | null;
   /** The guide that was exported, and the screenplay revision it explains. */
   guide?: { id: string | null; screenplay: string | null; approved: boolean; scenes: string[] | null };
 }
@@ -60,8 +60,8 @@ export async function exportProject(P: Project, req: ExportRequest, fonts: strin
   const rev = P.agents.revisions.find((r) => r.id === panel.revision);
   // The files are made from `script` below, so this is the text that was approved or the label is not used.
   if (rev && rev.scriptHash !== scriptHash(script)) throw new UserError('The screenplay changed while it was being exported.', 'Export it again.');
-  const revision = rev ? { id: rev.id, approved: panel.approved, scriptHash: rev.scriptHash } : null;
-  const label = revision ? `${revision.id}, ${revision.approved ? 'approved by all six editorial agents' : 'not approved by all six editorial agents'}` : 'not reviewed by the editorial agents in this form';
+  const revision = rev ? { id: rev.id, approved: panel.approved, label: panel.label, scriptHash: rev.scriptHash } : null;
+  const label = revision ? `${revision.id}, ${panel.approved ? `${panel.label.toLowerCase()} editorial agents`.replace('agents editorial agents', 'editorial agents') : `not approved by the editorial agents (${panel.label.toLowerCase()})`}` : 'not reviewed by the editorial agents in this form';
   const day = new Date();
   const stamp = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   const book = P.book;

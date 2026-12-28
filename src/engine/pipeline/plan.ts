@@ -7,7 +7,7 @@ import { AnswerRejected, ask, type Ctx } from '../ai/ask';
 import { block, EDITOR, learn } from '../ai/prompts';
 import { bool, list, num, obj, oneOf, refs, str } from '../ai/schema';
 import { finish } from '../checkpoints';
-import type { Project } from '../project';
+import { scopeNote, type Project } from '../project';
 import { now, sha, stable, uniq, UserError, words } from '../util';
 import { decisionsText, studiesText } from '../agents/state';
 import { researchText } from '../skills/research';
@@ -35,10 +35,12 @@ interface BriefAnswer { runtime_min: number; runtime_max: number; runtime: numbe
 
 const bookFacts = (p: Project) => {
   const n = p.storyParagraphs().reduce((s, x) => s + words(x.p.text), 0);
-  return `The book is "${p.book!.title}"${p.book!.author ? ` by ${p.book!.author}` : ''}, ${n.toLocaleString('en-US')} words, ${p.records.scenes.length} scenes and connecting passages.`;
+  return `The book is "${p.book!.title}"${p.book!.author ? ` by ${p.book!.author}` : ''}, ${n.toLocaleString('en-US')} words, ${p.records.scenes.length} scenes and connecting passages. ${scopeNote(p) ? `${scopeNote(p)} This is not a full feature unless the user says so. Plan the length that this part carries by itself.` : 'It is supplied whole.'}`;
 };
+/** Minutes that a part of a book can carry at most, at a very slow telling. A sample is never stretched into a feature. */
+const carries = (p: Project) => Math.max(5, Math.ceil(p.storyParagraphs().reduce((s, x) => s + words(x.p.text), 0) / 100));
 
-const BRIEF = () => `${EDITOR}\n\nRecommend an adaptation brief. Judge the runtime from the dramatic material, not from a standard length. A short story may not sustain a feature; if so, say what length it does sustain and what stretching it would cost. A long novel may need more than two hours or real cuts; say which.
+const BRIEF = () => `${EDITOR}\n\nRecommend an adaptation brief. For a full feature made from a whole book, start from a target of 90 to 120 minutes, and leave that range only for a reason in the material that you name. A sample, a chapter, a short film or an episode follows its own scope: judge its runtime from the dramatic material, not from a standard length, and never pad it or invent events to fill time. A short story may not sustain a feature; if so, say what length it does sustain and what stretching it would cost. A long novel may need more than two hours or real cuts; say which.
 
 Fields under set_by_the_user are fixed. Repeat them as they are, and recommend the rest so that it works with them.`;
 learn('brief', () => [BRIEF(), briefSchema]);
@@ -53,7 +55,7 @@ export async function recommendBrief(ctx: Ctx): Promise<void> {
     stage: 'brief', agent: 'story', label: 'Adaptation brief', schema: briefSchema, maxTokens: 12_000,
     system: BRIEF(),
     parts: [{ text: `${bookFacts(project)}\n${block('bible', bibleText(project.bible))}${studiesText(project, true)}\n${decisionsText(project)}` }, { text: `${roleText('story')}${methods(project, 'story')}\n\n${block('set_by_the_user', fixed.map((k) => `${BRIEF_FIELDS.find((x) => x.key === k)!.label}: ${old![k] ?? ''}`).join('\n'))}` }],
-    check: (v) => (v.runtime < v.runtime_min || v.runtime > v.runtime_max || v.runtime_min < 1 ? ['The recommended runtime must lie within its own range.'] : []),
+    check: (v) => (v.runtime < v.runtime_min || v.runtime > v.runtime_max || v.runtime_min < 1 ? ['The recommended runtime must lie within its own range.'] : scopeNote(project) && !fixed.includes('runtime') && v.runtime > carries(project) ? [`Only part of the book is supplied, and it carries at most about ${carries(project)} minutes. Do not stretch it to ${v.runtime}.`] : []),
   });
   const recommendation = { runtimeMin: a.runtime_min, runtimeMax: a.runtime_max, runtime: a.runtime, runtimeReason: a.runtime_reason, fidelityReason: a.fidelity_reason, risks: a.risks };
   const next: Brief = { runtime: Math.round(a.runtime), audience: a.audience, genre: a.genre, tone: a.tone, fidelity: a.fidelity, boundaries: a.boundaries, scope: a.scope, essentials: a.essentials, look: a.look, recommendation, ...(fixed.length ? { locked: fixed } : {}), ...(old?.confirmedAt ? { confirmedAt: old.confirmedAt } : {}) };

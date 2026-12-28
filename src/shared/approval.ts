@@ -16,6 +16,9 @@ export const REQUIREMENTS: { key: Requirement; label: string }[] = [
   { key: 'required-coverage', label: 'Required coverage' }, { key: 'user-lock', label: 'A lock or decision by the user' }, { key: 'character-knowledge', label: 'What a character or the audience can know' },
   { key: 'format', label: 'Screenplay format and completeness' }, { key: 'preference', label: 'A creative preference' },
 ];
+/** What each answer means. The first three count as a yes. */
+export const BALLOTS = 'approved: you would stand behind this exact revision. acceptable: it is sound within your expertise, whatever you might have preferred. supports: your field is hardly touched, you looked for a conflict with it and found none, and you support the specialist responsible. revision: something has to change first';
+export const REQUIREMENT = `What the concern touches. ${REQUIREMENTS.map((r) => r.key).join(', ')}. Use preference for anything another good writer could decide differently`;
 export const requirementLabel = (k: Requirement) => REQUIREMENTS.find((r) => r.key === k)!.label;
 
 /** At least one passage or line that the app itself found where the agent said it was. */

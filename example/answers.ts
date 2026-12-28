@@ -194,7 +194,6 @@ export const structure = {
     { title: 'The gate', purpose: 'Show why he is there, and what he does not know.', turning_point: 'The rider in gray turns north.', minutes: 3.25, book_scenes: ['B005', 'B006'] },
     { title: 'The escape', purpose: 'Make the audience want it to be true.', turning_point: 'The rope.', minutes: 6, book_scenes: ['B007', 'B008', 'B009', 'B010', 'B011', 'B012', 'B013', 'B014', 'B015', 'B016', 'B017'] },
   ],
-  left_out: ['B004'],
 };
 
 /** What the audience takes from each scene, what it asks of appearance, and what the film gains by it. */
@@ -213,13 +212,12 @@ const PLANNED: Record<string, { experience: string; design: string; gained: stri
 const s = (heading: string, treatment: string, what_happens: string, dramatic_purpose: string, emotional_purpose: string, inner_to_outer: string, characters: string[], serves: string[], minutes: number, book_scenes: string[], refs: R, explanation: string, cost: string, consequences: object = none, major = false, alternatives: object[] = []) =>
   ({ ...PLANNED[heading], heading, treatment, what_happens, dramatic_purpose, emotional_purpose, inner_to_outer, characters, serves, minutes, book_scenes, refs, explanation, cost, consequences: { ...none, ...consequences }, major, alternatives });
 
-export const sequences: Record<string, { scenes: object[]; omissions: object[] }> = {
+export const sequences: Record<string, { scenes: object[] }> = {
   'The bridge': {
     scenes: [
       s('EXT. OWL CREEK BRIDGE - DAWN', 'condensed', 'Federal soldiers prepare a hanging in near silence. We learn the ropes and boards before we see the face. The sergeant offers to take the man\'s watch. The captain lets him keep it.', 'Teaches the mechanism of the drop and plants the watch.', 'Calm that becomes unbearable.', 'The narrator\'s joke about manners becomes the captain\'s courtesy over the watch.', ['Farquhar', 'Captain', 'Sergeant', 'Lieutenant', 'Sentinels'], ['E002', 'E009', 'E010', 'E015', 'E016'], 1.75, ['B001', 'B002'], r('c02.p0002|Some loose boards laid upon the ties', 'c02.p0005|simple and effective'), 'Two book scenes are one continuous action, so they are played as one. The watch is given to us early because the film needs it known before it is heard.', 'The narrator\'s commentary, and the long description of the ground.', { payoffs: 'The watch must be visible here for SC002 and SC010.', continuity: 'He keeps his watch and chain throughout.' }),
       s('EXT. OWL CREEK BRIDGE - CONTINUOUS', 'retained', 'One plank holds him. Driftwood slows on the water. A hammering begins, grows louder and slower. It is the watch. He works at the cord on his wrists and looks from the water to the far trees. The captain nods. The sergeant steps aside.', 'Starts the stretching of time and shows the wish without stating it.', 'Terror, then an absurd flash of hope.', 'The wish to escape becomes a glance along a route: hands, water, bank, trees.', ['Farquhar', 'Captain', 'Sergeant'], ['E003', 'E004', 'E010', 'E016', 'E019'], 1, ['B003'], r('c02.p0006|What he heard was the ticking of his watch.', 'c02.p0007|If I could free my hands'), 'The book states the plan in words. Said aloud it would announce the ending, so the film shows only where he looks.', 'The exact list of steps, which a reader can check against the third part.', { payoffs: 'His glance must follow the same order as the escape: hands, water, bank, trees.' }),
     ],
-    omissions: [],
   },
   'The gate': {
     scenes: [
@@ -229,7 +227,6 @@ export const sequences: Record<string, { scenes: object[]; omissions: object[] }
       ]),
       s('EXT. RAILROAD - PICKET POST - NIGHT', 'condensed', 'The rider comes north along the track. He opens the gray jacket on a blue shirt. The Federal picket lets him through. "Anything?" "One gentleman."', 'Shows which side he is on.', 'A cold drop.', '', ['Soldier', 'Picket'], ['E007', 'E021', 'E023'], 0.5, ['B006'], r('c03.p0011|He was a Federal scout.'), 'The book tells it in one flat sentence. One image and two words keep the flatness.', 'The shock of hearing it from the narrator.', { character: 'He gives nothing away about whether he meant to trap Farquhar, as you decided.' }),
     ],
-    omissions: [],
   },
   'The escape': {
     scenes: [
@@ -241,10 +238,5 @@ export const sequences: Record<string, { scenes: object[]; omissions: object[] }
       s('EXT. FARQUHAR PLANTATION - HOUSE - MORNING', 'retained', 'He is at his gate with no road behind him. His wife comes down the steps. He runs to her. As his hands are about to touch her: a blow, white, nothing.', 'He gets everything he wanted.', 'Fulfilment cut off.', '', ['Farquhar', 'Mrs. Farquhar'], ['E001', 'E008', 'E020'], 0.75, ['B016'], r('c04.p0020|As he is about to clasp her he feels a stunning blow upon the back of the neck'), 'It is already a film scene.', 'Nothing significant.', { payoffs: 'The watch stops here.' }),
       s('EXT. OWL CREEK BRIDGE - DAWN', 'retained', 'He hangs under the bridge. The company is dismissed. The driftwood has moved a few yards.', 'The truth.', 'Cold and quiet.', '', ['Farquhar', 'Captain', 'Sergeant'], ['E013', 'E015', 'E022', 'E025'], 0.5, ['B017'], r('c04.p0021|swung gently from side to side beneath the timbers of the Owl Creek bridge'), 'The book needs one sentence. The film adds the driftwood, so an audience can measure how little time went by.', 'The bluntness of a single line.', { payoffs: 'Uses the driftwood from SC002.' }),
     ],
-    omissions: [],
   },
 };
-
-export const leftOut = { omissions: [
-  { title: 'Farquhar\'s history, told by the narrator', what_is_left_out: 'The paragraph on his family, his politics, his reasons for not serving and his longing for distinction.', serves: ['E005', 'E006'], book_scenes: ['B004'], function: 'It turns an unknown man on a plank into one with a cause and a weakness, and it makes our pity uneasy.', survives: 'His envy, his cause and his household are played in SC003. That something kept him from enlisting does not survive.', risks: 'Some viewers may take him for a man who avoided the war.', substitute: 'A half-line about having been refused, begun and dropped. It was weighed and left out, because the look at the uniform says most of it.', gained: 'The film never stops to explain him.', refs: r('c03.p0002|Circumstances of an imperious nature, which it is unnecessary to relate here'), explanation: 'It is telling, not a scene. What matters in it is played at the gate: his eagerness, his envy of the uniform, and the man he does not listen to.', cost: 'We never learn that something kept him from enlisting, only that he is not in uniform.', consequences: { ...none, character: 'The gate scene has to carry his shame at not having served.' }, major: false, alternatives: [] },
-] };

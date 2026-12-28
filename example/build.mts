@@ -6,11 +6,12 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { REVIEWS } from '../src/shared/labels';
-import { kindOf } from '../test/support/answers';
+import { askedFor, kindOf } from '../test/support/answers';
 import { fakeService } from '../test/support/fakeService';
 import { makeApp, root, run } from '../test/support/harness';
 import { agents } from './agents';
-import { bible, brief, crosscheck, leftOut, reading, sequences, structure } from './answers';
+import { bible, brief, crosscheck, reading, sequences, structure } from './answers';
+import { beats, lookbook, mandate, movement, outline, visuals, type Point } from './chain';
 import { enrich, panel, settle } from './panel';
 import { firstReviews, reviews } from './reviews';
 import { scenes } from './scenes';
@@ -28,6 +29,12 @@ const withIds = <T extends { serves: string[] }>(list: T[], text: string) => lis
   if (!now) throw new Error(`No entry "${title}"`);
   return now;
 }) }));
+/** Titles of bible entries become the ids they have in this project. */
+const entryIds = (text: string, titles: string[]) => titles.map((t) => { const id = [...text.matchAll(/^(E\d+) \[[^\]]*\] ([^:\n]+):/gm)].find((m) => m[2] === t)?.[1]; if (!id) throw new Error(`No entry "${t}"`); return id; });
+const carried = <T extends { carries: string[] }>(text: string) => ({ carries, ...x }: T) => ({ ...x, entries: entryIds(text, carries) });
+/** Scenes with the same heading are told apart by their order in the film. */
+let planned: { heading: string }[] = [];
+const nth = <T,>(by: Record<string, T[]>, id: string) => { const i = Number(id.slice(2)) - 1; const { heading } = planned[i]; return by[heading][planned.slice(0, i).filter((x) => x.heading === heading).length]; };
 const service = await fakeService((s) => {
   const k = kindOf(s);
   const last = s.text.slice(-6000);
@@ -37,8 +44,16 @@ const service = await fakeService((s) => {
     case 'bible': return { entries: Object.entries(bible).filter(([key]) => new RegExp(`^- ${key} \\(`, 'm').test(s.text.split('Sections to write now')[1])).flatMap(([, v]) => v).map((e) => enrich(e as Record<string, unknown>, more)) };
     case 'brief': return brief;
     case 'structure': return structure;
-    case 'sequence': { const q = sequences[s.text.match(/Plan sequence Q\d+, "([^"]+)"/)![1]]; return { scenes: withIds(q.scenes as { serves: string[] }[], s.text), omissions: [] }; }
-    case 'leftout': return { omissions: withIds(leftOut.omissions, s.text) };
+    case 'sequence': { const q = sequences[s.text.match(/Plan sequence Q\d+, "([^"]+)"/)![1]]; const at = Object.values(sequences).findIndex((x) => x === q);
+      planned = Object.values(sequences).flatMap((x) => x.scenes as { heading: string }[]);
+      const first = Object.values(sequences).slice(0, at).reduce((n, x) => n + x.scenes.length, 0);
+      return { beats: withIds(q.scenes as { serves: string[]; inner_to_outer: string; design: string }[], s.text).map(({ inner_to_outer: _, design: __, ...x }, i) => ({ ...x, beat: nth(beats, `SC${first + i + 1}`) })) };
+    }
+    case 'mandate': return { ...mandate, points: mandate.points.map(carried<Point>(s.text)) };
+    case 'outline': return { points: outline.points.map(carried<Point>(s.text)), decisions: outline.decisions.map(carried(s.text)) };
+    case 'treatment': return { treatment: askedFor(s).map((scene) => { const x = planned[Number(scene.slice(2)) - 1] as unknown as { inner_to_outer: string; design?: string }; return { scene, inner_to_outer: x.inner_to_outer, looks: x.design ?? '', ...nth(visuals, scene) }; }) };
+    case 'lookbook': return { lookbook };
+    case 'movement': return { movement: askedFor(s).map((id) => movement.find((m) => m.scene === id)), screenplay_needs: [] };
     case 'resolve': return readings(s);
     case 'answer': return six.answer(s);
     case 'techniques': return six.techniques(s);
@@ -87,13 +102,13 @@ await app.setStopAfter(id, null);
 s = await go();
 if (s.job!.outcome!.state !== 'finished') { console.log(JSON.stringify(s.councils, null, 1)); throw new Error('The example did not reach the end'); }
 console.log(`${s.stats!.pages} pages, ${s.stats!.minutesLow} to ${s.stats!.minutesHigh} minutes`, s.stats!.scenePages.map((x) => `${x.sceneId} ${x.eighths}/8`).join(', '));
-if (!s.consensus.approved || s.agents.revisions.length !== 2) throw new Error('The six agents were expected to agree on the second revision');
+if (!s.consensus.approved || s.agents.revisions.length !== 2) throw new Error('The council was expected to approve the second revision');
 // The reviews were made on the first revision. They are run again on the approved one.
 s = await run(app, id, 'review', { kinds: REVIEWS.map((r) => r.key) });
 console.log(s.status.headline, s.status.outstanding);
 for (const f of s.review.findings) console.log(f.id, f.review, f.severity, f.status, f.title, f.evidence.every((e) => e.verified) ? '' : 'QUOTE NOT FOUND');
 
-await run(app, id, 'export', { script: ['pdf', 'docx', 'fountain', 'fdx'], guide: ['pdf', 'docx'], reports: ['bible', 'plan', 'decisions', 'design', 'wardrobe', 'costume', 'continuity', 'issues', 'agents', 'breakdown', 'companion'], sourceMap: true, sceneNumbers: false, writer: '', contact: '' });
+await run(app, id, 'export', { script: ['pdf', 'docx', 'fountain', 'fdx'], guide: ['pdf', 'docx'], reports: ['mandate', 'outline', 'beats', 'treatment', 'lookbook', 'movement', 'sheets', 'handoffs', 'bible', 'plan', 'decisions', 'design', 'wardrobe', 'costume', 'continuity', 'issues', 'agents', 'breakdown', 'companion'], sourceMap: true, sceneNumbers: false, writer: '', contact: '' });
 const last = (await app.lastExport(id))!;
 const out = path.join(root, 'example/output');
 await fs.rm(out, { recursive: true, force: true });

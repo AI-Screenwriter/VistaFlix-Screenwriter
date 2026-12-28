@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { settledLabel } from '../../shared/approval';
 import { FEATURES, ORIGIN_LABEL } from '../../shared/labels';
 import type { CharacterDesign, DesignDetail, Outfit, SceneLook } from '../../shared/types';
 import { BuildAgain, by, Changed, CouncilBar, ItemButtons, Verdicts } from '../council';
 import { act, busyWhy, engine, go, launch, markUnsaved, mayLeave, notify, question, use, useSnap } from '../store';
+import { Lookbook, Movement, Sheets } from './documents';
 import { Btn, Empty, Head, parseRefs, Pick, plural, refLines, refProblem, Refs, RefsInput, Row, Tabs, Tag, Text, when } from '../ui';
 
-type Tab = 'people' | 'scenes' | 'days' | 'checks';
+type Tab = 'people' | 'scenes' | 'days' | 'lookbook' | 'movement' | 'sheets' | 'checks';
 const TONE = { source: 'ink', interpretation: 'blue', choice: 'green' } as const;
 const Origin = ({ of }: { of: DesignDetail['origin'] }) => <Tag tone={TONE[of]}>{ORIGIN_LABEL[of]}</Tag>;
 const useDesign = () => useSnap().design!;
@@ -37,13 +39,13 @@ export function DesignView() {
         ]} />
       </Head>
       <CouncilBar k="design" />
-      <Tabs<Tab> label="Characters and wardrobe" value={tab} onChange={(t) => void move(() => setTab(t))} tabs={[{ key: 'people', label: 'By character', count: people.length }, { key: 'scenes', label: 'By scene' }, { key: 'days', label: 'By story day' }, { key: 'checks', label: 'Continuity checks', count: s.derived.lookFaults.length }]} />
+      <Tabs<Tab> label="Characters and wardrobe" value={tab} onChange={(t) => void move(() => setTab(t))} tabs={[{ key: 'people', label: 'By character', count: people.length }, { key: 'scenes', label: 'By scene' }, { key: 'days', label: 'By story day' }, { key: 'lookbook', label: 'Lookbook', count: d.lookbook?.length }, { key: 'movement', label: 'Movement notes', count: d.movement?.length }, { key: 'sheets', label: 'Continuity sheets', count: s.derived.sheets.length }, { key: 'checks', label: 'Continuity checks', count: s.derived.lookFaults.length }]} />
       {tab === 'people' ? (
         <div className="panes two">
           <div className="pane list">{d.characters.map((c) => <button key={c.id} type="button" className={`item ${c.absent ? 'out' : ''}`} aria-current={c.id === person?.id} data-testid={`person-${c.id}`} onClick={() => move(() => setWho(c.id))}><strong>{c.name}</strong><span>{c.role}</span>{c.absent && <span className="row"><Tag>Not in the film now</Tag></span>}</button>)}</div>
           <div className="pane detail">{person && <Person key={person.id} c={person} outfit={focus.outfit} />}</div>
         </div>
-      ) : tab === 'scenes' ? <Scenes first={focus.scene} /> : tab === 'days' ? <Days /> : <Checks />}
+      ) : tab === 'scenes' ? <Scenes first={focus.scene} /> : tab === 'days' ? <Days /> : tab === 'lookbook' ? <Lookbook /> : tab === 'movement' ? <Movement /> : tab === 'sheets' ? <Sheets /> : <Checks />}
     </>
   );
 }
@@ -62,7 +64,7 @@ function Person({ c, outfit }: { c: CharacterDesign; outfit?: string }) {
   return (
     <>
       <div className="row between"><h2>{c.name}</h2><div className="row"><ItemButtons k="design" id={c.id} name={c.name} /></div></div>
-      <p className="hint">{c.id}{c.aliases.length > 0 && `, also called ${c.aliases.join(', ')}`}{c.approved && `. ${c.approved.by === 'agents' ? 'Approved by all six agents' : 'Accepted by you'} ${when(c.approved.at)}`}</p>
+      <p className="hint">{c.id}{c.aliases.length > 0 && `, also called ${c.aliases.join(', ')}`}{c.approved && `. ${settledLabel(c.approved)} ${when(c.approved.at)}`}</p>
       <p className="lead">{c.personality}</p>
       <dl><Row k="Background">{c.background}</Row><Row k="Known at a glance by">{c.signature}</Row><Row k="Wardrobe approach">{c.approach}</Row><Row k="Colors">{c.palette.join(', ')}</Row><Row k="How they change">{c.changes}</Row>
         <Row k="Must not show yet">{c.withhold.length > 0 && c.withhold.map((w) => <p key={w.what}>{w.what}, {w.until ? `until ${w.until}` : 'nowhere in this film'}</p>)}</Row>

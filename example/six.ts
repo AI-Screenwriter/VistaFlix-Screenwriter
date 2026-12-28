@@ -5,6 +5,7 @@
  */
 import type { More, Opinion, Panel, Refs, Settled } from './panel';
 import { guideSection, lookRow } from './panel';
+import { chainCouncil, chainObjections, roadMended } from './chain';
 import { guide, trapGoal } from './guide';
 
 const r = (...a: string[]): Refs => a.map((x) => { const i = x.indexOf('|'); return { pid: x.slice(0, i), quote: x.slice(i + 1) }; });
@@ -194,6 +195,7 @@ export const six: Pick<Panel, 'answers' | 'techniques' | 'cast' | 'looks' | 'gui
   },
   techniques, cast, looks, guide,
   council: {
+    ...chainCouncil,
     reading: {
       story: o('The readings add up to one man who is flattered to death twice. The open question about the scout is left open, which is right.', { evidence: 'I went back to the passages behind I006, I010 and I018. Each supports what is said and no more.', specialty: 'The spine is there: a wish, an offer, a false grant of the wish.' }, { I010: 'The book calls him a scout and never says he set a trap. The user\'s decision keeps both.', I018: 'It is a theme and is called an interpretation.' }),
       cinema: o('Nearly all of these readings already have a form that can be seen or heard. I would not add to them.', { meaning: 'The road, the stars and the watch are read as images and not as puzzles.' }, { I005: 'A sound can do all of this.' }),
@@ -236,11 +238,13 @@ export const six: Pick<Panel, 'answers' | 'techniques' | 'cast' | 'looks' | 'gui
     },
   },
   objections: [
+    ...chainObjections,
     { artifact: 'design', agent: 'tone', while: 'jacket open at the collar over the shirt', to: [`SC003 ${S} wears`], check: 'reveals', area: 'viewpoint', severity: 'major', title: 'The soldier\'s collar gives him away', source: r('c03.p0011|He was a Federal scout.'), problem: 'With the jacket open, his Federal shirt can be seen at the gate. The book tells us who he is only after he has ridden off.', effect: 'The audience would know before Isom does, and SC004 would have nothing left to show.', correction: 'Button the jacket to the throat in SC003.', solved: 'The jacket is closed at the gate and opens in SC004.' },
     { artifact: 'guide', agent: 'tone', while: trapGoal, to: ['EG-SC003'], check: 'delivery', area: 'viewpoint', severity: 'major', title: 'The guide decides what the soldier wants', source: r('c03.p0011|He was a Federal scout.'), problem: 'The goal says that he sets a trap. The scene leaves that open, and you asked for it to stay open.', effect: 'An editor would cut to his face as if he were lying in wait.', correction: 'Say that we cannot tell whether he means to trap Farquhar, and that this is on purpose.', solved: 'The goal now leaves it open and says so.' },
   ],
   mends: {
-    design: { text: 'The jacket is buttoned to the throat at the gate. It opens on the railroad.', changes: (id) => [{ id: id(`SC003 ${S} wears`), character: [], outfit: [], look: [lookRow('SC003', S, { ...soldierAtGate, carries: 'Hat in his hand, jacket buttoned to the throat' }, id('"Gray disguise"'))] }] },
+    treatment: { text: 'The rope is taken out of the sound. What is left are the signs he can notice himself.', changes: () => [{ id: 'SC009', inner_to_outer: 'The symptoms are seen on his body and heard as missing sound.', looks: 'The neck has swollen past the collar. The eyes stay open. Coat torn, mud dried.', ...roadMended }] },
+    design: { text: 'The jacket is buttoned to the throat at the gate. It opens on the railroad.', changes: (id) => [{ id: id(`SC003 ${S} wears`), character: [], outfit: [], lookbook: [], movement: [], look: [lookRow('SC003', S, { ...soldierAtGate, carries: 'Hat in his hand, jacket buttoned to the throat' }, id('"Gray disguise"'))] }] },
     guide: { text: 'The goal no longer decides what he intends. It says that the scene leaves it open.', changes: () => [{ id: 'EG-SC003', ...guideSection({ ...guide.SC003, goal: 'Show why Farquhar goes to the bridge. A stranger tells him how it is guarded, and he likes what he hears. We do not learn if the Soldier wants to trap him. That is left open on purpose.' }) }] },
   },
 };

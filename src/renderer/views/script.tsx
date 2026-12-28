@@ -28,7 +28,7 @@ export function ScriptView() {
   if (!film.length) return <><Head title="Screenplay">{write}</Head><Empty title="Nothing is written yet" action={<Btn onClick={() => go('plan')}>Open the adaptation plan</Btn>}>Writing starts by itself once the adaptation plan is approved.</Empty></>;
   return (
     <>
-      <Head title="Screenplay" note={`${st.detail}${s.stats ? `. ${s.stats.pages} ${s.stats.pages === 1 ? 'page' : 'pages'}, roughly ${s.stats.minutesLow} to ${s.stats.minutesHigh} minutes on screen` : ''}. ${s.consensus.revision ? `Revision ${s.consensus.revision}, ${s.consensus.approved ? 'approved by all six agents' : `approved by ${s.consensus.approvals.length} of 6`}` : 'Not reviewed in its present form'}`}>
+      <Head title="Screenplay" note={`${st.detail}${s.stats ? `. ${s.stats.pages} ${s.stats.pages === 1 ? 'page' : 'pages'}, roughly ${s.stats.minutesLow} to ${s.stats.minutesHigh} minutes on screen` : ''}. ${s.consensus.revision ? `Revision ${s.consensus.revision}, ${s.consensus.approved ? s.consensus.label : `${s.consensus.label}, ${s.consensus.approvals.length} of 6 approve it`}` : 'Not reviewed in its present form'}`}>
         <FilmSwitch on="script" scene={sel} whole={mode === 'whole'} setWhole={(v) => void move(() => setMode(v ? 'whole' : 'scene'))} />
         {st.state !== 'done' && write}
       </Head>

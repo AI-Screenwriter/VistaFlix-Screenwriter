@@ -24,7 +24,8 @@ import { councilOf } from './agents/council';
 import { staleEntries } from './pipeline/bible';
 import { lookFaults, staleLooks } from './pipeline/design';
 import { guideGrade, hardSentences, staleGuide } from './pipeline/guide';
-import { emptyHandoffs } from './pipeline/handoffs';
+import { emptyHandoffs, laterChanges } from './pipeline/handoffs';
+import { continuitySheets, documentsCheck, packageGaps, wantsPackage } from './pipeline/package';
 import { techniqueScenes } from './pipeline/techniques';
 import { skillChanges, type Library } from './skills/library';
 import { fold, now, pad, UserError, words } from './util';
@@ -432,6 +433,7 @@ export class Project implements Parts {
       status: projectStatus(this),
       approvedPlan: this.approvedPlan,
       derived: {
+        laterChanges: laterChanges(this), packageGaps: packageGaps(this), documentFaults: wantsPackage(this) && consensus(this).approved ? documentsCheck(this) : [], sheets: this.design?.looks.length ? continuitySheets(this) : [],
         planBlockers: this.plan ? planBlockers(this) : [],
         unpreserved: this.plan ? unpreserved(this).map((e) => e.id) : [],
         behindPlan: (this.approvedPlan?.scenes ?? []).filter((s) => this.drafts.some((d) => d.sceneId === s.id) && needsDraft(this, s)).map((s) => s.id),

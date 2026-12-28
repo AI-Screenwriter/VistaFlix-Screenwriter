@@ -1,11 +1,12 @@
 import type { ArtifactKey, JobKind, ProviderSettings } from '../shared/types';
 import type { Project } from './project';
 import { ADAPTERS } from './agents/artifacts';
-import { isSettled } from './agents/council';
+import { isCleared } from './agents/council';
 import { consensus } from './agents/state';
 import { costOf } from './ai/ask';
 import { bibleText, GROUPS } from './pipeline/bible';
 import { needsDraft } from './pipeline/draft';
+import { madeBefore, passed, staleVisuals } from './pipeline/handoffs';
 import { planUnits, unreadParagraphs } from './pipeline/read';
 import { currentScript, sceneText } from './screenplay/script';
 import { tokens } from './util';
@@ -74,6 +75,7 @@ export function estimate(p: Project, s: ProviderSettings, kind: JobKind, args: {
       const hi = at(maxRounds);
       return { calls, input: Math.round(round.fresh + round.cached), output: Math.round(round.output * effort), costLow: lo === null ? null : lo * 0.6, costHigh: hi === null ? null : hi * 1.5, note: `That is one round. Up to ${maxRounds} ${maxRounds === 1 ? 'round is' : 'rounds are'} allowed, about ${Math.min(requests || most, most)} requests at most. The six agents share one API key and one model. Each has its own role and its own request.` };
     }
+    case 'handoff': { const rows = (p.plan?.scenes.length ?? 10); calls = 1 + (args.artifact === 'treatment' ? Math.ceil(rows / 8) - 1 : 0) + 7; fresh = (Math.min(text, 200_000) + bible) * 1.5 + 30_000; cached = (Math.min(text, 200_000) + bible) * 6; output = 24_000 + (args.artifact === 'treatment' ? rows * 900 : args.artifact === 'outline' ? 14_000 : 4000); note = 'This includes one round of review by the six agents. What rests on it is reviewed again when the work goes on.'; break; }
     case 'council': {
       const seen = Math.min(text, 200_000) + (args.artifact === 'guide' ? script * 3 : bible + plan);
       if (args.agent) { fresh = seen * 1.25; output = 5000; break; }
@@ -127,7 +129,7 @@ function whole(p: Project, s: ProviderSettings, text: number, effort: number): E
   const script = minutes * 260;
   const steps: { on: boolean; calls: number; fresh: number; cached: number; output: number }[] = [];
   const add = (on: boolean, calls: number, fresh: number, cached: number, output: number) => steps.push({ on, calls, fresh, cached, output });
-  const council = (k: ArtifactKey, size: number) => add(!isSettled(p, ADAPTERS[k]), 9, (seen + size) * 1.25 + 30_000, (seen + size) * 6, 45_000);
+  const council = (k: ArtifactKey, size: number) => add(!isCleared(p, ADAPTERS[k]), 9, (seen + size) * 1.25 + 30_000, (seen + size) * 6, 45_000);
   const units = Math.ceil(text / 6000);
   const left = p.records.units.length ? unreadParagraphs(p).length / Math.max(1, p.storyParagraphs().length) : 1;
   add(left > 0, Math.ceil(units * left) + Math.ceil(units / 2), text * left + units * 15_000, units * units * 800, units * 10_500);
@@ -138,9 +140,19 @@ function whole(p: Project, s: ProviderSettings, text: number, effort: number): E
   council('bible', bible);
   add(!p.design, 3, bible + 25_000, bible * 2, 25_000);
   add(!p.plan, 5 + Math.ceil(minutes / 14), seen + bible + 60_000, (seen + bible) * 2 + bible * Math.ceil(minutes / 14), 12_000 + scenes * 1800);
+  if (!madeBefore(p)) {
+    add(!p.handoffs.mandate, 1, seen + bible + 12_000, 0, 4000);
+    council('mandate', bible);
+    add(!p.handoffs.outline, 5, (seen + bible) * 1.5 + 30_000, (seen + bible) * 3, 9000 + units * 2500);
+    council('outline', bible + plan / 2);
+    if (!passed(p, 'beats')) council('beats', bible + plan);
+    add(!p.plan || staleVisuals(p).length > 0, Math.ceil(scenes / 6), seen + plan * 2, (seen + plan) * Math.ceil(scenes / 6), scenes * 900);
+    if (!passed(p, 'treatment')) council('treatment', plan * 2);
+  }
   council('plan', bible + plan);
   add(!p.design?.looks.length, Math.ceil(minutes / 14), bible + scenes * 900, bible * Math.ceil(minutes / 14), scenes * 1100);
-  council('design', bible + plan);
+  if (!madeBefore(p)) add(!p.design?.lookbook?.length || !p.design.movement?.length, 1 + Math.ceil(scenes / 8), seen + script + 20_000, (seen + script) * Math.ceil(scenes / 8), 3000 + scenes * 450);
+  council('design', bible + plan + script);
   add(p.drafts.length < scenes, scenes, bible + plan + scenes * 8000, (bible + plan) * scenes, scenes * 2200 + minutes * 420);
   add(!p.review.runs.length, 10, bible + plan + 10 * (script + 2000), (bible + plan) * 10, 55_000);
   add(!consensus(p).approved, 14, (seen + bible + plan + script) * 2, (seen + bible + plan + script) * 9, 80_000);

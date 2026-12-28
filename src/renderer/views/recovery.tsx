@@ -42,7 +42,7 @@ export function RecoveryView() {
         <div className="facts" data-testid="recovery-counts">
           <div><strong>{count(n('done'))} of {count(steps.length)}</strong><span>steps saved and valid</span></div>
           <div><strong>{count(held.length)}</strong><span>need a look</span></div>
-          <div><strong>{c.approved ? 'All six' : `${c.approvals.length} of 6`}</strong><span>{c.revision ? `agents approve ${c.revision}` : 'agents approve the present text'}</span></div>
+          <div><strong>{c.approvals.length} of 6</strong><span>{c.revision ? `agents approve ${c.revision}` : 'agents approve the present text'}</span></div>
           <div><strong>{count(open)}</strong><span>{open === 1 ? 'issue' : 'issues'} open, {count(settled)} settled</span></div>
           <div><strong>{count(asks)}</strong><span>{asks === 1 ? 'decision waits' : 'decisions wait'} for you</span></div>
           <div><strong>{money(s.usage.cost)}</strong><span>{s.usage.estimated > 0 ? `spent, ${money(s.usage.estimated)} of it estimated` : 'spent'}</span></div>

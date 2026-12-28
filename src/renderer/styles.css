@@ -440,3 +440,5 @@ dialog.wide { width: 760px; }
 fieldset.open { max-height: none; }
 .grow { display: grid; grid-template-columns: 1fr 88px 30px; gap: 6px; margin: 6px 0; align-items: start; }
 .grow textarea { field-sizing: content; min-height: 36px; resize: vertical; }
+h2 + p > .tag { white-space: normal; }
+h3 > .link { margin-right: 5px; }

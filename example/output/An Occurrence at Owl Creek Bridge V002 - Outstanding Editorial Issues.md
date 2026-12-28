@@ -4,7 +4,7 @@ An Occurrence at Owl Creek Bridge. Complete, 16 smaller findings open. Screenpla
 
 ## Where the project stands
 
-Every paragraph of the chosen text was read, the plan is approved, every scene is written, the reviews leave no serious finding open, all six agents approve the same present revision, and the Editor Guide for that revision is approved. Smaller points that are still open are listed below.
+Every paragraph of the chosen text was read, the plan is approved, every scene is written, the reviews leave no serious finding open, the council approved the same present revision (approved by all six agents), and the Editor Guide for that revision is approved. Smaller points that are still open are listed below.
 
 ## Unsettled interpretations
 
@@ -14,27 +14,7 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 ## Raised by the editorial agents
 
-### A004  Why he is not in uniform
-
-**Status:** Note. Open. Core Story and Adaptation Strategist
-
-**Scenes:** SC003
-
-**Problem:** The book says that something kept him out of the army and that it galled him. The scene gives only the envy.
-
-**Suggested correction:** A half-line about having been refused, begun and dropped.
-
-### A006  The light jumps from dawn to day
-
-**Status:** Note. Open. Structure, Pacing and Continuity Architect
-
-**Scenes:** SC005
-
-**Problem:** The plank tips at dawn and he falls into daylight.
-
-**Suggested correction:** Say in the production notes that it is meant.
-
-### A007  The brand spends SC004 early
+### A005  The brand spends SC004 early
 
 **Status:** Minor. Open. Point of View, Tone and Emotional Fidelity Director
 
@@ -44,7 +24,27 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 
 **Suggested correction:** Show the mud coming away and not the letters.
 
-### A008  "I'm late" is close to clever
+### A006  Why he is not in uniform
+
+**Status:** Note. Open. Core Story and Adaptation Strategist
+
+**Scenes:** SC003
+
+**Problem:** The book says that something kept him out of the army and that it galled him. The scene gives only the envy.
+
+**Suggested correction:** A half-line about having been refused, begun and dropped.
+
+### A007  The light jumps from dawn to day
+
+**Status:** Note. Open. Structure, Pacing and Continuity Architect
+
+**Scenes:** SC005
+
+**Problem:** The plank tips at dawn and he falls into daylight.
+
+**Suggested correction:** Say in the production notes that it is meant.
+
+### A009  "I'm late" is close to clever
 
 **Status:** Note. Open. Dialogue, Character Voice and Subtext Editor
 

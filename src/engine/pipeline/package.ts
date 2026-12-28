@@ -1,4 +1,4 @@
-import type { AgentIssue, AreaKey, Design, LookbookEntry, MovementNote, PlanItem } from '../../shared/types';
+import type { AgentIssue, AreaKey, ContinuitySheet, LookbookEntry, MovementNote, PlanItem } from '../../shared/types';
 import { LOOKBOOK_KIND, ORIGIN_LABEL } from '../../shared/labels';
 import { bookPart } from '../agents/council';
 import { note } from '../agents/ledger';
@@ -15,7 +15,7 @@ import { methods } from '../skills/library';
 import { fold, now, uniq, UserError } from '../util';
 import { characterText, designOf, lookFaults, lookText, markOf, missingLooks, nameOf, outfitText, staleLooks, written, active } from './design';
 import type { R } from './fields';
-import { laterChanges, mandateText } from './handoffs';
+import { mandateText } from './handoffs';
 import { briefText } from './plan';
 
 /**
@@ -143,7 +143,6 @@ export async function buildPackage(ctx: Ctx, guard: () => void = () => ctx.progr
 
 // ---------- One sheet for each scene, put together by the app ----------
 
-export interface ContinuitySheet { scene: string; heading: string; day: string; elapsed: string; people: { name: string; outfit: string; entering: string; leaving: string; cleared: string; hair: string; carries: string }[]; props: string[]; required: string[]; optional: string[]; knowledge: string[]; changes: string[] }
 /** Nothing here is written anew. Every line is copied from an approved record, so the sheets cannot contradict them. */
 export function continuitySheets(p: Project): ContinuitySheet[] {
   const d = p.design;
@@ -182,6 +181,3 @@ export function documentsCheck(p: Project): string[] {
   }
   return uniq(out);
 }
-/** Where the plan as approved differs from the outline it was made from. It is reported, and is not a fault: the council approved the plan. */
-export const registerNotes = (p: Project) => laterChanges(p);
-export const packageItems = (d: Design) => [...(d.lookbook ?? []).map(lookbookText), ...(d.movement ?? []).map(movementText)];
