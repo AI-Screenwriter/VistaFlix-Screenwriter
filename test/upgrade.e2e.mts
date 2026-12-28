@@ -42,7 +42,8 @@ let slow = 0;
 const service = await fakeService(async (r) => {
   if (slow && kindOf(r) === 'agentReview') await new Promise((ok) => setTimeout(ok, slow));
   const a = mechanical(r) as any;
-  // The older version asks about fewer areas, and takes answers about those only.
+  // The older version asks for fewer things, and takes answers about those only.
+  if (r.schema.properties && !r.schema.properties.own_field) delete a.own_field;
   const known: string[] | undefined = r.schema.properties?.areas?.items?.properties?.area?.enum;
   if (known) a.areas = a.areas.filter((x: { area: string }) => known.includes(x.area));
   return a;
