@@ -1,14 +1,56 @@
 # Outstanding Editorial Issues
 
-An Occurrence at Owl Creek Bridge. Complete, 11 smaller findings open. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 15 smaller findings open. Screenplay revision: V002, approved by all five editorial agents. Exported 2026-12-28.
 
 ## Where the project stands
 
-Every paragraph of the chosen text was read, the plan is approved, every scene is written, and all ten reviews of the present version leave no serious finding open. Smaller points that are still open are listed below.
+Every paragraph of the chosen text was read, the plan is approved, every scene is written, the ten reviews leave no serious finding open, and all five editorial agents approve the same present revision. Smaller points that are still open are listed below.
 
 ## Unsettled interpretations
 
 **I010, uncertain:** The scout may be baiting a trap, or only keeping up his disguise. Nobody can tell which, and the film should not either. Other readings: He may only be keeping up his disguise by talking as a Confederate would.
+
+## Raised by the editorial agents
+
+### A001  Why he is not in uniform
+
+**Status:** Note. Open. Core Story and Adaptation Strategist
+
+**Scenes:** SC003
+
+**Problem:** The book says that something kept him out of the army and that it galled him. The scene gives only the envy.
+
+**Suggested correction:** A half-line about having been refused, begun and dropped.
+
+### A003  The light jumps from dawn to day
+
+**Status:** Note. Open. Structure, Pacing and Continuity Architect
+
+**Scenes:** SC005
+
+**Problem:** The plank tips at dawn and he falls into daylight.
+
+**Suggested correction:** Say in the production notes that it is meant.
+
+### A005  The brand spends SC004 early
+
+**Status:** Minor. Open. Point of View, Tone and Emotional Fidelity Director
+
+**Scenes:** SC003, SC004
+
+**Problem:** By the time he opens the jacket we have been told who he is.
+
+**Suggested correction:** Show the mud coming away and not the letters.
+
+### A006  "I'm late" is close to clever
+
+**Status:** Note. Open. Dialogue, Character Voice and Subtext Editor
+
+**Scenes:** SC010
+
+**Problem:** It answers the watch a little neatly.
+
+**Suggested correction:** Try it on the day with and without.
 
 ## Fidelity
 
@@ -109,20 +151,6 @@ Every paragraph of the chosen text was read, the plan is approved, every scene i
 **Suggested correction:** Keep them in a reading draft. Trim them from the shooting script.
 
 ## Dialogue
-
-### He explains himself aloud on the empty road
-
-**Severity:** major. Revised. The review was run again afterwards and did not report it.
-
-**Scenes:** SC009
-
-**Problem:** Farquhar tells nobody where he is going, why, and that he has won. We know all three.
-
-**Impact:** It breaks the quiet that the scene depends on, and it asks for sympathy instead of letting us worry.
-
-**Suggested correction:** Cut the speech. The collar, the silent steps and the hand on the watch say it.
-
-**Also affects:** SC010
 
 ### "I'm late" is close to clever
 

@@ -359,9 +359,10 @@ describe('interruptions, part of a book, and export', () => {
     }
     expect(x.agents.issues[0].status).toBe('later');
     expect(x.consensus.approved).toBe(true);
-    await run(app, id, 'export', { script: [], reports: ['agents'], sourceMap: false, sceneNumbers: false, writer: '', contact: '' });
+    await run(app, id, 'export', { script: ['fountain'], reports: ['agents'], sourceMap: false, sceneNumbers: false, writer: '', contact: '' });
     const out = (await app.lastExport(id))!;
-    expect(readFileSync(path.join(out.folder, out.files[0].name.replace(/docx$/, 'md')), 'utf8')).toMatch(/## Needs later source material\n\n- Structure, Pacing and Continuity Architect: The whole arc/);
+    expect(readFileSync(path.join(out.folder, out.files.find((f) => f.name.endsWith('.fountain'))!.name), 'utf8')).toMatch(/^Source: Based on (part|.+) of "/m);
+    expect(readFileSync(path.join(out.folder, out.files.find((f) => f.name.endsWith('.docx'))!.name.replace(/docx$/, 'md')), 'utf8')).toMatch(/## Needs later source material\n\n- Structure, Pacing and Continuity Architect: The whole arc/);
   });
 
   it('exports exactly the revision that was approved, and says so when it was not', async () => {

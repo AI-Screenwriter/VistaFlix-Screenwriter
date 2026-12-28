@@ -1,6 +1,6 @@
 # VistaFlix Screenwriter: user guide
 
-The app takes a book through six stages. You decide at each one, and nothing is skipped quietly.
+The app takes a book through its stages in order, with five editorial agents working beside you. You decide at each one, and nothing is skipped quietly.
 
 ## Before you start
 
@@ -28,7 +28,15 @@ Select **Read the book**. The whole text is read in order, then every interpreta
 
 Under **Interpretation** each reading shows the passage it rests on and how firm it is: stated in the book, interpretation, uncertain, or conflicting. Answer the questions the app could not settle. You can overrule any reading.
 
-## 3. Correct the story bible
+## 3. Let the five agents study it
+
+Open **Editorial agents** and start the first findings. Each agent studies the book alone. Then each one replies to what the others propose.
+
+- **First findings** shows what each saw, what it proposes, and who objected.
+- **Decisions** holds what they could not settle. Choose an option or write your own. Your decision binds all five, and the plan cannot be approved while one of these is open.
+- A dispute about a fact is checked against the original passages and does not come to you unless the text supports both sides.
+
+## 4. Correct the story bible
 
 The story bible holds characters, chronology, themes, setups and payoffs, who knows what, and more. Each entry links to its passages.
 
@@ -37,7 +45,7 @@ The story bible holds characters, chronology, themes, setups and payoffs, who kn
 
 Select **Confirm the bible** when it is right.
 
-## 4. Approve the plan
+## 5. Approve the plan
 
 Set the brief: runtime, audience, tone, limits. **Recommend a brief** suggests a length from the material.
 
@@ -45,21 +53,39 @@ Set the brief: runtime, audience, tone, limits. **Recommend a brief** suggests a
 
 No scene is written until you select **Approve the plan**.
 
-## 5. Write
+## 6. Write
 
 **Write the screenplay** drafts every scene in order. The editor shows the scene beside its passages in the book, the plan, the continuity record, shot notes and older versions. Edit by hand or ask for a revision. Every save is a new version, and you can go back.
 
 Shot ideas, video prompts and production notes are kept out of the screenplay.
 
-## 6. Review
+## 7. Run the agents
 
-**Run all ten reviews** checks fidelity, character, logic, continuity, setups, emotion, pacing, filmability, dialogue and format. A proposed correction is shown beside the present text, and you accept or refuse it. Scenes that may be affected by a change are listed under **Scenes to check**.
+Under **Editorial agents**, select **Run the agents**. All five read the same numbered revision, such as V001, each on its own. Corrections follow, then all five read again.
 
-The app says **Complete** only when the chosen text was read, you approved the plan, every scene is written, and all ten reviews of the present version leave no serious finding open. That is a check of the work, not a verdict on its quality.
+| Tab | What it is for |
+| --- | --- |
+| Agreement | What each agent decided about the present revision, and what stands in the way. Choose a card to read a review, or to have only that agent review |
+| Issues | Every objection with its scene, the words it quotes and the passage in the book. Ask for a revision, correct it by hand, or leave it as it is and say why |
+| Decisions | Questions for you, and the history of what you decided |
+| Scene changes | The original and the revised scene side by side. Accept or turn down a change |
+| Limits and cost | Rounds, spending and requests for each run, what each agent has used, and whether corrections wait for your approval |
+
+The run stops when all five approve the same revision, when a decision is yours, or at a limit. It then says what to do first. Editing a scene or changing a decision ends the agreement, and the agents have to read again.
+
+All five approving means that they found nothing serious. They share one model, so they can miss the same thing. Read the script yourself.
+
+If you supplied only part of the book, questions about the rest are marked **Needs later source material**. They do not hold up approval.
+
+## 8. Run the ten reviews
+
+Under **Continuity and review**, **Run all ten reviews** checks fidelity, character, logic, continuity, setups, emotion, pacing, filmability, dialogue and format. A proposed correction is shown beside the present text, and you accept or refuse it. Scenes that may be affected by a change are listed under **Scenes to check**.
+
+The app says **Complete** only when the chosen text was read, you approved the plan, every scene is written, all five agents approve this exact revision, and the ten reviews have been run and leave no serious finding open. That is a check of the work, not a verdict on its quality.
 
 ## Export
 
-Choose PDF, Word, Fountain or Final Draft (.fdx), and any of the reports. Each file is read back and compared before it is kept. The .fdx file has been checked by this app but not opened in Final Draft itself, so try it there before you rely on it.
+Choose PDF, Word, Fountain or Final Draft (.fdx), and any of the reports, including the editorial agents' report. The title page and reports name the revision, and say whether all five approved it. Each file is read back and compared before it is kept. The .fdx file has been checked by this app but not opened in Final Draft itself, so try it there before you rely on it.
 
 ## Pausing, stopping and closing
 

@@ -2,8 +2,8 @@
 const f = (severity: string, title: string, scenes: string[], problem: string, impact: string, evidence: [string, string][], correction: string, affected: string[] = []) =>
   ({ severity, title, scenes, problem, impact, evidence: evidence.map(([scene, quote]) => ({ scene, quote })), correction, affected });
 
-/** `first` is the review of the first draft; `again` is the review after the correction. */
-export const reviews = (pass: 'first' | 'again'): Record<string, { summary: string; findings: object[] }> => ({
+/** The ten reviews of the revision that all five agents approved. */
+export const reviews: Record<string, { summary: string; findings: object[] }> = {
   fidelity: {
     summary: 'The order of telling, the plank, the watch, the gate and the ending all stand. The loss is Farquhar\'s shame at not serving, which now rests on one look at a uniform.',
     findings: [f('minor', 'Why he is not in uniform is never touched', ['SC003'], 'The book says he chafed at being kept out of the army. The scene shows that he envies the uniform, but not that something keeps him from wearing one.', 'Some viewers will take him for a coward or a shirker, which is simpler than the book.', [['SC003', 'He is looking at the uniform the way another man looks at a horse he could not afford.']], 'One half-line from Farquhar, begun and not finished, about having been refused.')],
@@ -36,14 +36,8 @@ export const reviews = (pass: 'first' | 'again'): Record<string, { summary: stri
     summary: 'Nearly everything can be seen or heard. A few lines are written for a reader.',
     findings: [f('minor', 'Lines only a reader can enjoy', ['SC001', 'SC003', 'SC008'], 'Comparisons such as this one state an attitude that an actor cannot play directly.', 'Harmless on the page, no help on set.', [['SC001', 'He might be waiting for a train.'], ['SC008', 'He has nowhere to be.']], 'Keep them in a reading draft. Trim them from the shooting script.')],
   },
-  dialogue: pass === 'first' ? {
-    summary: 'Spare and distinct at the bridge and the gate. The one speech on the night road is false.',
-    findings: [
-      f('major', 'He explains himself aloud on the empty road', ['SC009'], 'Farquhar tells nobody where he is going, why, and that he has won. We know all three.', 'It breaks the quiet that the scene depends on, and it asks for sympathy instead of letting us worry.', [['SC009', 'I must get home to my wife and children.']], 'Cut the speech. The collar, the silent steps and the hand on the watch say it.', ['SC010']),
-      f('note', '"I\'m late" is close to clever', ['SC010'], 'It answers the watch a little neatly.', 'Some viewers will hear the writer.', [['SC010', 'I\'m late.']], 'Try it on the day with and without the line.'),
-    ],
-  } : {
+  dialogue: {
     summary: 'Spare and distinct. The night road is now silent and better for it. One line near the end is a little neat.',
     findings: [f('note', '"I\'m late" is close to clever', ['SC010'], 'It answers the watch a little neatly.', 'Some viewers will hear the writer.', [['SC010', 'I\'m late.']], 'Try it on the day with and without the line.')],
   },
-});
+};

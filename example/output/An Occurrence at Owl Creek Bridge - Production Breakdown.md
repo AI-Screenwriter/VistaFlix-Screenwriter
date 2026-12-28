@@ -1,6 +1,6 @@
 # Production Breakdown
 
-An Occurrence at Owl Creek Bridge. Complete, 11 smaller findings open. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 15 smaller findings open. Screenplay revision: V002, approved by all five editorial agents. Exported 2026-12-28.
 
 _Drawn from the present draft and its production notes. Check it against a proper script breakdown before you budget._
 

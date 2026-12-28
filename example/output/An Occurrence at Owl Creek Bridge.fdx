@@ -794,7 +794,7 @@
         <Text Font="Courier Final Draft" Size="12"></Text>
       </Paragraph>
       <Paragraph Alignment="Left" FirstIndent="0.00" Leading="Regular" LeftIndent="1.00" RightIndent="7.50" SpaceBefore="0" Spacing="1" StartsNewPage="No">
-        <Text Font="Courier Final Draft" Size="12">Draft, 2026-12-28</Text>
+        <Text Font="Courier Final Draft" Size="12">Draft V002, 2026-12-28</Text>
       </Paragraph>
     </Content>
   </TitlePage>

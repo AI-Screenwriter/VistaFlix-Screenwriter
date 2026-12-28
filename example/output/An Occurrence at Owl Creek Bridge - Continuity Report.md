@@ -1,6 +1,6 @@
 # Continuity Report
 
-An Occurrence at Owl Creek Bridge. Complete, 11 smaller findings open. Exported 2026-12-28.
+An Occurrence at Owl Creek Bridge. Complete, 15 smaller findings open. Screenplay revision: V002, approved by all five editorial agents. Exported 2026-12-28.
 
 ### SC001  EXT. OWL CREEK BRIDGE - DAWN
 

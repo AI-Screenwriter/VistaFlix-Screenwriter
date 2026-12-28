@@ -4,7 +4,7 @@ import JSZip from 'jszip';
 import type { ScriptElement } from '../../shared/types';
 import { writeAtomic } from '../files';
 import type { Progress } from '../ingest';
-import type { Project } from '../project';
+import { scopeNote, type Project } from '../project';
 import { currentScript, displayText, paginate, type ScriptScene } from '../screenplay/script';
 import { UserError } from '../util';
 import { reportDocx, scriptDocx } from './docx';
@@ -57,9 +57,12 @@ export async function exportProject(P: Project, req: ExportRequest, fonts: strin
   const stamp = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   const book = P.book;
   const full = P.approvedPlan ? script.length === P.approvedPlan.scenes.length : false;
+  // A script made from part of a book has to say so on its own first page, where nobody can miss it.
+  const used = book?.chapters.filter((c) => !c.excluded) ?? [];
+  const part = !scopeNote(P) ? '' : used.length === 1 && used[0].title.length <= 24 ? `${used[0].title} of ` : 'part of ';
   const title: TitlePage = {
     title: book?.title ?? P.meta.name, credit: req.writer ? 'Adapted for the screen by' : 'Screenplay adaptation', writer: req.writer,
-    source: book ? `Based on "${book.title}"${book.author ? ` by ${book.author}` : ''}` : '', contact: req.contact,
+    source: book ? `Based on ${part}"${book.title}"${book.author ? ` by ${book.author}` : ''}` : '', contact: req.contact,
     draft: `${status.complete ? 'Draft' : full ? 'Working draft' : 'Partial draft'}${revision ? ` ${revision.id}` : ''}, ${stamp}`,
   };
   const base = (book?.title ?? P.meta.name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').slice(0, 60).trim() || 'Screenplay';
