@@ -297,6 +297,8 @@ try {
       assert.equal(service.seen.length, n, 'asked again before the person agreed');
       await click('question-ok');
     } else await click('resume');
+    // The interrupted run stays on record until the app has taken the click up.
+    for (let i = 0; i < 100 && (await snap()).job.status === 'interrupted'; i++) await w.waitForTimeout(100);
     await finished('draft', since);
     const s = await snap();
     assert.equal(s.drafts.length, s.approvedPlan.scenes.length);
