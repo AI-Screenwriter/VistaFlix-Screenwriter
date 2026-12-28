@@ -449,6 +449,8 @@ try {
   await step('works in the dark theme and in a small window', async () => {
     await nav('settings');
     await w.emulateMedia({ colorScheme: null });
+    // The step about a second charge put an address in the settings file that the app rightly refuses to save.
+    await at('base-url').fill(`${service.url}/v1`);
     await w.getByLabel('Appearance').selectOption('dark');
     await click('save-settings');
     await w.waitForFunction(() => document.querySelector('[data-testid="save-settings"]')?.getAttribute('title') === 'Nothing has changed.');
